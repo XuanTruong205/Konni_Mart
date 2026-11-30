@@ -4,7 +4,6 @@ import assert from 'node:assert/strict';
 
 // Packaging smoke test only. These deliberately unusable values are never a release config.
 process.env.VITE_ZALO_APP_ID = '0000000000000000000';
-process.env.VITE_API_URL = 'https://example.invalid';
 const outDir = 'test-results/zalo-smoke';
 await build({ mode: 'zalo', build: { outDir } });
 const config = JSON.parse(readFileSync(`${outDir}/app-config.json`, 'utf8'));
