@@ -463,10 +463,13 @@ export default function Admin({ adminOnly = false }: { adminOnly?: boolean }) {
               onClick={() => navigate(targetId)}
             >
               <span>
-                <Icon size={17} aria-hidden="true" />
+                <Icon size={17} weight={active ? 'fill' : 'regular'} aria-hidden="true" />
                 {!collapsed && item.label}
               </span>
               {!collapsed && badge > 0 && <span className="ap-nav-badge" aria-hidden="true">{badge}</span>}
+              {!collapsed && badge === 0 && item.tabs && item.tabs.length > 1 && (
+                <CaretRight size={12} weight="bold" className="ap-nav-chevron" aria-hidden="true" />
+              )}
             </button>
           );
         })}
@@ -496,7 +499,31 @@ export default function Admin({ adminOnly = false }: { adminOnly?: boolean }) {
             {sidebarCollapsed ? <CaretRight size={14} weight="bold" /> : <CaretLeft size={14} weight="bold" />}
           </button>
         </div>
-        {renderNav(true)}
+        <nav className="ap-sidebar-nav" aria-label="Danh mục phân hệ">
+          {renderNav(true)}
+        </nav>
+        <div className="ap-sidebar-footer">
+          {!sidebarCollapsed ? (
+            <button type="button" className="ap-sidebar-status" onClick={() => { setCmdOpen(true); setCmdQuery(''); }}>
+              <span className="ap-status-dot" aria-hidden="true" />
+              <span className="ap-sidebar-status-text">
+                <strong>Tìm nhanh phân hệ</strong>
+                <small>Đồng bộ API trực tiếp</small>
+              </span>
+              <kbd>Ctrl K</kbd>
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="ap-sidebar-status collapsed"
+              aria-label="Tìm nhanh phân hệ (Ctrl + K)"
+              title="Tìm nhanh phân hệ (Ctrl + K)"
+              onClick={() => { setCmdOpen(true); setCmdQuery(''); }}
+            >
+              <MagnifyingGlass size={16} aria-hidden="true" />
+            </button>
+          )}
+        </div>
       </aside>
 
       <div className="ap-main">
