@@ -6,6 +6,8 @@ export function mountOverview(router, pool, requireBranch, handler) {
       WITH dates AS (
         SELECT (now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date-i AS day
         FROM generate_series(0,2*$2::int-1) i
+      ), current_period AS (
+        SELECT min(day)+$2::int AS start_day, max(day) AS end_day FROM dates
       ), daily AS (
         SELECT day, COALESCE(sum(amount_vnd),0) AS total
         FROM dates LEFT JOIN public.payment_transactions p ON p.branch_id=$1 AND p.status='succeeded'
@@ -21,6 +23,24 @@ export function mountOverview(router, pool, requireBranch, handler) {
           WHERE o.branch_id=$1 AND o.order_status='completed' AND (o.created_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date BETWEEN (SELECT max(day) FROM dates)-($2::int-1) AND (SELECT max(day) FROM dates)
           GROUP BY i.product_id HAVING sum(i.fulfilled_qty-i.refunded_qty)>0 ORDER BY qty DESC,i.product_id LIMIT 5
         ) t) AS top,
+        (SELECT COALESCE(json_agg(channel), '[]') FROM (
+          SELECT o.source_channel AS source, sum(p.amount_vnd) AS value
+          FROM public.payment_transactions p
+          JOIN public.orders o ON o.id=p.order_id AND o.branch_id=p.branch_id
+          CROSS JOIN current_period
+          WHERE p.branch_id=$1 AND p.status='succeeded'
+            AND (p.paid_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date BETWEEN start_day AND end_day
+          GROUP BY o.source_channel ORDER BY sum(p.amount_vnd) DESC, o.source_channel
+        ) channel) AS channels,
+        (SELECT COALESCE(json_agg(delivery), '[]') FROM (
+          SELECT o.id, o.fulfillment_status, o.order_status, o.payment_method, o.agreed_payable_vnd
+          FROM public.orders o
+          JOIN public.delivery_slot_capacities slot ON slot.id=o.slot_capacity_id AND slot.branch_id=o.branch_id
+          CROSS JOIN current_period
+          WHERE o.branch_id=$1 AND o.fulfillment_method='delivery' AND slot.service_date=end_day
+            AND o.order_status NOT IN ('cancelled','completed') AND o.fulfillment_status<>'delivered'
+          ORDER BY o.order_number DESC LIMIT 8
+        ) delivery) AS deliveries,
         count(*) FILTER (WHERE order_status='pending')::int AS pending,
         count(*) FILTER (WHERE order_status='pending' AND payment_method='cod' AND created_at<=now()-interval '10 minutes')::int AS overdue,
         count(*) FILTER (WHERE fulfillment_status='picking' AND order_status<>'cancelled')::int AS picking,
@@ -32,5 +52,3 @@ export function mountOverview(router, pool, requireBranch, handler) {
     res.json(result.rows[0]);
   }));
 }
-
-

@@ -24,7 +24,6 @@ export function CatalogPanel({branch}:{branch:string}) {
     <button onClick={()=>setRevision(v=>v+1)}>Làm mới</button></div>
     {error && <p role="alert">Chưa cập nhật được danh mục.</p>}
     {!data && !error && <p>Đang tải danh mục…</p>}
-    {data && (data.products.length ? <table><thead><tr><th>Sản phẩm</th><th>Giá bán</th><th>Có thể bán</th></tr></thead>
-    <tbody>{data.products.map(p=><tr key={p.id}><td>{p.name}</td><td>{Number(p.price_vnd).toLocaleString('vi-VN')} ₫</td><td>{p.stock}</td></tr>)}</tbody></table> : <p>Chi nhánh chưa có sản phẩm đang bán.</p>)}</section>;
+    {data && (data.products.length ? <div className="table-scroll"><table><thead><tr><th>Sản phẩm</th><th>Giá bán</th><th>Có thể bán</th></tr></thead>
+    <tbody>{data.products.map(p=><tr key={p.id}><td>{p.name}</td><td>{Number(p.price_vnd).toLocaleString('vi-VN')} ₫</td><td>{p.stock}</td></tr>)}</tbody></table></div> : <p>Chi nhánh chưa có sản phẩm đang bán.</p>)}</section>;
 }
-
