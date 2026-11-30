@@ -4,6 +4,8 @@ import {
   ArrowRight,
   ArrowUpRight,
   Buildings,
+  CaretLeft,
+  CaretRight,
   ChartLine,
   ChatCircleText,
   ClockCounterClockwise,
@@ -46,76 +48,135 @@ import { PurchasingSection } from './admin/PurchasingSection';
 import type { AdminScreenId, AdminSession, OverviewData, StoreSettingsAll } from './admin/types';
 import './admin/admin.css';
 
+interface NavSubItem {
+  id: AdminScreenId;
+  label: string;
+  perm?: string;
+  icon: typeof Package;
+}
+
+interface NavItem {
+  id: AdminScreenId;
+  label: string;
+  perm?: string;
+  icon: typeof Package;
+  badgeKey?: 'pending' | 'queue';
+  tabs?: NavSubItem[];
+}
+
 interface NavGroup {
   name: string;
-  items: { id: AdminScreenId; label: string; perm?: string; icon: typeof Package; badgeKey?: 'pending' | 'queue' }[];
+  items: NavItem[];
 }
 
 const NAV_GROUPS: NavGroup[] = [
   {
-    name: 'Điều hành',
+    name: 'Điều hành & Bán hàng',
     items: [
       { id: 'overview', label: 'Tổng quan', perm: 'overview.read', icon: ChartLine },
       { id: 'tasks', label: 'Cần xử lý', perm: 'overview.read', icon: WarningCircle, badgeKey: 'queue' },
+      {
+        id: 'orders',
+        label: 'Đơn hàng',
+        icon: ShoppingCart,
+        badgeKey: 'pending',
+        tabs: [
+          { id: 'orders', label: 'Đơn hàng', perm: 'orders.read', icon: ShoppingCart },
+          { id: 'returns', label: 'Đổi trả & Hoàn tiền', perm: 'returns.read', icon: Receipt },
+        ],
+      },
     ],
   },
   {
-    name: 'Bán hàng',
+    name: 'Hàng hóa & Khách hàng',
     items: [
-      { id: 'orders', label: 'Đơn hàng', perm: 'orders.read', icon: ShoppingCart, badgeKey: 'pending' },
-      { id: 'returns', label: 'Đổi trả & Hoàn tiền', perm: 'returns.read', icon: Receipt },
-    ],
-  },
-  {
-    name: 'Hàng hóa & Kho',
-    items: [
-      { id: 'products', label: 'Sản phẩm', perm: 'products.read', icon: Package },
-      { id: 'categories', label: 'Danh mục', perm: 'products.read', icon: Tag },
-      { id: 'inventory', label: 'Sổ cái tồn kho', perm: 'inventory.read', icon: Warehouse },
-      { id: 'batches', label: 'Lô & Hạn sử dụng', perm: 'batches.read', icon: ClockCounterClockwise },
-      { id: 'stocktakes', label: 'Kiểm kê kho', perm: 'stocktakes.read', icon: FileText },
-      { id: 'branches', label: 'Chi nhánh & Điều chuyển', perm: 'branches.read', icon: Buildings },
-    ],
-  },
-  {
-    name: 'Mua hàng',
-    items: [
-      { id: 'purchasing', label: 'Đơn nhập hàng (PO)', perm: 'purchasing.read', icon: Storefront },
-      { id: 'suppliers', label: 'Nhà cung cấp', perm: 'purchasing.read', icon: Users },
-    ],
-  },
-  {
-    name: 'Khách hàng',
-    items: [
-      { id: 'customers', label: 'Hồ sơ khách hàng', perm: 'customers.read', icon: Users },
-      { id: 'tickets', label: 'CSKH & Khiếu nại', perm: 'tickets.read', icon: ChatCircleText },
-      { id: 'reviews', label: 'Đánh giá sản phẩm', perm: 'reviews.write', icon: Star },
-      { id: 'loyalty', label: 'Thành viên & Điểm', perm: 'customers.read', icon: Ticket },
-    ],
-  },
-  {
-    name: 'Tăng trưởng & Mini App',
-    items: [
-      { id: 'promotions', label: 'Chương trình ưu đãi', perm: 'promotions.read', icon: Megaphone },
-      { id: 'simulator', label: 'Giả lập khuyến mãi', perm: 'promotions.read', icon: CurrencyCircleDollar },
-      { id: 'cms', label: 'Nội dung Mini App', perm: 'cms.write', icon: Storefront },
-      { id: 'settings', label: 'Giao hàng & Mẫu Zalo', perm: 'overview.read', icon: Gear },
+      {
+        id: 'products',
+        label: 'Sản phẩm',
+        icon: Package,
+        tabs: [
+          { id: 'products', label: 'Sản phẩm', perm: 'products.read', icon: Package },
+          { id: 'categories', label: 'Danh mục', perm: 'products.read', icon: Tag },
+        ],
+      },
+      {
+        id: 'inventory',
+        label: 'Kho hàng',
+        icon: Warehouse,
+        tabs: [
+          { id: 'inventory', label: 'Sổ cái tồn kho', perm: 'inventory.read', icon: Warehouse },
+          { id: 'batches', label: 'Lô & Hạn sử dụng', perm: 'batches.read', icon: ClockCounterClockwise },
+          { id: 'stocktakes', label: 'Kiểm kê kho', perm: 'stocktakes.read', icon: FileText },
+          { id: 'branches', label: 'Chi nhánh & Điều chuyển', perm: 'branches.read', icon: Buildings },
+        ],
+      },
+      {
+        id: 'purchasing',
+        label: 'Nhập hàng & NCC',
+        icon: Storefront,
+        tabs: [
+          { id: 'purchasing', label: 'Đơn nhập hàng (PO)', perm: 'purchasing.read', icon: Storefront },
+          { id: 'suppliers', label: 'Nhà cung cấp', perm: 'purchasing.read', icon: Users },
+        ],
+      },
+      {
+        id: 'customers',
+        label: 'Khách hàng',
+        icon: Users,
+        tabs: [
+          { id: 'customers', label: 'Hồ sơ khách hàng', perm: 'customers.read', icon: Users },
+          { id: 'tickets', label: 'CSKH & Khiếu nại', perm: 'tickets.read', icon: ChatCircleText },
+          { id: 'reviews', label: 'Đánh giá sản phẩm', perm: 'reviews.write', icon: Star },
+          { id: 'loyalty', label: 'Thành viên & Điểm', perm: 'customers.read', icon: Ticket },
+        ],
+      },
+      {
+        id: 'promotions',
+        label: 'Ưu đãi & Mini App',
+        icon: Megaphone,
+        tabs: [
+          { id: 'promotions', label: 'Chương trình ưu đãi', perm: 'promotions.read', icon: Megaphone },
+          { id: 'simulator', label: 'Giả lập khuyến mãi', perm: 'promotions.read', icon: CurrencyCircleDollar },
+          { id: 'cms', label: 'Nội dung Mini App', perm: 'cms.write', icon: Storefront },
+          { id: 'settings', label: 'Giao hàng & Mẫu Zalo', perm: 'overview.read', icon: Gear },
+        ],
+      },
     ],
   },
   {
     name: 'Tài chính & Hệ thống',
     items: [
-      { id: 'cod', label: 'Đối soát COD', perm: 'cod.read', icon: CurrencyCircleDollar },
-      { id: 'reports', label: 'Báo cáo & Xuất CSV', perm: 'reports.read', icon: ChartLine },
-      { id: 'approvals', label: 'Phê duyệt 2 lớp', perm: 'approvals.read', icon: GitBranch },
-      { id: 'users', label: 'Nhân viên & Phiên', perm: 'users.read', icon: Users },
+      {
+        id: 'cod',
+        label: 'Tài chính & Báo cáo',
+        icon: CurrencyCircleDollar,
+        tabs: [
+          { id: 'cod', label: 'Đối soát COD', perm: 'cod.read', icon: CurrencyCircleDollar },
+          { id: 'reports', label: 'Báo cáo & Xuất CSV', perm: 'reports.read', icon: ChartLine },
+        ],
+      },
+      {
+        id: 'approvals',
+        label: 'Hệ thống & Duyệt',
+        icon: ShieldWarning,
+        tabs: [
+          { id: 'approvals', label: 'Phê duyệt 2 lớp', perm: 'approvals.read', icon: GitBranch },
+          { id: 'users', label: 'Nhân viên & Phiên', perm: 'users.read', icon: Users },
+          { id: 'incidents', label: 'Trung tâm sự cố', perm: 'incidents.read', icon: ShieldWarning },
+        ],
+      },
       { id: 'audit', label: 'Nhật ký thao tác', perm: 'audit.read', icon: FileText },
-      { id: 'incidents', label: 'Trung tâm sự cố', perm: 'incidents.read', icon: ShieldWarning },
     ],
   },
 ];
 
-const ALL_ITEMS = NAV_GROUPS.flatMap(g => g.items);
+const ALL_ITEMS = NAV_GROUPS.flatMap(g =>
+  g.items.flatMap(item =>
+    item.tabs
+      ? item.tabs.map(t => ({ ...t, group: item.label }))
+      : [{ id: item.id, label: item.label, perm: item.perm, icon: item.icon, group: g.name }],
+  ),
+);
 
 export default function Admin({ adminOnly = false }: { adminOnly?: boolean }) {
   const [session, setSession] = useState<AdminSession | null>(null);
@@ -134,6 +195,7 @@ export default function Admin({ adminOnly = false }: { adminOnly?: boolean }) {
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [cmdOpen, setCmdOpen] = useState(false);
   const [cmdQuery, setCmdQuery] = useState('');
   const [refreshTick, setRefreshTick] = useState(0);
@@ -359,46 +421,82 @@ export default function Admin({ adminOnly = false }: { adminOnly?: boolean }) {
 
   const visibleGroups = NAV_GROUPS.map(g => ({
     ...g,
-    items: g.items.filter(item => !item.perm || can(session.role, item.perm)),
+    items: g.items
+      .map(item => {
+        if (!item.tabs) {
+          return !item.perm || can(session.role, item.perm) ? item : null;
+        }
+        const tabs = item.tabs.filter(t => !t.perm || can(session.role, t.perm));
+        return tabs.length > 0 ? { ...item, tabs } : null;
+      })
+      .filter((item): item is NavItem => item !== null),
   })).filter(g => g.items.length > 0);
 
-  const currentItem = ALL_ITEMS.find(i => i.id === screen) || ALL_ITEMS[0];
+  const visibleNavItems = visibleGroups.flatMap(g => g.items);
+  const visibleSubItems = ALL_ITEMS.filter(i => !i.perm || can(session.role, i.perm));
+  const activeGroupItem = visibleNavItems.find(
+    item => item.id === screen || item.tabs?.some(t => t.id === screen),
+  );
+  const subTabs = activeGroupItem?.tabs || [];
+  const currentItem = visibleSubItems.find(i => i.id === screen) || visibleSubItems[0] || ALL_ITEMS[0];
   const pendingCount = overview?.statusCounts.pending || 0;
   const queueCount = overview?.actionQueue.length || 0;
 
-  const renderNav = () => visibleGroups.map(group => (
-    <div className="ap-nav-group" key={group.name}>
-      <div className="ap-nav-group-label">{group.name}</div>
-      {group.items.map(item => {
-        const Icon = item.icon;
-        const badge = item.badgeKey === 'pending' ? pendingCount : item.badgeKey === 'queue' ? queueCount : 0;
-        return (
-          <button
-            key={item.id}
-            type="button"
-            className={`ap-nav-btn ${screen === item.id ? 'active' : ''}`}
-            onClick={() => navigate(item.id)}
-          >
-            <span><Icon size={17} /> {item.label}</span>
-            {badge > 0 && <span className="ap-nav-badge" aria-hidden="true">{badge}</span>}
-          </button>
-        );
-      })}
-    </div>
-  ));
+  const renderNav = (allowCollapse = true) => {
+    const collapsed = allowCollapse && sidebarCollapsed;
+    return visibleGroups.map(group => (
+      <div className="ap-nav-group" key={group.name}>
+        {!collapsed && <div className="ap-nav-group-label">{group.name}</div>}
+        {group.items.map(item => {
+          const Icon = item.icon;
+          const badge = item.badgeKey === 'pending' ? pendingCount : item.badgeKey === 'queue' ? queueCount : 0;
+          const targetId = item.tabs?.[0]?.id || item.id;
+          const active = screen === item.id || Boolean(item.tabs?.some(t => t.id === screen));
+          return (
+            <button
+              key={item.id}
+              type="button"
+              className={`ap-nav-btn ${active ? 'active' : ''}`}
+              aria-label={collapsed ? item.label : undefined}
+              aria-current={active ? 'page' : undefined}
+              title={collapsed ? item.label : undefined}
+              onClick={() => navigate(targetId)}
+            >
+              <span>
+                <Icon size={17} aria-hidden="true" />
+                {!collapsed && item.label}
+              </span>
+              {!collapsed && badge > 0 && <span className="ap-nav-badge" aria-hidden="true">{badge}</span>}
+            </button>
+          );
+        })}
+      </div>
+    ));
+  };
 
   return (
-    <div className="ap-portal">
-      <aside className="ap-sidebar" aria-label="Menu quản trị">
-        <button
-          type="button"
-          className="ap-sidebar-brand brand"
-          aria-label="KONNI MART — Tổng quan quản trị"
-          onClick={() => navigate('overview')}
-        >
-          <Brand />
-        </button>
-        {renderNav()}
+    <div className={`ap-portal ${sidebarCollapsed ? 'collapsed' : ''}`}>
+      <aside className={`ap-sidebar ${sidebarCollapsed ? 'collapsed' : ''}`} aria-label="Menu quản trị">
+        <div className="ap-sidebar-head">
+          <button
+            type="button"
+            className="ap-sidebar-brand brand"
+            aria-label="KONNI MART — Tổng quan quản trị"
+            onClick={() => navigate('overview')}
+          >
+            <Brand />
+          </button>
+          <button
+            type="button"
+            className="ap-sidebar-toggle"
+            aria-label={sidebarCollapsed ? 'Mở rộng menu' : 'Thu gọn menu'}
+            title={sidebarCollapsed ? 'Mở rộng menu' : 'Thu gọn menu'}
+            onClick={() => setSidebarCollapsed(v => !v)}
+          >
+            {sidebarCollapsed ? <CaretRight size={14} weight="bold" /> : <CaretLeft size={14} weight="bold" />}
+          </button>
+        </div>
+        {renderNav(true)}
       </aside>
 
       <div className="ap-main">
@@ -471,6 +569,28 @@ export default function Admin({ adminOnly = false }: { adminOnly?: boolean }) {
             <div className="ap-banner ok" role="status">
               <span>{notice}</span>
               <button type="button" className="ap-btn sm" onClick={() => setNotice('')}>Đóng</button>
+            </div>
+          )}
+
+          {subTabs.length > 1 && (
+            <div className="ap-module-tabs" role="tablist" aria-label={activeGroupItem?.label}>
+              {subTabs.map(tab => {
+                const TabIcon = tab.icon;
+                const selected = screen === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={selected}
+                    className={`ap-module-tab ${selected ? 'active' : ''}`}
+                    onClick={() => navigate(tab.id)}
+                  >
+                    <TabIcon size={15} aria-hidden="true" />
+                    <span>{tab.label}</span>
+                  </button>
+                );
+              })}
             </div>
           )}
 
@@ -559,7 +679,7 @@ export default function Admin({ adminOnly = false }: { adminOnly?: boolean }) {
               <strong>KONNI MART ADMIN</strong>
               <button type="button" className="ap-btn sm" aria-label="Đóng menu" onClick={() => setDrawerOpen(false)}><X size={16} /></button>
             </div>
-            {renderNav()}
+            {renderNav(false)}
           </div>
         </div>
       )}
@@ -575,7 +695,7 @@ export default function Admin({ adminOnly = false }: { adminOnly?: boolean }) {
               onChange={e => setCmdQuery(e.target.value)}
             />
             <div className="ap-queue-list" style={{ maxHeight: 320, overflowY: 'auto' }}>
-              {visibleGroups.flatMap(g => g.items.map(i => ({ ...i, group: g.name })))
+              {visibleSubItems
                 .filter(i => `${i.label} ${i.group}`.toLowerCase().includes(cmdQuery.toLowerCase()))
                 .map(i => (
                   <button key={i.id} className="ap-queue-item" onClick={() => navigate(i.id)}>

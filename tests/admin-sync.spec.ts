@@ -31,13 +31,14 @@ test('admin CMS, shipping settings, promotion and product edits reflect immediat
   await expect(page.getByRole('button', { name: 'Đăng xuất', exact: true })).toBeVisible();
 
   // 1. Update CMS Hero & publish
-  await page.locator('.ap-sidebar').getByRole('button', { name: 'Nội dung Mini App', exact: true }).click();
+  await page.locator('.ap-sidebar').getByRole('button', { name: 'Ưu đãi & Mini App', exact: true }).click();
+  await page.locator('.ap-module-tabs').getByRole('tab', { name: 'Nội dung Mini App', exact: true }).click();
   await page.getByLabel('Tiêu đề Hero', { exact: true }).fill('Thực phẩm tươi sống mỗi ngày');
   await page.getByRole('button', { name: 'Lưu & Xuất bản nội dung Mini App' }).click();
   await expect(page.getByText('Đã xuất bản nội dung Mini App lên API cửa hàng.')).toBeVisible();
 
   // 2. Update Store Announcement & Free-ship threshold
-  await page.locator('.ap-sidebar').getByRole('button', { name: 'Giao hàng & Mẫu Zalo', exact: true }).click();
+  await page.locator('.ap-module-tabs').getByRole('tab', { name: 'Giao hàng & Mẫu Zalo', exact: true }).click();
   await page.getByLabel('Thông báo đầu trang (Announcement Bar)', { exact: true }).fill('Mừng khai trương chi nhánh mới');
   await page.getByLabel('Ngưỡng miễn phí ship (đ)', { exact: true }).fill('220000');
   await page.getByRole('button', { name: 'Lưu cấu hình cửa hàng & Mẫu Zalo' }).click();
