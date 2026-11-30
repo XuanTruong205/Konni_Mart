@@ -209,16 +209,24 @@ export async function quote(db, items, coupon = '', customerPhone = '', redeemPo
   return { ...result, fingerprint: hash(JSON.stringify(result)) };
 }
 
+function isOriginAllowed(origin, origins) {
+  if (!origin) return true;
+  return origins.some(rule => (rule instanceof RegExp ? rule.test(origin) : rule === origin));
+}
+
 export function createApp({ db, origins = ['http://localhost:5173', 'http://127.0.0.1:5173'], limits = true, deliveryAreas = [], supportPhone = '', trustProxy = false }) {
   const app = express();
   app.disable('x-powered-by');
   if (trustProxy) app.set('trust proxy', 1);
-  app.use(helmet({ contentSecurityPolicy: { directives: {
-    defaultSrc: ["'self'"], scriptSrc: ["'self'"], styleSrc: ["'self'", "'unsafe-inline'"],
-    imgSrc: ["'self'", 'https:', 'data:'], connectSrc: ["'self'"],
-    objectSrc: ["'none'"], frameAncestors: ["'none'"], upgradeInsecureRequests: process.env.NODE_ENV === 'production' ? [] : null,
-  } } }));
-  app.use(cors({ origin: (origin, done) => done(null, !origin || origins.includes(origin)), allowedHeaders: ['Content-Type', 'Authorization', 'Idempotency-Key'], methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'] }));
+  app.use(helmet({
+    crossOriginResourcePolicy: { policy: 'cross-origin' },
+    contentSecurityPolicy: { directives: {
+      defaultSrc: ["'self'"], scriptSrc: ["'self'"], styleSrc: ["'self'", "'unsafe-inline'"],
+      imgSrc: ["'self'", 'https:', 'data:'], connectSrc: ["'self'"],
+      objectSrc: ["'none'"], frameAncestors: ["'none'"], upgradeInsecureRequests: process.env.NODE_ENV === 'production' ? [] : null,
+    } },
+  }));
+  app.use(cors({ origin: (origin, done) => done(null, isOriginAllowed(origin, origins)), allowedHeaders: ['Content-Type', 'Authorization', 'Idempotency-Key'], methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'] }));
   app.use(express.json({ limit: '64kb' }));
   app.use('/api', (_req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
   if (limits) app.use('/api', rateLimit({ windowMs: 60000, limit: 120, standardHeaders: 'draft-8', legacyHeaders: false, message: { error: 'Bạn thao tác quá nhanh. Vui lòng thử lại sau một phút.' } }));
