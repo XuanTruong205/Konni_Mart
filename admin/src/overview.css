@@ -1,10 +1,4 @@
 .retail-overview { display: grid; gap: 16px; }
-.report-tools {
-  display: flex; align-items: center; flex-wrap: wrap; gap: 10px;
-  background: var(--surface); border: 1px solid var(--border); border-radius: 13px; padding: 10px 12px 10px 16px;
-}
-.report-period { display: flex; flex: 1; align-items: center; flex-wrap: wrap; gap: 8px 12px; font-size: 13px; }
-.report-period span { color: var(--muted); font-variant-numeric: tabular-nums; }
 .report-warning { padding: 11px 14px; border: 1px solid #e7c6ce; border-radius: 9px; background: var(--rose); font-size: 13px; }
 .report-warning button { margin-left: 8px; }
 .operations-section .section-heading { margin-bottom: 9px; }
@@ -63,7 +57,6 @@
 @media (max-width: 480px) {
   .task-card { padding: 9px; font-size: 12px; gap: 6px; }
   .task-card .arrow { display: none; }
-  .report-period { flex-basis: 100%; }
   .metric-card { min-height: 124px; }
 }
 .retail-overview {
@@ -75,18 +68,6 @@
   border-radius: 16px;
   box-shadow: var(--overview-shadow);
 }
-.retail-overview .report-tools {
-  min-height: 58px;
-  padding: 9px 10px 9px 17px;
-  box-shadow: var(--overview-shadow);
-}
-.report-period {
-  gap: 6px 14px;
-}
-.report-period span {
-  border-left: 1px solid var(--border);
-  padding-left: 14px;
-}
 .period-switch {
   display: inline-flex;
   gap: 3px;
@@ -95,7 +76,7 @@
   border-radius: 9px;
 }
 .period-switch button {
-  min-height: 31px;
+  min-height: 32px;
   min-width: 63px;
   padding: 4px 8px;
   border: 0;
@@ -270,4 +251,81 @@
   .retail-overview .receipts-panel { padding: 14px; }
   .chart-readout { gap: 6px; padding: 8px; font-size: 12px; }
   .chart-readout label { flex-wrap: wrap; gap: 4px; }
+}
+
+.overview-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  justify-content: space-between;
+  gap: 20px 26px;
+  padding-bottom: 20px;
+  border-bottom: 1px solid var(--border);
+}
+.overview-title p {
+  margin-top: 6px;
+  color: var(--muted);
+}
+.overview-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 12px;
+}
+.overview-filters .branch-picker,
+.overview-period {
+  display: grid;
+  gap: 5px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.overview-filters .branch-picker select,
+.overview-filters .export-report {
+  min-height: 38px;
+}
+.overview-filters .branch-picker select {
+  min-width: 140px;
+}
+.period-label {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+}
+.period-range {
+  font-size: 11px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.overview-filters .period-switch {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.overview-filters .export-report {
+  padding-inline: 14px;
+  white-space: nowrap;
+}
+@media (max-width: 600px) {
+  .overview-heading {
+    gap: 15px;
+    padding-bottom: 15px;
+  }
+  .overview-filters {
+    display: grid;
+    width: 100%;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .overview-filters .branch-picker {
+    grid-auto-flow: row;
+    align-items: stretch;
+  }
+  .overview-filters .branch-picker select,
+  .overview-filters .period-switch button {
+    min-width: 0;
+  }
+  .overview-filters .export-report {
+    grid-column: 1 / -1;
+    justify-self: start;
+  }
 }

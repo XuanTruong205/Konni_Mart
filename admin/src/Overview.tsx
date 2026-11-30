@@ -113,8 +113,8 @@ function ReceiptsChart({ snapshot }: { snapshot: Snapshot }) {
   </>;
 }
 
-export function Overview({ token, branch, open, onExpired }: {
-  token: string; branch: string; open: (name: string) => void; onExpired: () => void;
+export function Overview({ token, branch, branchPicker, open, onExpired }: {
+  token: string; branch: string; branchPicker: React.ReactNode; open: (name: string) => void; onExpired: () => void;
 }) {
   const [days, setDays] = useState(7);
   const [snapshot, setSnapshot] = useState<Snapshot>();
@@ -184,19 +184,31 @@ export function Overview({ token, branch, open, onExpired }: {
   }
 
   return <div className="retail-overview">
-    <div className="report-tools">
-      <div className="report-period"><strong>Kỳ báo cáo</strong>{daily.length > 0 && <span>{shortDate(daily[0].date)} – {shortDate(daily[daily.length - 1].date)}</span>}</div>
-      <div className="period-switch" role="group" aria-label="Chọn kỳ báo cáo">
-        {[7, 30].map(period => <button key={period} aria-pressed={days === period} onClick={() => {
-          if (days === period) return;
-          setSnapshot(undefined);
-          setUpdatedAt('');
-          setError('');
-          setDays(period);
-        }}>{period} ngày</button>)}
+    <header className="overview-heading">
+      <div className="overview-title">
+        <h1>Tổng quan vận hành</h1>
+        <p>Theo dõi bán hàng, giao nhận và hàng tồn theo chi nhánh.</p>
       </div>
-      <button className="button primary" disabled={!daily.length || !!error} onClick={exportReport}>Xuất báo cáo</button>
-    </div>
+      <div className="overview-filters">
+        {branchPicker}
+        <div className="overview-period">
+          <div className="period-label">
+            <span>Kỳ báo cáo</span>
+            {daily.length > 0 && <span className="period-range">{shortDate(daily[0].date)} – {shortDate(daily[daily.length - 1].date)}</span>}
+          </div>
+          <div className="period-switch" role="group" aria-label="Chọn kỳ báo cáo">
+            {[7, 30].map(period => <button key={period} aria-pressed={days === period} onClick={() => {
+              if (days === period) return;
+              setSnapshot(undefined);
+              setUpdatedAt('');
+              setError('');
+              setDays(period);
+            }}>{period} ngày</button>)}
+          </div>
+        </div>
+        <button className="button primary export-report" disabled={!daily.length || !!error} onClick={exportReport}>Xuất báo cáo</button>
+      </div>
+    </header>
     {error && <div className="report-warning" role="alert">{error} {updatedAt && 'Số liệu đang hiển thị từ ' + updatedAt + '.'} <button className="text-button" onClick={() => setRefresh(value => value + 1)}>Thử lại</button></div>}
 
     <section className="operations-section" aria-labelledby="operations-title">
