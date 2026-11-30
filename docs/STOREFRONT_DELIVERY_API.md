@@ -2,6 +2,26 @@
 
 Đây là đề xuất hợp đồng API để hai nhánh thống nhất, chưa phải endpoint đã triển khai. Storefront hiện chỉ dùng `delivery.areas` dạng chuỗi trong `/api/catalog`, quote hiện tại và trạng thái đơn từ API. Không suy diễn phí theo vùng, giờ đến hoặc địa chỉ đã được xác minh.
 
+Storefront đã có adapter và giao diện v1 để kiểm thử bằng fixture trong `tests/delivery-checkout.spec.ts`. Backend thật hiện chưa hỗ trợ; không bật giao diện mới cho khách trước khi Admin triển khai và hai bên kiểm thử tích hợp. Không chỉnh backend hoặc Admin trong nhánh này.
+
+## Kích hoạt và payload v1 đã chuẩn bị
+
+Backend chỉ công bố `delivery.contractVersion: 1` trong `/api/catalog` khi toàn bộ API bên dưới đã hoạt động. Không có trường này: tiếp tục luồng cũ. Phiên bản khác: chặn đặt hàng, giữ giỏ và thông tin người nhận; không hạ cấp âm thầm về phí cũ. Cần giữ `delivery.areas` và `supportPhone` cho client cũ.
+
+- `GET /api/delivery/areas`: `{ revision, areas: [{ id, name, active }] }`.
+- `POST /api/delivery/verify-address`: `{ areaId, address, candidateId? }`. Trả một trong ba shape:
+  - `{ status: "verified", verificationId, areaId, address, expiresAt }`.
+  - `{ status: "ambiguous", candidates: [{ id, label }] }`; khách chọn rồi gửi lại cùng địa chỉ và `candidateId`.
+  - `{ status: "unsupported", message }`.
+- `GET /api/delivery/slots?areaId=...&date=YYYY-MM-DD`: `{ revision, slots: [{ id, startsAt, endsAt, cutoffAt, available }] }`.
+- Các API giao hàng dùng Bearer phiên khách và `Cache-Control: no-store`, bao gồm xác minh và lấy lựa chọn. Thời điểm là ISO có offset, ngày giao theo `Asia/Ho_Chi_Minh`. Tiền là số nguyên VND không âm.
+- `delivery` trong quote và order là `{ areaId, slotId, verificationId, expiresAt }`; hạn này là hạn xác minh do server cấp, không tin giá trị client tự gửi. Khi có `delivery`, quote trả shape Quote hiện tại cộng `delivery` khớp yêu cầu và `expiresAt` riêng cho báo giá. Khi không có `delivery`, giữ quote cũ cho giỏ, dùng làm tạm tính hàng/ưu đãi; client v1 không tuyên bố phí đó là phí cuối cùng.
+- Order giữ `Idempotency-Key`, `expectedFingerprint`, `customer`, `items`, `coupon`, `paymentMethod: "cod"`; thêm `delivery`. `deliveryArea` cũ chỉ phục vụ tương thích, backend v1 lấy vùng thực từ ID và xác minh. Snapshot đơn phải chứa nội dung giao được server xác nhận, không chỉ tham chiếu dữ liệu có thể đổi.
+- Server phải kiểm tra địa chỉ trong `customer` khớp nội dung đã xác minh (thống nhất chuẩn hóa khoảng trắng), vùng, giờ chốt, sức chứa và hạn quote trong transaction. Không tin `expiresAt`, phí hoặc hạn client gửi. Khóa đã tạo đơn phải được tra trước kiểm tra hết hạn/sức chứa khi retry.
+- Nếu nhận `delivery` mà backend không hiểu v1: từ chối rõ ràng, không bỏ qua trường đó rồi đặt theo quy tắc cũ.
+
+Khi timeout đặt hàng, payload `delivery` được giữ cùng yêu cầu tạm hiện có; tải lại app chỉ tra kết quả, gửi lại giữ nguyên mã và payload. Khi API trả lỗi rõ ràng `SLOT_*` hoặc `ADDRESS_*`, client bỏ lựa chọn tương ứng và giữ thông tin người nhận. `QUOTE_CHANGED` yêu cầu lấy quote mới và khách chấp nhận lại tổng tiền. Chưa có kết quả xác minh thật thì không hiển thị “đã xác minh”.
+
 ## Phân công
 
 - Admin/backend: quản lý vùng, biểu phí, lịch và sức chứa giao hàng; xác minh địa chỉ; tính lại tiền và kiểm tra điều kiện trong transaction đặt đơn.
@@ -14,8 +34,8 @@
 | `GET /api/delivery/areas` | `id`, `name`, `active`, `revision`; ID ổn định thay tên vùng trong dữ liệu mới. Giữ `delivery.areas` cũ trong giai đoạn chuyển đổi. |
 | `POST /api/delivery/verify-address` | Nhận `areaId`, địa chỉ người dùng xác nhận; trả `verificationId`, địa chỉ chuẩn hóa, vùng thực tế, `expiresAt`, kết quả `verified / ambiguous / unsupported`. Trường hợp nhiều kết quả phải cho người dùng chọn. |
 | `GET /api/delivery/slots?areaId=...&date=...` | `slotId`, `startsAt`, `endsAt` (ISO có múi giờ), `cutoffAt`, `available`, `revision`; ngày theo `Asia/Ho_Chi_Minh`. Không công khai số đơn hoặc địa chỉ của khách khác. |
-| Mở rộng `POST /api/checkout/quote` | Thêm `areaId`, `slotId`, `verificationId`; trả phí giao, phụ phí, giảm phí, tổng tiền và hạn báo giá. Fingerprint phải bao gồm địa chỉ/vùng/khung giờ và revision chính sách. |
-| Mở rộng `POST /api/orders` | Nhận lựa chọn giao hàng cùng `expectedFingerprint` và khóa idempotency hiện tại. Lưu snapshot địa chỉ, tên vùng, giờ giao và phí thực tế vào đơn. |
+| Mở rộng `POST /api/checkout/quote` | Thêm object `delivery` theo payload v1 ở trên; trả phí giao cuối cùng trong `shipping`, tổng tiền và hạn báo giá. Fingerprint phải bao gồm địa chỉ/vùng/khung giờ và revision chính sách. Chi tiết phụ phí/giảm phí cần thống nhất thêm trước khi hiển thị từng dòng. |
+| Mở rộng `POST /api/orders` | Nhận object `delivery` cùng `expectedFingerprint` và khóa idempotency hiện tại. Lưu snapshot địa chỉ, tên vùng, giờ giao và phí thực tế vào đơn. |
 | Mở rộng chi tiết đơn | Trả snapshot giao hàng; ETA chỉ hiển thị khi có dữ liệu thật và thời điểm cập nhật. Lịch sử trạng thái do server ghi. |
 
 Tên trường và đường dẫn trên cần được bên Admin chốt trước khi tích hợp; dùng schema dùng chung hoặc fixture hợp đồng để tránh hai nhánh hiểu khác nhau. Backend không tin phí hay kết quả xác minh do client tự khai; kiểm tra quyền sở hữu, hạn và nội dung của `verificationId`.

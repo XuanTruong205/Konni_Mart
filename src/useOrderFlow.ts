@@ -1,18 +1,20 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, ApiError, readLocal, saveLocal, clearLocal } from './services/api';
 import type { CartItem, Customer, Order, OrderIntent, Quote } from './types';
+import {deliveryApi,deliveryMode,isDeliveryQuote,sameDelivery,type DeliveryIntent,type DeliverySelection} from './services/delivery';
 
-function readIntent(): OrderIntent | null {
-  const v = readLocal<OrderIntent | null>('vn-pending-order', null);
+function readIntent(): DeliveryIntent | null {
+  const v = readLocal<DeliveryIntent | null>('vn-pending-order', null);
   return v && typeof v.key === 'string' && Array.isArray(v.items) && v.customer && typeof v.expectedFingerprint === 'string' ? v : null;
 }
 export function useOrderFlow(options: {
   cart: CartItem[]; coupon: string; quote: Quote | null; deliveryArea: string;
+  deliveryMode:'legacy'|'v1'|'unsupported';delivery:DeliverySelection|null;
   onSuccess: (order: Order, intent: OrderIntent) => void;
   onError: (error: ApiError) => void;
 }) {
   const callbacks = useRef(options); callbacks.current = options;
-  const [pending, setPending] = useState<OrderIntent | null>(readIntent);
+  const [pending, setPending] = useState<DeliveryIntent | null>(readIntent);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const locked = useRef(false);
@@ -24,7 +26,7 @@ export function useOrderFlow(options: {
     clearLocal('vn-pending-order'); setPending(null); setMessage('');
     callbacks.current.onSuccess(order, intent);
   };
-  const run = async (intent: OrderIntent, send: boolean) => {
+  const run = async (intent: DeliveryIntent, send: boolean) => {
     if (locked.current) return;
     locked.current = true; setBusy(true);
     setMessage(send ? 'Đang gửi lại yêu cầu cũ. Không tạo thêm đơn mới…' : 'Đang kiểm tra kết quả đơn hàng…');
@@ -34,7 +36,7 @@ export function useOrderFlow(options: {
         if (result.order) finish(result.order, intent);
         else setMessage('Chưa tìm thấy đơn đã tạo. Bạn có thể gửi lại an toàn bằng cùng mã yêu cầu.');
       } else {
-        finish(await api.order(intent), intent);
+        finish(await (intent.delivery?deliveryApi.order(intent):api.order(intent)), intent);
       }
     } catch(error) {
       const e = error instanceof ApiError ? error : new ApiError('Chưa xác định được kết quả đơn hàng.');
@@ -52,9 +54,12 @@ export function useOrderFlow(options: {
     try {
       await api.prepareSession();
       const currentCatalog=await api.catalog();
+      const mode=deliveryMode(currentCatalog);
+      if(mode!==options.deliveryMode||mode==='unsupported')throw new ApiError('Dịch vụ giao hàng vừa thay đổi. Vui lòng kiểm tra lại lựa chọn giao hàng.',409,'DELIVERY_MODE_CHANGED');
+      if(mode==='v1'&&(!options.delivery||!isDeliveryQuote(options.quote)||!sameDelivery(options.quote.delivery,options.delivery)||Date.parse(options.quote.expiresAt)<=Date.now()||Date.parse(options.delivery.expiresAt)<=Date.now()))throw new ApiError('Báo giá hoặc xác minh địa chỉ đã hết hạn. Vui lòng kiểm tra lại.',409,'ADDRESS_VERIFICATION_EXPIRED');
       const areas=currentCatalog.delivery?.areas||[];
-      if(areas.length&&!areas.includes(options.deliveryArea))throw new ApiError('Khu vực giao hàng chưa được chọn hoặc không còn được phục vụ. Vui lòng chọn lại.',400,'',undefined,[{field:'area',message:'Chọn khu vực đang được phục vụ.'}]);
-      const intent: OrderIntent = { key: crypto.randomUUID(), items: options.cart.map(i => ({ ...i })), customer, coupon: options.coupon, expectedFingerprint: options.quote.fingerprint, deliveryArea: options.deliveryArea, createdAt: Date.now() };
+      if(mode==='legacy'&&areas.length&&!areas.includes(options.deliveryArea))throw new ApiError('Khu vực giao hàng chưa được chọn hoặc không còn được phục vụ. Vui lòng chọn lại.',400,'',undefined,[{field:'area',message:'Chọn khu vực đang được phục vụ.'}]);
+      const intent: DeliveryIntent = { key: crypto.randomUUID(), items: options.cart.map(i => ({ ...i })), customer, coupon: options.coupon, expectedFingerprint: options.quote.fingerprint, deliveryArea: options.deliveryArea, createdAt: Date.now(),...(mode==='v1'&&options.delivery?{delivery:{...options.delivery}}:{}) };
       if (!saveLocal('vn-pending-order', intent)) throw new ApiError('Thiết bị không cho lưu mã khôi phục. Vui lòng cho phép lưu trữ trước khi đặt hàng.', 400);
       setPending(intent); await run(intent, true);
     } catch(e) { callbacks.current.onError(e instanceof ApiError ? e : new ApiError('Không thể chuẩn bị đơn hàng.')); }

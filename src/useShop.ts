@@ -3,6 +3,8 @@ import { api, ApiError, readLocal, saveLocal, clearLocal } from './services/api'
 import { getZaloProfile } from './services/zalo';
 import { readDraft } from './Checkout';
 import { useOrderFlow } from './useOrderFlow';
+import useDelivery from './useDelivery';
+import {deliveryApi,isDeliveryQuote} from './services/delivery';
 import type { CartItem, Catalog, Order, Product, Quote } from './types';
 export type Page = 'home'|'catalog'|'favorites'|'cart'|'orders'|'account'|'admin';
 const pages:Page[]=['home','catalog','favorites','cart','orders','account','admin'];
@@ -30,6 +32,9 @@ export default function useShop(){
   const [toast,setToastState]=useState('');const [toastAction,setToastAction]=useState<{label:string;run:()=>void}|null>(null);
   const [policy,setPolicy]=useState<'delivery'|'privacy'|null>(null);const [profile,setProfile]=useState<{name:string;avatar?:string}|null>(null);
   const [online,setOnline]=useState(navigator.onLine);const [clearConfirm,setClearConfirm]=useState(false);const [cartRefreshing,setCartRefreshing]=useState(false);
+  const delivery=useDelivery(catalog,customer.address,checkout,online);
+  const [deliveryReview,setDeliveryReview]=useState('');
+  useEffect(()=>{if(delivery.mode!=='v1')setDeliveryReview('');},[delivery.mode]);
   const [sessionExpired,setSessionExpired]=useState(false);
   useEffect(()=>{const fn=()=>setSessionExpired(true);window.addEventListener('vn-session-expired',fn);return()=>window.removeEventListener('vn-session-expired',fn);},[]);
   const [reorderNotes,setReorderNotes]=useState<string[]>([]);const scroll=useRef<Record<string,number>>({});const routeRef=useRef(page);const productEntry=useRef(false);
@@ -64,22 +69,27 @@ export default function useShop(){
   useEffect(()=>{if(page!=='orders')return;const refresh=()=>{if(document.visibilityState==='visible'&&navigator.onLine)void loadOrders();};refresh();const timer=setInterval(refresh,20000);window.addEventListener('online',refresh);document.addEventListener('visibilitychange',refresh);return()=>{clearInterval(timer);window.removeEventListener('online',refresh);document.removeEventListener('visibilitychange',refresh);};},[page,loadOrders]);
   useEffect(()=>{if(page!=='cart')return;let active=true;setCartRefreshing(true);void loadCatalog().finally(()=>{if(active)setCartRefreshing(false);});return()=>{active=false;};},[page,loadCatalog]);
   useEffect(()=>{const refresh=()=>{if(navigator.onLine&&document.visibilityState==='visible'){void loadCatalog();setQuoteTick(n=>n+1);}};window.addEventListener('focus',refresh);window.addEventListener('online',refresh);document.addEventListener('visibilitychange',refresh);return()=>{window.removeEventListener('focus',refresh);window.removeEventListener('online',refresh);document.removeEventListener('visibilitychange',refresh);};},[loadCatalog]);
-  const purchaseRevision=useRef('');purchaseRevision.current=JSON.stringify({cart,coupon});
+  const deliveryKey=JSON.stringify({mode:delivery.mode,selection:checkout?delivery.selection:null,address:delivery.mode==='v1'&&checkout?customer.address.trim():''});
+  const purchaseRevision=useRef('');purchaseRevision.current=JSON.stringify({cart,coupon,deliveryKey});
   const [quotedRevision,setQuotedRevision]=useState('');
-  const quoteValid=quotedRevision===purchaseRevision.current;
+  const deliveryQuoted=useRef({revision:'',prices:''});
+  const quoteExpired=isDeliveryQuote(quote)&&Date.parse(quote.expiresAt)<=delivery.now;
+  const quoteValid=quotedRevision===purchaseRevision.current&&!quoteExpired;
   useEffect(()=>{
     if(page!=='cart'&&!checkout)return;if(!cart.length){setQuote(null);setQuoteError('');return;}
     let active=true;setQuote(null);setQuoteError('');
+    if(delivery.mode==='unsupported'){setQuoteError('Dịch vụ giao hàng cần được cập nhật. Vui lòng thử lại sau.');return;}
+    if(checkout&&delivery.mode==='v1'&&!delivery.selection)return;
     const revision=purchaseRevision.current;
-    const timer=setTimeout(async()=>{try{const q=await api.quote(cart,coupon);if(active&&revision===purchaseRevision.current){setQuote(q);setQuotedRevision(revision);}}catch(e){if(!active)return;const err=e as ApiError;
-      if(coupon&&err.status===400){setCoupon('');setCouponError(`Mã đã bỏ: ${err.message}`);setToast(`Giỏ không còn đủ điều kiện dùng ${coupon}.`);}else setQuoteError(err.message);
+    const timer=setTimeout(async()=>{try{const q=await (checkout&&delivery.mode==='v1'&&delivery.selection?deliveryApi.quote(cart,coupon,delivery.selection):api.quote(cart,coupon));if(active&&revision===purchaseRevision.current){if(isDeliveryQuote(q)){const prices=JSON.stringify([q.items,q.shipping,q.discount,q.total,q.coupon]);if(deliveryQuoted.current.revision===revision&&deliveryQuoted.current.prices!==prices)setDeliveryReview('Báo giá vừa thay đổi. Kiểm tra phí giao và tổng thanh toán mới rồi chấp nhận trước khi đặt lại.');deliveryQuoted.current={revision,prices};}setQuote(q);setQuotedRevision(revision);}}catch(e){if(!active||revision!==purchaseRevision.current)return;const err=e as ApiError;
+      if(coupon&&err.status===400&&!(checkout&&delivery.mode==='v1')){setCoupon('');setCouponError(`Mã đã bỏ: ${err.message}`);setToast(`Giỏ không còn đủ điều kiện dùng ${coupon}.`);}else{setQuoteError(err.message);if(checkout&&delivery.mode==='v1'&&typeof err.code==='string'&&(err.code.startsWith('ADDRESS_')||err.code.startsWith('SLOT_')||err.code==='AREA_UNAVAILABLE'))delivery.invalidate(err.code);}
     }},180);return()=>{active=false;clearTimeout(timer);};
-  },[cart,coupon,page,checkout,online,quoteTick]);
-  const flow=useOrderFlow({cart,coupon,quote:quoteValid?quote:null,deliveryArea,onSuccess:(order,intent)=>{
+  },[cart,coupon,page,checkout,online,quoteTick,deliveryKey,quoteExpired]);
+  const flow=useOrderFlow({cart,coupon,quote:quoteValid?quote:null,deliveryArea,deliveryMode:delivery.mode,delivery:delivery.selection,onSuccess:(order,intent)=>{
     setCart(items=>items.flatMap(i=>{const n=i.quantity-(intent.items.find(l=>l.productId===i.productId)?.quantity||0);return n>0?[{...i,quantity:n}]:[];}));
     setSuccess(order);setCheckout(false);setCoupon('');setCouponDraft('');clearLocal('vn-saved-coupon');setCustomer({name:'',phone:'',address:'',note:''});try{sessionStorage.removeItem('vn-checkout-draft');}catch{}
     void loadCatalog();go('orders');void loadOrders();
-  },onError:e=>{setSubmitError(e.message);setCheckout(true);setFieldErrors(Object.fromEntries(e.details.map(d=>[d.field.replace('customer.',''),d.message])));if(e.latestQuote){setQuote(e.latestQuote);setQuotedRevision(purchaseRevision.current);}else{setQuoteTick(n=>n+1);void loadCatalog();}}});
+  },onError:e=>{setSubmitError(e.message);setCheckout(true);setFieldErrors(Object.fromEntries(e.details.map(d=>[d.field.replace('customer.',''),d.message])));if(delivery.mode!=='legacy'){delivery.invalidate(e.code);if(e.code==='QUOTE_CHANGED')setDeliveryReview('Báo giá vừa thay đổi. Kiểm tra phí giao và tổng thanh toán mới rồi chấp nhận trước khi đặt lại.');setQuote(null);setQuoteTick(n=>n+1);void loadCatalog();}else if(e.latestQuote){setQuote(e.latestQuote);setQuotedRevision(purchaseRevision.current);}else{setQuoteTick(n=>n+1);void loadCatalog();}}});
   const changeQuantity=(p:Product,n:number)=>{
     if(flow.pending){setToast('Vui lòng kiểm tra kết quả đơn đang chờ trước khi sửa giỏ.');return;}
     const prev=cartRef.current.find(i=>i.productId===p.id);if(n<=0){setCart(items=>items.filter(i=>i.productId!==p.id));if(prev)setToast(`Đã bỏ ${p.name} khỏi giỏ.`,{label:'Hoàn tác',run:()=>setCart(items=>items.some(i=>i.productId===p.id)?items:[...items,prev])});return;}
@@ -104,5 +114,5 @@ export default function useShop(){
   const resetFilters=()=>{setCategory('all');setSearch('');setTerm('');setSort('featured');setOnlySale(false);};
   const saveCoupon=()=>{setCouponDraft('VUON10');saveLocal('vn-saved-coupon','VUON10');setToast('Đã lưu mã VUON10. Chỉ áp dụng khi giỏ đủ điều kiện.');};
   const renewSession=async()=>{try{await api.newSession();setSessionExpired(false);setOrders([]);setOrdersError('');setQuoteTick(n=>n+1);if(page==='orders')void loadOrders();setToast('Đã tạo phiên mới. Giỏ hàng của bạn vẫn được giữ.');}catch(e){setToast((e as Error).message);}};
-  return {ordersUpdatedAt,reorderOrder,setReorderOrder,confirmReorder,deliveryPicker,setDeliveryPicker,deliveryAreas,deliveryInvalid,chooseDeliveryArea,retryCart,clearDraft,sessionExpired,renewSession,page,catalog,loadError,loadCatalog,cart,setCart,cartCount:cart.reduce((n,i)=>n+i.quantity,0),subtotal:cart.reduce((n,i)=>n+(products.find(p=>p.id===i.productId)?.price||0)*i.quantity,0),quantity:(id:string)=>cart.find(i=>i.productId===id)?.quantity||0,products:products.filter(p=>p.active!==false),allProducts:products,favorites,category,setCategory,search,setSearch,sort,setSort,onlySale,setOnlySale,selected,setSelected,checkout,setCheckout,coupon,setCoupon,couponDraft,setCouponDraft,couponError,couponBusy,applyCoupon,quote:quoteValid?quote:null,quoteError,customer,setCustomer,orders,ordersLoading,ordersError,loadOrders,success,setSuccess,busy:flow.busy,submitError,setSubmitError,toast,setToast,toastAction,policy,setPolicy,profile,go,browse,searchProducts,changeQuantity,toggleFavorite,visible,connectZalo,fieldErrors,deliveryArea,setDeliveryArea,online,flow,beginCheckout,priceChanges,acknowledgePrices,cartIssues,fixCartIssue,cartRefreshing,clearConfirm,setClearConfirm,clearCart,resetFilters,saveCoupon,orderId,setOrderId,reorder,reorderNotes,setReorderNotes,setOrders};
+  return {delivery,deliveryReview,acceptDeliveryQuote:()=>{if(quoteValid&&quote)setDeliveryReview('');},ordersUpdatedAt,reorderOrder,setReorderOrder,confirmReorder,deliveryPicker,setDeliveryPicker,deliveryAreas,deliveryInvalid,chooseDeliveryArea,retryCart,clearDraft,sessionExpired,renewSession,page,catalog,loadError,loadCatalog,cart,setCart,cartCount:cart.reduce((n,i)=>n+i.quantity,0),subtotal:cart.reduce((n,i)=>n+(products.find(p=>p.id===i.productId)?.price||0)*i.quantity,0),quantity:(id:string)=>cart.find(i=>i.productId===id)?.quantity||0,products:products.filter(p=>p.active!==false),allProducts:products,favorites,category,setCategory,search,setSearch,sort,setSort,onlySale,setOnlySale,selected,setSelected,checkout,setCheckout,coupon,setCoupon,couponDraft,setCouponDraft,couponError,couponBusy,applyCoupon,quote:quoteValid?quote:null,quoteError,customer,setCustomer,orders,ordersLoading,ordersError,loadOrders,success,setSuccess,busy:flow.busy,submitError,setSubmitError,toast,setToast,toastAction,policy,setPolicy,profile,go,browse,searchProducts,changeQuantity,toggleFavorite,visible,connectZalo,fieldErrors,deliveryArea,setDeliveryArea,online,flow,beginCheckout,priceChanges,acknowledgePrices,cartIssues,fixCartIssue,cartRefreshing,clearConfirm,setClearConfirm,clearCart,resetFilters,saveCoupon,orderId,setOrderId,reorder,reorderNotes,setReorderNotes,setOrders};
 }

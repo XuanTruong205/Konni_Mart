@@ -1,0 +1,9 @@
+.delivery-planner{margin:24px 0;padding:20px;border:1px solid var(--border-color);border-radius:12px;background:var(--surface-subtle);font-size:13px;line-height:1.7}
+.delivery-planner-heading{display:flex;gap:12px;align-items:flex-start;margin-bottom:18px;color:var(--brand-primary)}
+.delivery-planner-heading h3{font-size:17px;color:var(--text-primary);margin:0 0 5px}.delivery-planner p{font-size:12px;color:var(--text-secondary);margin:7px 0 12px}
+.delivery-planner label{display:block;font-weight:600;margin:18px 0 7px}.delivery-planner select,.delivery-planner input{width:100%;min-height:46px;border:1px solid var(--border-color);border-radius:7px;padding:10px;background:var(--surface-card);color:var(--text-primary);font:inherit}
+.delivery-address-review{display:flex;gap:10px;margin:18px 0}.delivery-address-review>svg{flex-shrink:0;margin-top:3px;color:var(--brand-primary)}.delivery-address-review strong{font-size:13px}
+.delivery-candidates{padding:14px;border:1px solid var(--border-color);border-radius:9px;background:var(--surface-card);margin:12px 0}.delivery-candidates>button{min-height:44px;display:block;text-align:left;width:100%;padding:10px;border-radius:7px;border:1px solid var(--border-color);margin-top:8px}.delivery-candidates>.primary-button{justify-content:center;text-align:center}
+.delivery-planner .delivery-verified{display:flex;gap:8px;align-items:flex-start;padding:12px;background:var(--surface-secondary);border-radius:8px;color:var(--text-primary)}.delivery-verified svg{flex-shrink:0;margin-top:2px;color:var(--brand-primary)}
+.delivery-planner .delivery-planner-note{margin-bottom:0;font-size:11px}.delivery-planner .error{color:var(--brand-hover)}.delivery-planner button:disabled{opacity:.5;cursor:not-allowed}
+@media(max-width:540px){.delivery-planner{padding:16px}.delivery-planner input,.delivery-planner select{font-size:16px}}
