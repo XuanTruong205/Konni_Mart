@@ -1,0 +1,33 @@
+body:has(.retail-overview){background:#fffdfb}
+body:has(.retail-overview) nav button[aria-current]{background:#f8e8eb;color:#c8102e;border-color:#c8102e}
+.retail-overview{--accent:#c8102e;color:#30282b}
+.retail-overview .report-tools{background:white;border:1px solid #efdee1;border-radius:14px;padding:14px;margin:0 0 24px}
+.retail-overview .report-tools button{background:#c8102e}
+.retail-overview .overview-section-title{margin:0 0 12px}
+.retail-overview .overview-section-title h2{margin-bottom:2px}
+.retail-overview .overview-section-title p{color:#786c70;margin:0;font-size:13px}
+.retail-overview .tasks{gap:14px;margin-bottom:18px}
+.retail-overview .tasks button{margin:0;border-color:#efdee1;padding:18px;min-height:80px;display:flex;justify-content:space-between;background:white}
+.retail-overview .tasks small{display:block;font-weight:400;margin-top:3px}
+.retail-overview .tasks span{color:#c8102e}
+.retail-overview .scoreboard{grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.retail-overview .card{border:1px solid #efdee1;border-radius:16px;background:white;padding:22px;box-shadow:none}
+.retail-overview .score{min-height:150px;gap:8px}
+.retail-overview .score:first-child{border-top:1px solid #efdee1}
+.retail-overview .score>strong{font-size:28px;color:#3a2c30}
+.retail-overview .score:first-child>strong{color:#c8102e}
+.retail-overview .score-footer{border-top:1px solid #f0e5e8;padding-top:12px;display:flex;justify-content:space-between;align-items:center;gap:8px}
+.retail-overview .score-footer button{border:0;background:none;color:#c8102e;padding:0;font-size:12px}
+.retail-overview .columns{grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:16px;margin:18px 0}
+.retail-overview .chart{min-height:320px}
+.retail-overview .chart svg{max-height:none;height:230px}
+.retail-overview th{background:#faf0f2;color:#6a545b}
+.retail-overview .queue{border-color:#f0e5e8}
+.retail-overview .queue b{color:#c8102e}
+.retail-overview h2{font-size:16px}
+.retail-overview .table-scroll{overflow:auto}
+.retail-overview td{font-size:13px;overflow-wrap:anywhere}
+.overview-empty{padding:50px 16px;text-align:center;color:#786c70}
+.overview-footer{display:flex;justify-content:space-between;gap:12px;color:#786c70;padding:28px 0 6px;font-size:12px}
+@media(max-width:1000px){.retail-overview .columns{grid-template-columns:1fr}.retail-overview .scoreboard{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:600px){.retail-overview .scoreboard,.retail-overview .tasks{grid-template-columns:1fr}.retail-overview .card{padding:16px}.overview-footer{flex-direction:column}}
