@@ -117,7 +117,7 @@ const NAV_GROUPS: NavGroup[] = [
 
 const ALL_ITEMS = NAV_GROUPS.flatMap(g => g.items);
 
-export default function Admin() {
+export default function Admin({ adminOnly = false }: { adminOnly?: boolean }) {
   const [session, setSession] = useState<AdminSession | null>(null);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -427,9 +427,11 @@ export default function Admin() {
             <button type="button" className="ap-btn sm" onClick={() => { loadCore(session.token, days, granularity); setRefreshTick(t => t + 1); }}>
               <ArrowClockwise size={15} /> Làm mới dữ liệu
             </button>
-            <a className="ap-btn sm" href="#/home" style={{ textDecoration: 'none' }}>
-              Về cửa hàng <ArrowUpRight size={14} />
-            </a>
+            {!adminOnly && (
+              <a className="ap-btn sm" href="#/home" style={{ textDecoration: 'none' }}>
+                Về cửa hàng <ArrowUpRight size={14} />
+              </a>
+            )}
             <button type="button" className="ap-btn sm danger" disabled={busy} onClick={handleLogout}>
               Đăng xuất
             </button>
