@@ -21,14 +21,10 @@ async function ready(url){for(let i=0;i<45;i++){if(await available(url))return;a
 function shutdown(code=0){if(stopping)return;stopping=true;for(const c of children)c.kill();process.exitCode=code;}
 for(const signal of ['SIGINT','SIGTERM'])process.on(signal,()=>shutdown());
 try{
-  if(!await available('http://127.0.0.1:3001/api/health')){
-    launch([`--env-file-if-exists=${resolve(root,'.env')}`,resolve(root,'server/index.mjs')],root,{PORT:'3001'});
-    await ready('http://127.0.0.1:3001/api/health');
-  }
-  if(!await available(`${storefront}/api/health`)){
+  if(!await available(`${storefront}/`)){
     if(await available('http://127.0.0.1:5173/'))throw new Error('Cổng 5173 đang chạy nhưng chưa mở cho mạng LAN. Dừng npm run dev trước rồi chạy lại launcher.');
-    launch([resolve(root,'node_modules/vite/bin/vite.js'),'--host','0.0.0.0','--port','5173','--strictPort'],root,{API_PROXY_TARGET:'http://127.0.0.1:3001',VITE_API_URL:''});
-    await ready(`${storefront}/api/health`);
+    launch([resolve(root,'node_modules/vite/bin/vite.js'),'--host','0.0.0.0','--port','5173','--strictPort'],root);
+    await ready(`${storefront}/`);
   }
   if(await available('http://127.0.0.1:8081/status'))throw new Error('Cổng 8081 đang có một phiên Expo. Dừng phiên đó trước khi chạy launcher.');
   await mkdir(resolve(here,'.expo'),{recursive:true});

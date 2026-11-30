@@ -69,7 +69,7 @@ export default function Checkout({ customer, onCustomer, quote, busy, online, er
     <div className="summary-total"><span>Tổng thanh toán</span><strong>{quote ? money(quote.total) : 'Đang tính…'}</strong></div>
     <p className="checkout-consent">Thông tin được dùng để xử lý và giao đơn. <button type="button" onClick={onPrivacy}>Xem quyền riêng tư</button></p>
     <p className="storefront-order-explainer">Đơn sẽ ở trạng thái chờ cửa hàng xác nhận. Bạn thanh toán khi nhận hàng.</p>
-    <div className="checkout-actions"><button aria-label={online?'Xác nhận đặt hàng':'Chờ kết nối mạng'} disabled={busy || !quote || !online || !!reviewWarning || !!cartProblem || delivery.mode!=='legacy'&&!delivery.selection} className="primary-button full-width storefront-place-order" type="submit">{busy ? 'Đang xác nhận đơn hàng…' : !online ? 'Chờ kết nối mạng' : delivery.mode!=='legacy'&&!delivery.selection?'Hoàn tất lựa chọn giao hàng':quote ? `Đặt hàng · ${money(quote.total)}` : 'Đang tính tổng…'}<ArrowRight size={18}/></button>
+    <div className="checkout-actions"><button aria-label={online?'Lưu đơn thử':'Chờ kết nối mạng'} disabled={busy || !quote || !online || !!reviewWarning || !!cartProblem || delivery.mode!=='legacy'&&!delivery.selection} className="primary-button full-width storefront-place-order" type="submit">{busy ? 'Đang xác nhận đơn hàng…' : !online ? 'Chờ kết nối mạng' : delivery.mode!=='legacy'&&!delivery.selection?'Hoàn tất lựa chọn giao hàng':quote ? `Lưu đơn thử · ${money(quote.total)}` : 'Đang tính tổng…'}<ArrowRight size={18}/></button>
     <button type="button" className="detail-continue" disabled={busy} onClick={onEditCart}>Quay lại giỏ hàng</button>
     </div>
   </form>;

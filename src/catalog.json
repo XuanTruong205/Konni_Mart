@@ -1,0 +1,276 @@
+{
+  "categories": [
+    {
+      "id": "vegetables",
+      "name": "Rau củ",
+      "subtitle": "Tươi từ nông trại",
+      "image": "https://images.unsplash.com/photo-1518843875459-f738682238a6?auto=format&fit=crop&w=600&q=85"
+    },
+    {
+      "id": "fruits",
+      "name": "Trái cây",
+      "subtitle": "Ngọt lành tự nhiên",
+      "image": "https://images.unsplash.com/photo-1619566636858-adf3ef46400b?auto=format&fit=crop&w=600&q=85"
+    },
+    {
+      "id": "seafood",
+      "name": "Hải sản",
+      "subtitle": "Tươi ngon mỗi ngày",
+      "image": "https://images.unsplash.com/photo-1510130387422-82bed34b37e9?auto=format&fit=crop&w=600&q=85"
+    },
+    {
+      "id": "dairy",
+      "name": "Sữa & trứng",
+      "subtitle": "Dinh dưỡng mỗi sáng",
+      "image": "https://images.unsplash.com/photo-1563636619-e9143da7973b?auto=format&fit=crop&w=600&q=85"
+    },
+    {
+      "id": "bakery",
+      "name": "Bánh mì",
+      "subtitle": "Thơm từ lò bánh",
+      "image": "https://images.unsplash.com/photo-1509440159596-0249088772ff?auto=format&fit=crop&w=600&q=85"
+    },
+    {
+      "id": "drinks",
+      "name": "Đồ uống",
+      "subtitle": "Một chút tươi mát",
+      "image": "https://images.unsplash.com/photo-1613478223719-2ab802602423?auto=format&fit=crop&w=600&q=85"
+    }
+  ],
+  "products": [
+    {
+      "id": "tomato",
+      "name": "Cà chua Đà Lạt",
+      "categoryId": "vegetables",
+      "price": 28000,
+      "originalPrice": 35000,
+      "unit": "500g",
+      "image": "https://images.unsplash.com/photo-1546094096-0df4bcaaa337?auto=format&fit=crop&w=600&q=85",
+      "origin": "Đà Lạt",
+      "tags": [
+        "VietGAP",
+        "Tươi mỗi ngày"
+      ],
+      "stock": 30,
+      "rating": 4.9,
+      "description": "Cà chua Đà Lạt được chọn lọc kỹ, đóng gói theo phần 500g, phù hợp cho bữa ăn gia đình. Bảo quản đúng hướng dẫn trên bao bì và sử dụng sớm để giữ hương vị tươi ngon."
+    },
+    {
+      "id": "broccoli",
+      "name": "Bông cải xanh",
+      "categoryId": "vegetables",
+      "price": 39000,
+      "originalPrice": 49000,
+      "unit": "500g",
+      "image": "https://images.unsplash.com/photo-1459411621453-7b03977f4bfc?auto=format&fit=crop&w=600&q=85",
+      "origin": "Lâm Đồng",
+      "tags": [
+        "VietGAP"
+      ],
+      "stock": 33,
+      "rating": 4.8,
+      "description": "Bông cải xanh được chọn lọc kỹ, đóng gói theo phần 500g, phù hợp cho bữa ăn gia đình. Bảo quản đúng hướng dẫn trên bao bì và sử dụng sớm để giữ hương vị tươi ngon."
+    },
+    {
+      "id": "carrot",
+      "name": "Cà rốt hữu cơ",
+      "categoryId": "vegetables",
+      "price": 24000,
+      "originalPrice": 30000,
+      "unit": "500g",
+      "image": "https://images.unsplash.com/photo-1447175008436-054170c2e979?auto=format&fit=crop&w=600&q=85",
+      "origin": "Đà Lạt",
+      "tags": [
+        "Hữu cơ"
+      ],
+      "stock": 36,
+      "rating": 4.8,
+      "description": "Cà rốt hữu cơ được chọn lọc kỹ, đóng gói theo phần 500g, phù hợp cho bữa ăn gia đình. Bảo quản đúng hướng dẫn trên bao bì và sử dụng sớm để giữ hương vị tươi ngon."
+    },
+    {
+      "id": "avocado",
+      "name": "Bơ sáp Đắk Lắk",
+      "categoryId": "fruits",
+      "price": 59000,
+      "originalPrice": 75000,
+      "unit": "1kg",
+      "image": "https://images.unsplash.com/photo-1523049673857-eb18f1d7b578?auto=format&fit=crop&w=600&q=85",
+      "origin": "Đắk Lắk",
+      "tags": [
+        "Theo mùa"
+      ],
+      "stock": 39,
+      "rating": 4.9,
+      "description": "Bơ sáp Đắk Lắk được chọn lọc kỹ, đóng gói theo phần 1kg, phù hợp cho bữa ăn gia đình. Bảo quản đúng hướng dẫn trên bao bì và sử dụng sớm để giữ hương vị tươi ngon."
+    },
+    {
+      "id": "strawberry",
+      "name": "Dâu tây Đà Lạt",
+      "categoryId": "fruits",
+      "price": 89000,
+      "originalPrice": 109000,
+      "unit": "250g",
+      "image": "https://images.unsplash.com/photo-1464965911861-746a04b4bca6?auto=format&fit=crop&w=600&q=85",
+      "origin": "Đà Lạt",
+      "tags": [
+        "Tươi mỗi ngày"
+      ],
+      "stock": 42,
+      "rating": 4.8,
+      "description": "Dâu tây Đà Lạt được chọn lọc kỹ, đóng gói theo phần 250g, phù hợp cho bữa ăn gia đình. Bảo quản đúng hướng dẫn trên bao bì và sử dụng sớm để giữ hương vị tươi ngon."
+    },
+    {
+      "id": "orange",
+      "name": "Cam vàng mọng nước",
+      "categoryId": "fruits",
+      "price": 45000,
+      "originalPrice": 0,
+      "unit": "1kg",
+      "image": "https://images.unsplash.com/photo-1547514701-42782101795e?auto=format&fit=crop&w=600&q=85",
+      "origin": "Vĩnh Long",
+      "tags": [
+        "Theo mùa"
+      ],
+      "stock": 45,
+      "rating": 4.8,
+      "description": "Cam vàng mọng nước được chọn lọc kỹ, đóng gói theo phần 1kg, phù hợp cho bữa ăn gia đình. Bảo quản đúng hướng dẫn trên bao bì và sử dụng sớm để giữ hương vị tươi ngon."
+    },
+    {
+      "id": "salmon",
+      "name": "Cá biển tươi",
+      "categoryId": "seafood",
+      "price": 189000,
+      "originalPrice": 219000,
+      "unit": "500g",
+      "image": "https://images.unsplash.com/photo-1510130387422-82bed34b37e9?auto=format&fit=crop&w=600&q=85",
+      "origin": "Khánh Hòa",
+      "tags": [
+        "Bảo quản lạnh"
+      ],
+      "stock": 48,
+      "rating": 4.9,
+      "description": "Cá biển tươi được chọn lọc kỹ, đóng gói theo phần 500g, phù hợp cho bữa ăn gia đình. Bảo quản đúng hướng dẫn trên bao bì và sử dụng sớm để giữ hương vị tươi ngon."
+    },
+    {
+      "id": "shrimp",
+      "name": "Tôm sú tươi",
+      "categoryId": "seafood",
+      "price": 149000,
+      "originalPrice": 0,
+      "unit": "500g",
+      "image": "https://images.unsplash.com/photo-1565680018434-b513d5e5fd47?auto=format&fit=crop&w=600&q=85",
+      "origin": "Cà Mau",
+      "tags": [
+        "Bảo quản lạnh"
+      ],
+      "stock": 51,
+      "rating": 4.8,
+      "description": "Tôm sú tươi được chọn lọc kỹ, đóng gói theo phần 500g, phù hợp cho bữa ăn gia đình. Bảo quản đúng hướng dẫn trên bao bì và sử dụng sớm để giữ hương vị tươi ngon."
+    },
+    {
+      "id": "milk",
+      "name": "Sữa tươi nguyên kem",
+      "categoryId": "dairy",
+      "price": 38000,
+      "originalPrice": 45000,
+      "unit": "1 lít",
+      "image": "https://images.unsplash.com/photo-1563636619-e9143da7973b?auto=format&fit=crop&w=600&q=85",
+      "origin": "Việt Nam",
+      "tags": [
+        "Bảo quản lạnh"
+      ],
+      "stock": 54,
+      "rating": 4.8,
+      "description": "Sữa tươi nguyên kem được chọn lọc kỹ, đóng gói theo phần 1 lít, phù hợp cho bữa ăn gia đình. Bảo quản đúng hướng dẫn trên bao bì và sử dụng sớm để giữ hương vị tươi ngon."
+    },
+    {
+      "id": "eggs",
+      "name": "Trứng gà thả vườn",
+      "categoryId": "dairy",
+      "price": 35000,
+      "originalPrice": 0,
+      "unit": "6 quả",
+      "image": "https://images.unsplash.com/photo-1506976785307-8732e854ad03?auto=format&fit=crop&w=600&q=85",
+      "origin": "Đồng Nai",
+      "tags": [
+        "Tươi mỗi ngày"
+      ],
+      "stock": 57,
+      "rating": 4.9,
+      "description": "Trứng gà thả vườn được chọn lọc kỹ, đóng gói theo phần 6 quả, phù hợp cho bữa ăn gia đình. Bảo quản đúng hướng dẫn trên bao bì và sử dụng sớm để giữ hương vị tươi ngon."
+    },
+    {
+      "id": "bread",
+      "name": "Bánh mì sourdough",
+      "categoryId": "bakery",
+      "price": 65000,
+      "originalPrice": 79000,
+      "unit": "ổ 400g",
+      "image": "https://images.unsplash.com/photo-1509440159596-0249088772ff?auto=format&fit=crop&w=600&q=85",
+      "origin": "Bếp Vườn Nhà",
+      "tags": [
+        "Nướng trong ngày"
+      ],
+      "stock": 60,
+      "rating": 4.8,
+      "description": "Bánh mì sourdough được chọn lọc kỹ, đóng gói theo phần ổ 400g, phù hợp cho bữa ăn gia đình. Bảo quản đúng hướng dẫn trên bao bì và sử dụng sớm để giữ hương vị tươi ngon."
+    },
+    {
+      "id": "croissant",
+      "name": "Bánh croissant bơ",
+      "categoryId": "bakery",
+      "price": 29000,
+      "originalPrice": 0,
+      "unit": "1 chiếc",
+      "image": "https://images.unsplash.com/photo-1555507036-ab1f4038808a?auto=format&fit=crop&w=600&q=85",
+      "origin": "Bếp Vườn Nhà",
+      "tags": [
+        "Nướng trong ngày"
+      ],
+      "stock": 63,
+      "rating": 4.8,
+      "description": "Bánh croissant bơ được chọn lọc kỹ, đóng gói theo phần 1 chiếc, phù hợp cho bữa ăn gia đình. Bảo quản đúng hướng dẫn trên bao bì và sử dụng sớm để giữ hương vị tươi ngon."
+    },
+    {
+      "id": "juice",
+      "name": "Nước cam nguyên chất",
+      "categoryId": "drinks",
+      "price": 32000,
+      "originalPrice": 40000,
+      "unit": "300ml",
+      "image": "https://images.unsplash.com/photo-1613478223719-2ab802602423?auto=format&fit=crop&w=600&q=85",
+      "origin": "Bếp Vườn Nhà",
+      "tags": [
+        "Không thêm đường"
+      ],
+      "stock": 66,
+      "rating": 4.9,
+      "description": "Nước cam nguyên chất được chọn lọc kỹ, đóng gói theo phần 300ml, phù hợp cho bữa ăn gia đình. Bảo quản đúng hướng dẫn trên bao bì và sử dụng sớm để giữ hương vị tươi ngon."
+    },
+    {
+      "id": "apple",
+      "name": "Táo đỏ giòn ngọt",
+      "categoryId": "fruits",
+      "price": 69000,
+      "originalPrice": 0,
+      "unit": "1kg",
+      "image": "https://images.unsplash.com/photo-1560806887-1e4cd0b6cbd6?auto=format&fit=crop&w=600&q=85",
+      "origin": "New Zealand",
+      "tags": [
+        "Nhập khẩu"
+      ],
+      "stock": 69,
+      "rating": 4.8,
+      "description": "Táo đỏ giòn ngọt được chọn lọc kỹ, đóng gói theo phần 1kg, phù hợp cho bữa ăn gia đình. Bảo quản đúng hướng dẫn trên bao bì và sử dụng sớm để giữ hương vị tươi ngon."
+    }
+  ],
+  "promotions": [
+    {
+      "code": "VUON10",
+      "title": "Giảm 10% cho giỏ từ 150.000đ",
+      "minimum": 150000,
+      "percent": 10,
+      "maximum": 50000
+    }
+  ]
+}
