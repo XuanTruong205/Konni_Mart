@@ -1,3 +1,4 @@
+import { formatAdminCell } from './admin-format';
 import React,{useEffect,useState} from 'react';
 
 const paths:Record<string,string>={'Khách hàng':'customers','Lô và hạn sử dụng':'batches','Phiếu kho':'documents','Nhà cung cấp':'suppliers','Giao dịch':'payments','Phiếu hoàn tiền':'refunds','Đánh giá sản phẩm':'reviews','Nhật ký hoạt động':'logs','Đơn hàng':'orders','Giao vận':'shipments','Khuyến mại':'promotions','Hỗ trợ & đổi trả':'tickets','Đối soát COD':'reconciliations','Nội dung Mini App':'cms','Nhân viên & quyền':'staff'};
@@ -22,9 +23,6 @@ export function AdminList({page,token,branch,onExpired}:{page:string;token:strin
     void load();return ()=>controller.abort();
   },[page,branch,token,offset,reload,onExpired]);
   return <section className="card"><div className="row"><h2>Danh sách</h2><button onClick={()=>setReload(v=>v+1)}>Làm mới</button></div>
-    {error?<p role="alert">{error}</p>:!result?<p>Đang tải…</p>:!result.items.length?<p>Chưa có bản ghi.</p>:<table><thead><tr>{Object.keys(result.items[0]).map(k=><th key={k}>{labels[k]||k}</th>)}</tr></thead><tbody>{result.items.map((row,i)=><tr key={i}>{Object.entries(row).map(([k,v])=><td key={k}>{v??'—'}</td>)}</tr>)}</tbody></table>}
+    {error?<p role="alert">{error}</p>:!result?<p>Đang tải…</p>:!result.items.length?<p>Chưa có bản ghi.</p>:<div className="table-scroll"><table><thead><tr>{Object.keys(result.items[0]).map(k=><th key={k}>{labels[k]||k}</th>)}</tr></thead><tbody>{result.items.map((row,i)=><tr key={i}>{Object.entries(row).map(([k,v])=><td key={k}>{formatAdminCell(k,v)}</td>)}</tr>)}</tbody></table></div>}
     <div className="row">{offset>0&&<button onClick={()=>setOffset(offset-50)}>Trang trước</button>}{result?.nextOffset!=null&&<button onClick={()=>setOffset(result.nextOffset!)}>Trang sau</button>}</div></section>;
 }
-
-
-
