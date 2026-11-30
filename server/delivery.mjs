@@ -22,7 +22,7 @@ const fail=(code,message,status=409,extra={})=>{throw Object.assign(new Error(me
 const dateInVN=value=>{const parts=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Ho_Chi_Minh',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date(value));return ['year','month','day'].map(type=>parts.find(p=>p.type===type)?.value).join('-');};
 
 // Additive migration: existing products, sessions, orders and Admin tables are untouched.
-export function createDelivery(db,{enabled=false,now=Date.now}={}){
+export function createDelivery(db,{enabled=false,now=Date.now,freeShipping=()=>false}={}){
   db.exec(`CREATE TABLE IF NOT EXISTS delivery_settings (id INTEGER PRIMARY KEY CHECK(id=1),revision TEXT NOT NULL,data TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS delivery_verifications (id TEXT PRIMARY KEY,session_hash TEXT NOT NULL REFERENCES sessions(token_hash),area_id TEXT NOT NULL,address_id TEXT NOT NULL,input_hash TEXT NOT NULL,address TEXT NOT NULL,expires_at INTEGER NOT NULL);
     CREATE INDEX IF NOT EXISTS delivery_verification_expiry ON delivery_verifications(expires_at);
@@ -87,7 +87,7 @@ export function createDelivery(db,{enabled=false,now=Date.now}={}){
   }
   function makeQuote(base,selection,sessionHash,address){
     const ctx=context(selection,sessionHash,address);const {config,area,slot,verification}=ctx;
-    const shipping=(area.freeAbove!==null&&base.subtotal>=area.freeAbove?0:area.fee)+slot.surcharge;
+    const shipping=freeShipping(base.coupon)?0:(area.freeAbove!==null&&base.subtotal>=area.freeAbove?0:area.fee)+slot.surcharge;
     const delivery={areaId:area.id,slotId:slot.id,verificationId:verification.id,expiresAt:new Date(verification.expires_at).toISOString()};
     const result={...base,shipping,total:base.subtotal-base.discount+shipping,delivery};delete result.fingerprint;
     const snapshot={...delivery,areaName:area.name,address:verification.address,startsAt:slot.startsAt,endsAt:slot.endsAt,cutoffAt:slot.cutoffAt,settingsRevision:config.revision,verificationMethod:'store-address-list'};

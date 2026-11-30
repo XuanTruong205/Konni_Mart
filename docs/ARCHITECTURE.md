@@ -53,7 +53,7 @@ React + CSS → API Express → SQLite. Zalo SDK là lớp lấy profile tùy ch
 | SQL injection | Prepared statements cho mọi dữ liệu đầu vào |
 | Lộ token trong DB | Chỉ lưu hash token khách; không lưu khóa quản trị trong DB/frontend |
 | Lạm dụng API | 120 request/phút/IP; tạo phiên tối đa 30/giờ/IP |
-| Dữ liệu quá lớn/sai | JSON tối đa 32KB; schema độ dài/kiểu/số lượng/điện thoại |
+| Dữ liệu quá lớn/sai | JSON tối đa 64KB cho API quản trị hợp nhất; schema độ dài/kiểu/số lượng/điện thoại và cấu hình CMS/phí |
 | Quyền quản trị | Mật khẩu băm scrypt có salt; phiên ngẫu nhiên 8 giờ chỉ lưu hash ở DB; giới hạn login, logout thu hồi token |
 | Chuyển trạng thái tùy ý | Chỉ pending→confirmed→shipping→completed; hủy từ pending/confirmed, hoàn tồn đúng một lần |
 | XSS | React escape text, không dùng dangerouslySetInnerHTML; Helmet/CSP cho browser do backend phục vụ |
@@ -71,7 +71,7 @@ CSP chỉ có hiệu lực cho trang browser do backend này phục vụ; bản 
 - Không bật trust proxy tùy tiện. Khi dùng reverse proxy cần cấu hình số hop/proxy tin cậy và kiểm tra rate limit theo IP thật.
 - Không public file SQLite/.env. Chỉ `dist` được static serve. Backup SQLite bằng công cụ backup phù hợp với WAL.
 - Production yêu cầu origin. Tài khoản quản trị được thiết lập riêng bằng script set-admin; không có mật khẩu mặc định trong runtime, không nhận API key cũ.
-- Nhật ký ghi email quản trị thực hiện thao tác; token chỉ giữ trong bộ nhớ frontend và thu hồi khi đăng xuất hoặc cập nhật mật khẩu. Chưa có phân quyền chi tiết theo nhân viên, quy trình xóa dữ liệu khách, MFA hoặc xác thực Zalo server.
+- Nhật ký ghi email quản trị thực hiện thao tác; token chỉ giữ trong bộ nhớ frontend và thu hồi khi đăng xuất hoặc cập nhật mật khẩu. Backend quản trị hợp nhất có RBAC owner/manager/staff_orders/staff_warehouse; chưa có quy trình xóa dữ liệu khách hoàn chỉnh, MFA hoặc xác thực Zalo server.
 - Admin API chỉ trả tối đa 200 đơn mới nhất; cần phân trang khi mở rộng.
 - Product seed không tự cập nhật giá khi sửa file catalog sau lần tạo DB đầu tiên. Cập nhật qua API quản trị.
 - Tồn kho trừ khi tạo đơn, hoàn khi admin hủy hoặc khách hủy đơn đang chờ xác nhận. Hủy của khách là idempotent, kiểm tra trạng thái trong transaction. Chưa có thời hạn tự hủy đơn chờ.

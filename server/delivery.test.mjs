@@ -67,6 +67,8 @@ test('address list handles ambiguity, unsupported input and candidate tampering'
   assert.equal((await f.call('/delivery/verify-address',{method:'POST',body:{areaId:'q1',address:'99 Địa chỉ không nằm trong danh sách'}})).data.status,'unsupported');
 });
 
+test('Admin freeship promotions apply to the regional delivery quote',async t=>{const f=await fixture(t);await f.save();const input=await f.draft();const promo=await f.call('/admin/promotions/FREEDEMO',{method:'PUT',auth:f.admin,body:{code:'FREEDEMO',title:'Mã miễn phí giao hàng thử',type:'freeship',percent:0,minimum:0,maximum:0,active:true}});assert.equal(promo.status,200);const q=await f.call('/checkout/quote',{method:'POST',body:{items:input.items,coupon:'FREEDEMO',delivery:input.delivery}});assert.equal(q.status,200);assert.equal(q.data.shipping,0);});
+
 test('verification binds the session, original address, active region and actual expiry',async t=>{
   const f=await fixture(t);await f.save();const input=await f.draft();const other=(await f.call('/sessions',{method:'POST',auth:''})).data.token;
   const send=(body=input,auth=f.guest)=>f.call('/orders',{method:'POST',body,auth,key:randomUUID()});

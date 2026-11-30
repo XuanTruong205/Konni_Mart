@@ -4,6 +4,8 @@
 
 ## Chạy trên máy
 
+Backend Admin và Storefront đã hợp nhất trên `codex`; xem `docs/UNIFIED_BACKEND.md` về database chuẩn, cổng 3001/alias 3003 và cách giữ phiên khách. Trang chủ đọc CMS từ API; app kiểm tra cập nhật mỗi 15 giây khi đang hiển thị và có mạng. Không chạy backend Admin riêng trùng cổng alias của backend hợp nhất.
+
 Yêu cầu Node.js 24 trở lên (backend dùng `node:sqlite`).
 
 ```powershell

@@ -1,5 +1,11 @@
 # Kiểm tra kết nối Admin và Storefront
 
+## Trạng thái sau hợp nhất
+
+Đã khắc phục đường kết nối phát hiện trong lần kiểm tra dưới đây: API 3001 và cổng tương thích 3003 hiện do cùng Express app phục vụ từ database hợp nhất mới. Đối chiếu trực tiếp 5173 và 5174 trả `sameCatalog: true`, cùng 14 sản phẩm, 5 danh mục và CMS. Giữ 5 phiên khách của app cũ; hai nguồn dữ liệu gốc và bản backup không bị ghi đè. Chi tiết chạy/kiểm thử tại `UNIFIED_BACKEND.md`.
+
+Storefront đã đọc CMS, phí và ưu đãi qua API; thêm polling 15 giây khi visible/online cho cập nhật liên thiết bị. Nội dung bên dưới là bằng chứng chẩn đoán trước khi khắc phục, không phải trạng thái hiện tại. Bảy tác vụ còn thiếu trong bản mapping Admin (FEFO, loyalty, yêu cầu đổi trả, ZNS thật...) cần được kiểm thử/triển khai riêng; không coi việc catalogue đồng nhất là mọi phân hệ đã hoàn tất.
+
 Phạm vi: đọc mã và gọi GET API public của hai bản đang chạy trên máy; không thay đổi dữ liệu cửa hàng, cấu hình hoặc nhánh `antigravity`. Không kết luận mọi chức năng Admin đã hoạt động chỉ từ catalogue.
 
 ## Kết quả quan sát
