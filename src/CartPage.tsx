@@ -11,7 +11,24 @@ export default function CartPage({shop:s}:{shop:ReturnType<typeof useShop>}){
     {s.reorderNotes.length>0&&<div className="notice-box" role="status"><strong>Lưu ý khi mua lại</strong>{s.reorderNotes.map((v,i)=><p key={i}>{v}</p>)}<button onClick={()=>s.setReorderNotes([])}>Đã hiểu</button></div>}
     {s.cartRefreshing&&<p role="status" className="shipping-hint">Đang kiểm tra giá và tồn kho mới nhất…</p>}
     {s.priceChanges.length>0&&<div className="notice-box" role="alert"><strong>Giá sản phẩm đã thay đổi</strong>{s.priceChanges.map(({product:p,old})=><p key={p.id}>{p.name}: {money(old)} → {money(p.price)}</p>)}<button className="primary-button" onClick={s.acknowledgePrices}>Chấp nhận giá mới</button></div>}
-    {s.cartIssues.map(i=><div role="alert" className="notice-box" key={i.id}><p>{i.text}</p><button className="primary-button" onClick={()=>s.fixCartIssue(i.id,i.max)}>{i.max?`Cập nhật còn ${i.max} phần`:'Xóa khỏi giỏ'}</button></div>)}
+    {s.cartIssues.map(issue => {
+      const source = s.allProducts.find(p => p.id === issue.id);
+      const choices = source && issue.max === 0
+        ? s.products.filter(p => p.categoryId === source.categoryId && p.stock > 0 && !s.quantity(p.id))
+            .sort((a,b) => Math.abs(a.price-source.price)-Math.abs(b.price-source.price)).slice(0,3)
+        : [];
+      return <section className="notice-box" key={issue.id}>
+        <p role="alert">{issue.text}</p>
+        <button className="primary-button" disabled={!!s.flow.pending} onClick={()=>s.fixCartIssue(issue.id,issue.max)}>
+          {issue.max ? `Cập nhật còn ${issue.max} phần` : 'Xóa khỏi giỏ'}
+        </button>
+        {choices.length > 0 && <details><summary>Chọn món khác cùng danh mục</summary>
+          <p>Bỏ dòng {source?.name} khỏi giỏ và chọn 1 phần của món mới.</p>
+          {choices.map(p => <button className="text-button" key={p.id} disabled={!s.online || s.cartRefreshing || !!s.flow.pending}
+            onClick={()=>s.replaceUnavailable(issue.id,p)}>Đổi sang {p.name} · {p.unit} · {money(p.price)}</button>)}
+        </details>}
+      </section>;
+    })}
     <p className="storefront-cart-help">Giỏ hàng chưa giữ sản phẩm. Giá và tồn kho được kiểm tra lại khi xác nhận đơn.</p><div className="cart-layout"><div><div className="shipping-hint"><Truck size={23}/><span>{s.delivery.mode!=='legacy'?'Phí giao sẽ được tính sau khi xác minh địa chỉ và chọn khung giờ.':s.subtotal>=content.freeShipThreshold?'Giỏ hàng đã đủ điều kiện miễn phí giao hàng.':<>Thêm <strong>{money(content.freeShipThreshold-s.subtotal)}</strong> để được miễn phí giao hàng.</>}</span></div><div className="cart-list">{s.cart.map(item=>{
       const p=s.allProducts.find(p=>p.id===item.productId);return p?<article className="cart-line" key={p.id}><button onClick={()=>s.setSelected(p)}><Image src={p.image} alt={p.name}/></button><div><button className="product-name" onClick={()=>s.setSelected(p)}>{p.name}</button><span className="unit">{p.unit}</span><strong>{money(p.price)} / {p.unit}</strong><p className="storefront-cart-line-total">Thành tiền: {money(p.price*item.quantity)}</p>{p.active===false&&<span className="field-error">Ngừng bán</span>}</div><Quantity name={p.name} quantity={item.quantity} max={Math.min(99,p.stock)} onChange={n=>s.changeQuantity(p,n)}/><button className="icon-button" aria-label={`Xóa ${p.name}`} onClick={()=>s.changeQuantity(p,0)}><X size={18}/></button></article>:<div className="cart-line" key={item.productId}><p>Sản phẩm không còn bán.</p><button onClick={()=>s.fixCartIssue(item.productId,0)}>Xóa khỏi giỏ</button></div>;
     })}</div><div className="action-row"><button className="text-button" onClick={()=>s.browse()}>Tiếp tục mua sắm <ArrowRight size={17}/></button><button className="danger-button" onClick={()=>s.setClearConfirm(true)}>Xóa toàn bộ giỏ</button></div></div>
