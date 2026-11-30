@@ -1,4 +1,5 @@
 import express from 'express';
+import { staffRouter } from './staff.mjs';
 import cors from 'cors';
 import helmet from 'helmet';
 import { DomainError } from './stock-ledger.mjs';
@@ -8,6 +9,8 @@ export function createApp(pool) {
   app.use(helmet());
   app.use(cors());
   app.use(express.json({ limit: '1mb' }));
+
+  app.use('/api/v1/admin',staffRouter(pool));
 
   app.get('/api/v1/system/health', async (_req, res, next) => {
     try {
@@ -136,7 +139,7 @@ export function createApp(pool) {
         error: { code: err.code, message: err.message, details: err.details },
       });
     }
-    console.error('[api-error]', err);
+    console.error('[api-error]', err.name);
     res.status(500).json({
       error: { code: 'INTERNAL_ERROR', message: 'Lỗi máy chủ nội bộ.' },
     });
