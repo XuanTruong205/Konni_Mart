@@ -1,3 +1,4 @@
+import {requestKey} from './services/request-key';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, ApiError, readLocal, saveLocal, clearLocal } from './services/api';
 import type { CartItem, Customer, Order, OrderIntent, Quote } from './types';
@@ -59,7 +60,7 @@ export function useOrderFlow(options: {
       if(mode==='v1'&&(!options.delivery||!isDeliveryQuote(options.quote)||!sameDelivery(options.quote.delivery,options.delivery)||Date.parse(options.quote.expiresAt)<=Date.now()||Date.parse(options.delivery.expiresAt)<=Date.now()))throw new ApiError('Báo giá hoặc xác minh địa chỉ đã hết hạn. Vui lòng kiểm tra lại.',409,'ADDRESS_VERIFICATION_EXPIRED');
       const areas=currentCatalog.delivery?.areas||[];
       if(mode==='legacy'&&areas.length&&!areas.includes(options.deliveryArea))throw new ApiError('Khu vực giao hàng chưa được chọn hoặc không còn được phục vụ. Vui lòng chọn lại.',400,'',undefined,[{field:'area',message:'Chọn khu vực đang được phục vụ.'}]);
-      const intent: DeliveryIntent = { key: crypto.randomUUID(), items: options.cart.map(i => ({ ...i })), customer, coupon: options.coupon, expectedFingerprint: options.quote.fingerprint, deliveryArea: options.deliveryArea, createdAt: Date.now(),...(mode==='v1'&&options.delivery?{delivery:{...options.delivery}}:{}) };
+      const intent: DeliveryIntent = { key: requestKey(), items: options.cart.map(i => ({ ...i })), customer, coupon: options.coupon, expectedFingerprint: options.quote.fingerprint, deliveryArea: options.deliveryArea, createdAt: Date.now(),...(mode==='v1'&&options.delivery?{delivery:{...options.delivery}}:{}) };
       if (!saveLocal('vn-pending-order', intent)) throw new ApiError('Thiết bị không cho lưu mã khôi phục. Vui lòng cho phép lưu trữ trước khi đặt hàng.', 400);
       setPending(intent); await run(intent, true);
     } catch(e) { callbacks.current.onError(e instanceof ApiError ? e : new ApiError('Không thể chuẩn bị đơn hàng.')); }

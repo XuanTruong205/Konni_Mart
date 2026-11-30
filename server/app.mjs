@@ -1,4 +1,5 @@
 import express from 'express';
+import { allocatePaidLines, mountOrderCare, requirePickingResolution } from './order-care.mjs';
 import helmet from 'helmet';
 import cors from 'cors';
 import { rateLimit } from 'express-rate-limit';
@@ -105,7 +106,7 @@ export function quote(db, items, coupon = '', customerPhone = '') {
   return { ...result, fingerprint: hash(JSON.stringify(result)) };
 }
 
-export function createApp({ db, origins = ['http://localhost:5173', 'http://127.0.0.1:5173'], limits = true, deliveryAreas = [], supportPhone = '', deliveryEnabled = false, deliveryNow = Date.now }) {
+export function createApp({ db, origins = ['http://localhost:5173', 'http://127.0.0.1:5173'], limits = true, deliveryAreas = [], supportPhone = '', careStage = 0, deliveryEnabled = false, deliveryNow = Date.now }) {
   const app = express();
   const delivery = createDelivery(db,{enabled:deliveryEnabled,now:deliveryNow,freeShipping:coupon=>listPromotions(db,false).some(p=>p.code===coupon&&p.type==='freeship')});
   app.disable('x-powered-by');
@@ -149,6 +150,7 @@ export function createApp({ db, origins = ['http://localhost:5173', 'http://127.
 
   const audit = (actor, action, target, detail = {}) => db.prepare('INSERT INTO audit_log (actor, action, target, detail, created_at) VALUES (?, ?, ?, ?, ?)').run(actor, action, target, JSON.stringify(detail), new Date().toISOString());
 
+  mountOrderCare(app,{db,session,admin,audit,stage:careStage});
   const changeStatus = (id, status, actor, reason = '', customerOnly = false) => {
     db.exec('BEGIN IMMEDIATE');
     try {
@@ -158,6 +160,7 @@ export function createApp({ db, origins = ['http://localhost:5173', 'http://127.
       if (customerOnly && order.status === 'cancelled') { db.exec('COMMIT'); return order; }
       const transitions = { pending: ['confirmed', 'cancelled'], confirmed: ['shipping', 'cancelled'], shipping: ['completed'], completed: [], cancelled: [] };
       if ((customerOnly && order.status !== 'pending') || !transitions[order.status].includes(status)) throw Object.assign(new Error('Trạng thái đơn đã thay đổi. Vui lòng tải lại đơn hàng.'), { status: 409 });
+      if(status==='shipping')requirePickingResolution(db,id);
       if (status === 'cancelled') {
         delivery.release(order.id);
         for (const line of order.items) {
@@ -232,6 +235,9 @@ export function createApp({ db, origins = ['http://localhost:5173', 'http://127.
       if (!scheduled && body.expectedFingerprint && body.expectedFingerprint !== totals.fingerprint) throw Object.assign(new Error('Giá hoặc thông tin đơn hàng đã thay đổi. Vui lòng kiểm tra và xác nhận lại.'), { status: 409, code: 'QUOTE_CHANGED', latestQuote: totals });
       const now = new Date().toISOString();
       const order = { id: `VN-${randomUUID().slice(0, 8).toUpperCase()}`, ...totals, ...(prepared?{delivery:prepared.snapshot}:{}), customer: prepared?{...body.customer,address:prepared.snapshot.address}:body.customer, deliveryArea: prepared?.snapshot.areaName || body.deliveryArea || '', paymentMethod: 'cod', status: 'pending', fulfillmentStage:'waiting_confirm', createdAt: now, history: [{ status: 'pending', at: now }] };
+      const categories=totals.coupon?listPromotions(db,false).find(p=>p.code===totals.coupon)?.categoryIds:null;
+      const eligibleIds=categories?.length?new Set(listProducts(db).filter(p=>categories.includes(p.categoryId)).map(p=>p.id)):null;
+      order.paidLines=allocatePaidLines(totals.items,totals.discount,totals.items.filter(i=>!eligibleIds||eligibleIds.has(i.productId)));
       for (const line of totals.items) {
         const pr = db.prepare('SELECT data, stock FROM products WHERE id = ?').get(line.productId);
         const nextStock = pr.stock - line.quantity;

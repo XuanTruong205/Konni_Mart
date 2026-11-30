@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, ApiError } from './services/api';
+import OrderCare from './OrderCare';
+import './order-care.css';
 import { Image, money } from './components';
 import type { Order } from './types';
 import {readDeliverySnapshot} from './services/delivery';
@@ -35,6 +37,7 @@ export default function OrderDetail({ id, onChange, onReorder, supportPhone }: {
     {delivery&&<div className="recipient"><h3>Khung giờ đã chọn</h3><p>{new Date(delivery.startsAt).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'})} – {new Date(delivery.endsAt).toLocaleTimeString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh',hour:'2-digit',minute:'2-digit'})}</p><p>Địa chỉ được đối chiếu với danh sách cửa hàng xác nhận; không phải định vị GPS.</p></div>}
     <div className="summary-row"><span>Giao hàng</span><span>{money(order.shipping)}</span></div><div className="summary-row"><span>Ưu đãi {order.coupon}</span><span>−{money(order.discount)}</span></div><div className="summary-total"><span>Thanh toán COD</span><strong>{money(order.total)}</strong></div>
     <div className="action-row"><button className="primary-button" disabled={busy||uncertain} onClick={() => onReorder(order)}>Mua lại các món</button><button className="text-button" disabled={loading||busy} onClick={load}>Cập nhật trạng thái</button>{order.status === 'pending' && !uncertain && <button className="danger-button" disabled={busy} onClick={() => setCancel(true)}>Hủy đơn hàng</button>}</div>
+    <OrderCare key={order.id} order={order} refreshOrder={()=>void load()}/>
     {cancel && order.status === 'pending' && <div className="confirmation-box"><h3>Bạn muốn hủy đơn này?</h3><p>Các món sẽ được hoàn lại tồn kho sau khi hủy thành công.</p><label>Lý do (không bắt buộc)<textarea maxLength={300} value={reason} onChange={e=>setReason(e.target.value)}/></label><div className="action-row"><button className="danger-button" disabled={busy} onClick={confirmCancel}>{busy ? 'Đang kiểm tra…' : 'Xác nhận hủy đơn'}</button><button disabled={busy} onClick={()=>setCancel(false)}>Giữ đơn hàng</button></div></div>}
     {['confirmed','shipping'].includes(order.status) && <p className="delivery-disclaimer">Đơn đã được cửa hàng xử lý, không thể tự hủy.{supportPhone ? <> <a href={`tel:${supportPhone}`}>Liên hệ cửa hàng</a></> : ' Vui lòng liên hệ cửa hàng qua kênh bạn đang sử dụng.'}</p>}
   </>}</div>;

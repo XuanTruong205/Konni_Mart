@@ -10,7 +10,7 @@ if (process.env.NODE_ENV === 'production' && !process.env.ALLOWED_ORIGINS) {
 }
 const runtime=runtimeConfig();
 const db = openDatabase(process.env.KONNI_DATABASE_PATH||runtime.databasePath||process.env.DATABASE_PATH);
-const app = createApp({ db, origins: process.env.ALLOWED_ORIGINS?.split(',').map(s => s.trim()), deliveryAreas: process.env.DELIVERY_AREAS?.split('|').map(s => s.trim()).filter(Boolean), supportPhone: process.env.SUPPORT_PHONE || '', deliveryEnabled: process.env.DELIVERY_V1_ENABLED === 'true' });
+const app = createApp({ db, careStage: /^[1-3]$/.test(process.env.ORDER_CARE_STAGE || '') ? Number(process.env.ORDER_CARE_STAGE) : 0, origins: process.env.ALLOWED_ORIGINS?.split(',').map(s => s.trim()), deliveryAreas: process.env.DELIVERY_AREAS?.split('|').map(s => s.trim()).filter(Boolean), supportPhone: process.env.SUPPORT_PHONE || '', deliveryEnabled: process.env.DELIVERY_V1_ENABLED === 'true' });
 if (existsSync(resolve('dist/index.html'))) {
   app.use(express.static(resolve('dist')));
   app.get('/{*path}', (_req, res) => res.sendFile(resolve('dist/index.html')));

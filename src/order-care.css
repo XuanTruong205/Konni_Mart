@@ -1,0 +1,7 @@
+.order-care {margin-block:1rem;padding:1rem;border:1px solid var(--border-color);border-radius:12px;background:var(--surface-main)}
+.order-care article{padding:.75rem 0;border-bottom:1px solid var(--border-color)}
+.order-care small,.order-care label {display:block;margin:.45rem 0}
+.order-care small{overflow-wrap:anywhere}
+.order-care p{white-space:pre-line;overflow-wrap:anywhere}
+.order-care button{min-height:44px;margin:.2rem .4rem .2rem 0}
+.order-care :is(select,input,textarea){display:block;width:100%;font-size:16px;margin-top:.25rem;padding:.55rem}

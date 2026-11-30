@@ -41,6 +41,8 @@ function toCsv(headers, rows) {
   return `\uFEFF${lines.join('\r\n')}`;
 }
 
+import {checkReturnCapacity,requirePickingResolution} from './order-care.mjs';
+
 export function mountAdminRoutes(app, { db, audit, changeStatus, quote }) {
   const requirePerm = (perm) => (req, res, next) => {
     if (!hasPermission(req.adminRole || 'owner', perm)) {
@@ -167,7 +169,7 @@ export function mountAdminRoutes(app, { db, audit, changeStatus, quote }) {
     const row = db.prepare('SELECT data FROM orders WHERE id = ?').get(req.params.id);
     if (!row) return res.status(404).json({ error: 'Không tìm thấy đơn hàng.' });
     const order = JSON.parse(row.data);
-    const returns = db.prepare('SELECT * FROM order_returns WHERE order_id = ? ORDER BY created_at DESC').all();
+    const returns = db.prepare('SELECT * FROM order_returns WHERE order_id = ? ORDER BY created_at DESC').all(req.params.id);
     const zaloLogs = db.prepare('SELECT * FROM zalo_message_logs WHERE order_id = ? ORDER BY id DESC').all();
     const maskPii = req.adminRole === 'staff_warehouse';
     res.json({
@@ -200,6 +202,7 @@ export function mountAdminRoutes(app, { db, audit, changeStatus, quote }) {
         shipperName: order.shipperName || '',
         deliverySlot: order.deliverySlot || '',
       };
+      if(['packed','out_for_delivery'].includes(body.fulfillmentStage))requirePickingResolution(db,order.id);
       if (body.fulfillmentStage) order.fulfillmentStage = body.fulfillmentStage;
       if (body.shipperName !== undefined) order.shipperName = body.shipperName;
       if (body.shipperPhone !== undefined) order.shipperPhone = body.shipperPhone;
@@ -280,6 +283,7 @@ export function mountAdminRoutes(app, { db, audit, changeStatus, quote }) {
 
     db.exec('BEGIN IMMEDIATE');
     try {
+      checkReturnCapacity(db,order,body.items,body.refundAmount);
       db.prepare(`INSERT INTO order_returns (id, order_id, type, items, refund_amount, restock, reason, status, created_by, resolved_by, created_at, resolved_at)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
         .run(id, body.orderId, body.type, JSON.stringify(body.items), body.refundAmount, body.restock ? 1 : 0, body.reason, status, req.adminEmail, status === 'approved' ? req.adminEmail : '', now, status === 'approved' ? now : '');

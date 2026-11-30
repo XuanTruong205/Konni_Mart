@@ -6,5 +6,5 @@ const db = openDatabase(':memory:');
 await setAdmin(db,'admin@gmail.com','123456');
 // Runtime capability for isolated integration tests; DB settings stay off until
 // an individual test explicitly configures delivery through the Admin API.
-const server = createApp({ db, limits: false, deliveryEnabled: true }).listen(3002, '127.0.0.1');
+const server = createApp({ db, careStage: 3, limits: false, deliveryEnabled: true }).listen(3002, '127.0.0.1');
 for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => server.close(() => { db.close(); process.exit(0); }));
