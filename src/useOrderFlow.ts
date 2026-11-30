@@ -51,6 +51,9 @@ export function useOrderFlow(options: {
     preparing.current = true; setBusy(true);
     try {
       await api.prepareSession();
+      const currentCatalog=await api.catalog();
+      const areas=currentCatalog.delivery?.areas||[];
+      if(areas.length&&!areas.includes(options.deliveryArea))throw new ApiError('Khu vực giao hàng chưa được chọn hoặc không còn được phục vụ. Vui lòng chọn lại.',400,'',undefined,[{field:'area',message:'Chọn khu vực đang được phục vụ.'}]);
       const intent: OrderIntent = { key: crypto.randomUUID(), items: options.cart.map(i => ({ ...i })), customer, coupon: options.coupon, expectedFingerprint: options.quote.fingerprint, deliveryArea: options.deliveryArea, createdAt: Date.now() };
       if (!saveLocal('vn-pending-order', intent)) throw new ApiError('Thiết bị không cho lưu mã khôi phục. Vui lòng cho phép lưu trữ trước khi đặt hàng.', 400);
       setPending(intent); await run(intent, true);

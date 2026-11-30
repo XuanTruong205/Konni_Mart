@@ -3,7 +3,9 @@ import { Empty, Image, Quantity, SectionTitle, money } from './components';
 import type useShop from './useShop';
 export default function CartPage({shop:s}:{shop:ReturnType<typeof useShop>}){
   const blocked=!s.quote||!!s.quoteError||s.priceChanges.length>0||s.cartIssues.length>0||s.cartRefreshing||!s.online||!!s.flow.pending||s.couponBusy;
+  const delivery=<div className="storefront-delivery-summary"><div><strong>Khu vực giao hàng</strong><p>{s.deliveryInvalid?s.deliveryArea?`${s.deliveryArea} không còn trong danh sách phục vụ`:'Chưa chọn khu vực':s.deliveryArea&&s.deliveryAreas.length?s.deliveryArea:'Cửa hàng xác nhận phạm vi giao sau khi nhận đơn'}</p></div><button className="text-button" onClick={()=>s.setDeliveryPicker(true)}>Chọn / đổi khu vực</button></div>;
   return <section className="section"><SectionTitle label="MỘT GIỎ TƯƠI NGON" title="Giỏ hàng của bạn"/>{!s.cart.length?<Empty title="Giỏ hàng đang chờ món ngon" description="Ghé gian hàng để chọn thực phẩm cho bữa ăn hôm nay." action="Bắt đầu đi chợ" onAction={()=>s.browse()}/>:<>
+    {delivery}{s.deliveryInvalid&&<p className="delivery-disclaimer">Vui lòng chọn khu vực được phục vụ trước khi xác nhận đơn. Địa chỉ chi tiết sẽ được kiểm tra ở bước nhận hàng.</p>}
     {s.reorderNotes.length>0&&<div className="notice-box" role="status"><strong>Lưu ý khi mua lại</strong>{s.reorderNotes.map((v,i)=><p key={i}>{v}</p>)}<button onClick={()=>s.setReorderNotes([])}>Đã hiểu</button></div>}
     {s.cartRefreshing&&<p role="status" className="shipping-hint">Đang kiểm tra giá và tồn kho mới nhất…</p>}
     {s.priceChanges.length>0&&<div className="notice-box" role="alert"><strong>Giá sản phẩm đã thay đổi</strong>{s.priceChanges.map(({product:p,old})=><p key={p.id}>{p.name}: {money(old)} → {money(p.price)}</p>)}<button className="primary-button" onClick={s.acknowledgePrices}>Chấp nhận giá mới</button></div>}
