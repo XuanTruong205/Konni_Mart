@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import './admin.css';
+import { CatalogPanel } from './CatalogPanel';
 
 const groups = [
   ['Điều hành', 'Tổng quan', 'Đơn hàng', 'Giao vận'],
@@ -45,6 +46,7 @@ export function App() {
           <section className="card"><h2>Việc cần xử lý</h2><p>Chưa kết nối hàng đợi vận hành.</p></section>
         </div>
         <section className="card"><h2>Đối chiếu chi nhánh</h2><p>Chưa kết nối báo cáo chi nhánh.</p></section>
-      </> : <section className="card"><h2>Danh sách</h2><p>Chưa kết nối dữ liệu cho mục này.</p></section>}
+      </> : page === 'Sản phẩm & kho' ? <CatalogPanel /> : <section className="card"><h2>Danh sách</h2><p>Chưa kết nối dữ liệu cho mục này.</p></section>}
     </main></div></div>;
 }
+
