@@ -16,7 +16,8 @@
     "test": "node --test server/*.test.mjs",
     "check": "tsc --noEmit",
     "test:e2e": "playwright test",
-    "test:build:zalo": "node scripts/check-zalo-build.mjs"
+    "test:build:zalo": "node scripts/check-zalo-build.mjs",
+    "check:supabase": "node --env-file-if-exists=.env scripts/check-supabase-orders.mjs"
   },
   "dependencies": {
     "@fontsource/be-vietnam-pro": "^5.2.0",
@@ -36,6 +37,7 @@
     "@types/react-dom": "^19.0.0",
     "@vitejs/plugin-react": "^4.7.0",
     "concurrently": "^9.0.0",
+    "pg": "^8.23.1",
     "typescript": "^5.9.0",
     "vite": "^6.4.6",
     "zmp-vite-plugin": "^1.1.6"

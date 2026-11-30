@@ -47,3 +47,10 @@ npm run test:e2e
 Để chạy lại từ máy khác, cấu hình API và database chuẩn theo môi trường; không commit `.env`, `data/`, token, file SQLite hoặc runtime manifest. Bản địa phương dùng hai cổng chỉ là cầu tương thích phát triển, không phải hướng dẫn public cả hai ra Internet.
 
 Kết quả kiểm tra lần hợp nhất: 38 bài API và 45 bài E2E đạt; đối chiếu hai catalogue đang chạy đạt; browser Vite build, TypeScript Storefront riêng và Zalo packaging smoke test đạt. `npm run check`/`npm run build` toàn repo vẫn bị lỗi cú pháp có sẵn ở file prototype Admin chưa commit (`src/admin-prototype/AdminPrototype.tsx:48`), giữ nguyên theo phạm vi giao diện Admin. Chưa xác nhận runtime trực tiếp trên thiết bị Zalo thật.
+
+
+## Kiểm tra database Supabase từ backend
+
+Dùng URI PostgreSQL trong mục **Connect** của dự án Supabase cần kiểm tra. Với mạng IPv4, dùng **Session pooler**. Đặt URI trong biến môi trường backend `SUPABASE_DB_URL` hoặc file `.env` local đã được Git bỏ qua. Công cụ cũng nhận `POSTGRES_URL` hoặc `DATABASE_URL` nếu đó là tên biến do hosting cấp. Schema mặc định là `public`; có thể đặt `SUPABASE_DB_SCHEMA`. Dùng tài khoản có quyền đọc schema và cột orders.id. Nếu dự án dùng CA riêng, cung cấp đường dẫn PEM qua `NODE_EXTRA_CA_CERTS` trong môi trường khi khởi động Node.
+
+Chạy `npm run check:supabase` để xác minh kết nối TLS và quyền đọc bảng. Sau khi có đơn thử từ app, chạy `npm run check:supabase -- VN-1234ABCD` với mã thực tế. Công cụ chỉ truy vấn trong giao dịch chỉ đọc và trả mã thoát 1 nếu thiếu cấu hình, thiếu quyền hoặc mã đơn không khớp đúng một bản ghi. Nó không xuất chi tiết người nhận hay chuỗi kết nối. Kết quả chỉ xác minh database và quyền của tài khoản được cấu hình. Backend đặt hàng hiện sử dụng SQLite; để nghiệm thu chuyển đổi phải đối chiếu cùng mã giữa phản hồi checkout, database đích và Admin trên cùng môi trường.
