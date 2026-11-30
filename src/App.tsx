@@ -100,6 +100,12 @@ export function App() {
   const matches = query.trim() ? groups.flatMap(([, ...pages]) => pages).filter(name => normalize(name).includes(normalize(query.trim()))) : [];
   const name = profile.full_name || profile.email || 'Nhân viên';
   const overview = page === 'Tổng quan';
+  const branchPicker = <label className="branch-picker">
+    <span>Chi nhánh</span>
+    <select value={branch} onChange={event => setBranch(event.target.value)}>
+      {branches.map(id => <option key={id} value={id}>{branchLabel(id)}</option>)}
+    </select>
+  </label>;
 
   return <div className="admin-shell">
     {mobile && <button className="nav-scrim" aria-label="Đóng menu" onClick={() => { setMobile(false); menu.current?.focus(); }} />}
@@ -136,19 +142,17 @@ export function App() {
         </div>
       </header>
       <main className="admin-content">
-        <div className="page-heading">
-          <div><h1>{overview ? 'Tổng quan vận hành' : page}</h1>{overview && <p>Theo dõi bán hàng, giao nhận và hàng tồn theo chi nhánh.</p>}</div>
-          <label className="branch-picker"><span>Chi nhánh</span>
-            <select value={branch} onChange={event => setBranch(event.target.value)}>
-              {branches.map(id => <option key={id} value={id}>{branchLabel(id)}</option>)}
-            </select>
-          </label>
-        </div>
         {overview
-          ? <Overview key={branch} token={token} branch={branch} open={open} onExpired={expired} />
-          : page === 'Sản phẩm & kho'
-            ? <CatalogPanel key={branch} branch={branch} />
-            : <AdminList key={page + ':' + branch} page={page} token={token} branch={branch} onExpired={expired} />}
+          ? <Overview key={branch} token={token} branch={branch} branchPicker={branchPicker} open={open} onExpired={expired} />
+          : <>
+              <div className="page-heading">
+                <h1>{page}</h1>
+                {branchPicker}
+              </div>
+              {page === 'Sản phẩm & kho'
+                ? <CatalogPanel key={branch} branch={branch} />
+                : <AdminList key={page + ':' + branch} page={page} token={token} branch={branch} onExpired={expired} />}
+            </>}
       </main>
     </div>
   </div>;
