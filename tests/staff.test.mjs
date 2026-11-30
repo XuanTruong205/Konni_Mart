@@ -25,6 +25,16 @@ test('Staff authentication revokes stale sessions and records login/logout', asy
       return {Authorization:'Bearer ' + (await res.json()).token};
     };
     const first = await access();
+    await pool.query('INSERT INTO public.staff_branch_roles(staff_id,branch_id,role) VALUES ($1,$2,$3)',[id,'konni-main','branch_manager']);
+    for (const resource of ['orders','shipments','tickets','staff','cms','promotions','reconciliations']) {
+      const path=url+'/'+resource+'?branch_id=';
+      assert.equal((await fetch(path+'konni-main')).status,401);
+      assert.equal((await fetch(path+'outside-scope',{headers:first})).status,403);
+      const list=await fetch(path+'konni-main',{headers:first});
+      assert.equal(list.status,200,resource);
+      assert.ok(Array.isArray((await list.json()).items));
+    }
+    await pool.query('DELETE FROM public.staff_branch_roles WHERE staff_id=$1',[id]);
     const search = branch_id => fetch(url + '/customers/search-by-phone',{
       method:'POST',headers:{...first,'Content-Type':'application/json'},
       body:JSON.stringify({branch_id,phone:'+12025550198',reason:'Integration test'})
@@ -53,4 +63,5 @@ test('Staff authentication revokes stale sessions and records login/logout', asy
     await pool.query('DELETE FROM public.staff_users WHERE id=$1',[id]);
   }
 });
+
 
