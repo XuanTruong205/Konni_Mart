@@ -56,7 +56,7 @@ test('pending order can be cancelled and purchased again at current prices',asyn
   await checkout(page);await page.getByRole('button',{name:'Xác nhận đặt hàng',exact:true}).click();await page.getByRole('button',{name:'Xem đơn hàng',exact:true}).click();await page.getByRole('button',{name:'Chi tiết đơn hàng',exact:true}).click();
   await page.getByRole('button',{name:'Hủy đơn hàng',exact:true}).click();await page.getByRole('textbox',{name:'Lý do (không bắt buộc)'}).fill('Đổi giờ nhận');await page.getByRole('button',{name:'Xác nhận hủy đơn',exact:true}).click();
   await expect(page.getByRole('dialog').locator('.status')).toHaveText('Đã hủy');await expect(page.getByRole('dialog')).toContainText('Đổi giờ nhận');
-  await page.getByRole('button',{name:'Mua lại các món'}).click();await expect(page).toHaveURL(/#\/cart/);await expect(page.locator('.cart-line')).toHaveCount(1);
+  await page.getByRole('button',{name:'Mua lại các món'}).click();await page.getByRole('button',{name:'Thêm các món đã chọn vào giỏ'}).click();await expect(page).toHaveURL(/#\/cart/);await expect(page.locator('.cart-line')).toHaveCount(1);
 });
 
 test('price changes during confirmation require another explicit confirmation',async({page,request})=>{
