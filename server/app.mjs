@@ -7,6 +7,7 @@ import { z } from 'zod';
 import { categories, promotions } from './catalog.mjs';
 import { listProducts } from './db.mjs';
 import { loginAdmin, findAdminSession, revokeAdminSession } from './admin-auth.mjs';
+import { createDelivery, deliverySelectionSchema } from './delivery.mjs';
 
 const hash = value => createHash('sha256').update(value).digest('hex');
 const trim = (min, max) => z.string().trim().min(min).max(max);
@@ -17,6 +18,7 @@ const orderSchema = z.object({
   paymentMethod: z.literal('cod'),
   expectedFingerprint: z.string().length(64).optional(),
   deliveryArea: z.string().max(100).optional(),
+  delivery: deliverySelectionSchema.optional(),
 }).strict();
 const productSchema = z.object({
   id: z.string().regex(/^[a-z0-9-]{1,80}$/), name: trim(2, 120), categoryId: z.enum(categories.map(c => c.id)),
@@ -49,8 +51,9 @@ export function quote(db, items, coupon = '') {
   return { ...result, fingerprint: hash(JSON.stringify(result)) };
 }
 
-export function createApp({ db, origins = ['http://localhost:5173', 'http://127.0.0.1:5173'], limits = true, deliveryAreas = [], supportPhone = '' }) {
+export function createApp({ db, origins = ['http://localhost:5173', 'http://127.0.0.1:5173'], limits = true, deliveryAreas = [], supportPhone = '', deliveryEnabled = false, deliveryNow = Date.now }) {
   const app = express();
+  const delivery = createDelivery(db,{enabled:deliveryEnabled,now:deliveryNow});
   app.disable('x-powered-by');
   app.use(helmet({ contentSecurityPolicy: { directives: {
     defaultSrc: ["'self'"], scriptSrc: ["'self'"], styleSrc: ["'self'", "'unsafe-inline'"],
@@ -94,7 +97,10 @@ export function createApp({ db, origins = ['http://localhost:5173', 'http://127.
       if (customerOnly && order.status === 'cancelled') { db.exec('COMMIT'); return order; }
       const transitions = { pending: ['confirmed', 'cancelled'], confirmed: ['shipping', 'cancelled'], shipping: ['completed'], completed: [], cancelled: [] };
       if ((customerOnly && order.status !== 'pending') || !transitions[order.status].includes(status)) throw Object.assign(new Error('Trạng thái đơn đã thay đổi. Vui lòng tải lại đơn hàng.'), { status: 409 });
-      if (status === 'cancelled') for (const line of order.items) db.prepare('UPDATE products SET stock = stock + ? WHERE id = ?').run(line.quantity, line.productId);
+      if (status === 'cancelled') {
+        for (const line of order.items) db.prepare('UPDATE products SET stock = stock + ? WHERE id = ?').run(line.quantity, line.productId);
+        delivery.release(order.id);
+      }
       const time = new Date().toISOString();
       order.history = [...(order.history || [{ status: 'pending', at: order.createdAt }]), { status, at: time, actor: customerOnly ? 'customer' : 'store', ...(reason ? { reason } : {}) }];
       order.status = status; order.updatedAt = time;
@@ -103,10 +109,14 @@ export function createApp({ db, origins = ['http://localhost:5173', 'http://127.
       db.exec('COMMIT'); return order;
     } catch(e) { db.exec('ROLLBACK'); throw e; }
   };
-  app.get('/api/catalog', (_req, res) => res.json({ categories, products: listProducts(db), promotions, delivery: { areas: deliveryAreas, supportPhone } }));
+  app.get('/api/catalog', (_req, res) => res.json({ categories, products: listProducts(db), promotions, delivery: { areas: delivery.active()?delivery.settings().settings.areas.filter(a=>a.active).map(a=>a.name):deliveryAreas, supportPhone, ...(delivery.active()?{contractVersion:1}:{}) } }));
+  app.get('/api/delivery/areas',session,(_req,res)=>res.json(delivery.areas()));
+  app.post('/api/delivery/verify-address',session,(req,res)=>res.json(delivery.verify(req.body,req.sessionHash)));
+  app.get('/api/delivery/slots',session,(req,res)=>res.json(delivery.slots(req.query)));
   app.post('/api/checkout/quote', session, (req, res) => {
-    const body = orderSchema.pick({ items: true, coupon: true }).parse(req.body);
-    res.json(quote(db, body.items, body.coupon));
+    const body = orderSchema.pick({ items: true, coupon: true, delivery: true }).parse(req.body);
+    const base=quote(db, body.items, body.coupon);
+    res.json(body.delivery?delivery.issueQuote(base,body.delivery,req.sessionHash):base);
   });
   app.post('/api/orders', session, (req, res) => {
     const key = req.get('Idempotency-Key');
@@ -116,13 +126,17 @@ export function createApp({ db, origins = ['http://localhost:5173', 'http://127.
     try {
       const existing = db.prepare('SELECT data FROM orders WHERE session_hash = ? AND request_key = ?').get(req.sessionHash, key);
       if (existing) { db.exec('COMMIT'); return res.json(JSON.parse(existing.data)); }
-      if (deliveryAreas.length && !deliveryAreas.includes(body.deliveryArea)) throw Object.assign(new Error('Vui lòng chọn khu vực nằm trong phạm vi giao hàng.'), { status: 400 });
-      const totals = quote(db, body.items, body.coupon);
-      if (body.expectedFingerprint && body.expectedFingerprint !== totals.fingerprint) throw Object.assign(new Error('Giá hoặc thông tin đơn hàng đã thay đổi. Vui lòng kiểm tra và xác nhận lại.'), { status: 409, code: 'QUOTE_CHANGED', latestQuote: totals });
+      const scheduled=!!body.delivery||delivery.active();
+      if (!scheduled && deliveryAreas.length && !deliveryAreas.includes(body.deliveryArea)) throw Object.assign(new Error('Vui lòng chọn khu vực nằm trong phạm vi giao hàng.'), { status: 400 });
+      const base = quote(db, body.items, body.coupon);
+      const prepared=scheduled?delivery.prepareOrder(base,body,req.sessionHash):null;
+      const totals=prepared?.totals||base;
+      if (!scheduled && body.expectedFingerprint && body.expectedFingerprint !== totals.fingerprint) throw Object.assign(new Error('Giá hoặc thông tin đơn hàng đã thay đổi. Vui lòng kiểm tra và xác nhận lại.'), { status: 409, code: 'QUOTE_CHANGED', latestQuote: totals });
       const now = new Date().toISOString();
-      const order = { id: `VN-${randomUUID().slice(0, 8).toUpperCase()}`, ...totals, customer: body.customer, deliveryArea: body.deliveryArea || '', paymentMethod: 'cod', status: 'pending', createdAt: now, history: [{ status: 'pending', at: now }] };
+      const order = { id: `VN-${randomUUID().slice(0, 8).toUpperCase()}`, ...totals, ...(prepared?{delivery:prepared.snapshot}:{}), customer: prepared?{...body.customer,address:prepared.snapshot.address}:body.customer, deliveryArea: prepared?.snapshot.areaName || body.deliveryArea || '', paymentMethod: 'cod', status: 'pending', createdAt: now, history: [{ status: 'pending', at: now }] };
       for (const line of totals.items) db.prepare('UPDATE products SET stock = stock - ? WHERE id = ?').run(line.quantity, line.productId);
       db.prepare('INSERT INTO orders VALUES (?, ?, ?, ?, ?)').run(order.id, req.sessionHash, key, JSON.stringify(order), order.createdAt);
+      if(prepared)delivery.reserve(order);
       audit(`guest:${req.sessionHash.slice(0, 12)}`, 'order.created', order.id);
       db.exec('COMMIT');
       res.status(201).json(order);
@@ -150,6 +164,9 @@ export function createApp({ db, origins = ['http://localhost:5173', 'http://127.
     audit(result.email, 'admin.login', result.email);
     res.json(result);
   });
+  // Explicit protection on the delivery settings routes, before the shared Admin router.
+  app.get('/api/admin/delivery/settings',admin,(_req,res)=>res.json(delivery.settings()));
+  app.put('/api/admin/delivery/settings',admin,(req,res)=>res.json(delivery.saveSettings(req.body,req.adminEmail,audit)));
   app.use('/api/admin', admin);
   app.post('/api/admin/logout', (req, res) => { revokeAdminSession(db, req.adminToken); audit(req.adminEmail, 'admin.logout', req.adminEmail); res.json({ success: true }); });
   app.get('/api/admin/me', (req, res) => res.json({ email: req.adminEmail }));
@@ -175,7 +192,8 @@ export function createApp({ db, origins = ['http://localhost:5173', 'http://127.
     if (err instanceof z.ZodError) return res.status(400).json({ error: 'Vui lòng kiểm tra thông tin đã nhập.', details: err.issues.map(i => ({ field: i.path.join('.'), message: i.message })) });
     const status = err.status >= 400 && err.status < 500 ? err.status : 500;
     if (status === 500) console.error(err);
-    res.status(status).json({ error: status === 500 ? 'Máy chủ gặp lỗi. Vui lòng thử lại.' : err.type === 'entity.parse.failed' ? 'Dữ liệu JSON không hợp lệ.' : err.message, ...(err.code === 'QUOTE_CHANGED' ? { code: err.code, latestQuote: err.latestQuote } : {}) });
+    const code=status<500&&/^(AREA_|ADDRESS_|SLOT_|DELIVERY_|QUOTE_)[A-Z_]+$/.test(err.code||'')?err.code:undefined;
+    res.status(status).json({ error: status === 500 ? 'Máy chủ gặp lỗi. Vui lòng thử lại.' : err.type === 'entity.parse.failed' ? 'Dữ liệu JSON không hợp lệ.' : err.message, ...(code?{code}:{}), ...(err.code === 'QUOTE_CHANGED' ? { latestQuote: err.latestQuote } : {}) });
   });
   return app;
 }

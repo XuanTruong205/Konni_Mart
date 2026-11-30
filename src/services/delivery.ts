@@ -52,3 +52,7 @@ export const deliveryApi={
   },
 };
 export function isDeliveryQuote(quote:Quote|null):quote is DeliveryQuote{return !!quote&&quoteSchema.safeParse(quote).success;}
+export function readDeliverySnapshot(order:Order){
+  const result=z.object({delivery:z.object({areaName:z.string(),address:z.string(),startsAt:timestamp,endsAt:timestamp,verificationMethod:z.literal('store-address-list')})}).safeParse(order);
+  return result.success?result.data.delivery:null;
+}

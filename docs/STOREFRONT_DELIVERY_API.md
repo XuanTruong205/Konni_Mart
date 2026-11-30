@@ -1,8 +1,8 @@
 # Phối hợp Storefront và Admin: giao hàng
 
-Đây là đề xuất hợp đồng API để hai nhánh thống nhất, chưa phải endpoint đã triển khai. Storefront hiện chỉ dùng `delivery.areas` dạng chuỗi trong `/api/catalog`, quote hiện tại và trạng thái đơn từ API. Không suy diễn phí theo vùng, giờ đến hoặc địa chỉ đã được xác minh.
+Đã triển khai hợp đồng API giao hàng v1 và adapter Storefront. Luồng cũ vẫn dùng `delivery.areas` dạng chuỗi khi v1 chưa bật. Không suy diễn phí theo vùng, giờ đến hoặc địa chỉ đã được xác minh.
 
-Storefront đã có adapter và giao diện v1 để kiểm thử bằng fixture trong `tests/delivery-checkout.spec.ts`. Backend thật hiện chưa hỗ trợ; không bật giao diện mới cho khách trước khi Admin triển khai và hai bên kiểm thử tích hợp. Không chỉnh backend hoặc Admin trong nhánh này.
+Backend giao hàng được bổ sung trên `codex` theo phạm vi người dùng đã mở rộng; giao diện Admin giữ nguyên. `server/delivery.test.mjs` kiểm tra API và DB; `tests/delivery-integration.spec.ts` gọi backend thật trong môi trường SQLite riêng. `tests/delivery-checkout.spec.ts` vẫn dùng fixture để kiểm tra tình huống UI khó tái hiện. Không bật cho khách chỉ vì các fixture đạt.
 
 ## Kích hoạt và payload v1 đã chuẩn bị
 
@@ -58,11 +58,11 @@ Tên trường và đường dẫn trên cần được bên Admin chốt trư�
 - Kiểm thử hai người giành suất cuối, đổi phí khi đang checkout, slot qua ngày, retry sau timeout, hủy đồng thời với xác nhận, vùng bị tắt, quyền vị trí bị từ chối và API địa chỉ lỗi.
 - Không gửi địa chỉ/điện thoại qua query URL, analytics hoặc log thông thường. Khóa dịch vụ bản đồ ở backend; quy định TTL, xóa dữ liệu và giới hạn tần suất xác minh.
 
-## Kế hoạch triển khai backend cần duyệt phạm vi
+## Phạm vi backend đã được cho phép
 
-Phần này là kế hoạch để bên Admin triển khai hoặc bàn giao quyền cho Codex; chưa có mã backend mới được ghi. Việc thêm backend đang cần xác nhận mở rộng phạm vi Storefront đã phân công trước đó. Tiếp tục chỉ commit/push nhánh `codex`; không sửa `src/Admin.tsx`, `src/admin-prototype/**`, `server/admin-auth.mjs` hoặc `tests/admin-login.spec.ts`.
+Người dùng đã cho phép Codex thêm backend giao hàng, tích hợp và kiểm thử, chỉ commit/push nhánh `codex`. Không sửa `src/Admin.tsx`, `src/admin-prototype/**`, `server/admin-auth.mjs` hoặc `tests/admin-login.spec.ts`.
 
-Các thay đổi dự kiến:
+Thiết kế triển khai:
 
 1. Thêm `server/delivery.mjs`: schema cấu hình, tra vùng/địa chỉ, xác minh có hạn, báo giá và giữ suất giao. Bổ sung bảng SQLite bằng migration tương thích dữ liệu cũ; không ghi đè đơn hay sản phẩm.
 2. Tích hợp tại `server/app.mjs`: ba API giao hàng theo hợp đồng, mở rộng quote/order, hoàn suất khi hủy trong cùng transaction hoàn tồn. Kiểm tra idempotency trước mọi điều kiện có thể đã hết hạn khi gửi lại.
@@ -92,3 +92,14 @@ Ma trận kiểm thử tích hợp bắt buộc:
 | Khởi động lại hoặc hai kết nối DB | Cấu hình, xác minh và sức chứa không mất; transaction vẫn ngăn vượt suất. |
 
 Điều kiện bật cho khách: kiểm thử trên backend thật đạt, chủ cửa hàng nhập vùng/phí/lịch/địa chỉ thật, quy trình xác minh được chấp nhận và kiểm tra runtime Zalo trên thiết bị. Không sử dụng vùng, địa chỉ hay giá từ fixture làm cấu hình vận hành.
+
+## Quản lý và vận hành
+
+- `GET /api/admin/delivery/settings` và `PUT` yêu cầu token đăng nhập Admin; phiên khách hoặc không có token nhận 401. `available` phản ánh cờ runtime, không phải trạng thái đã mở cho khách. `revision` dùng để chống ghi đè khi hai nhân viên cùng sửa.
+- PUT toàn bộ `{ expectedRevision, settings: { enabled, areas } }`. Một vùng: `{ id, name, active, fee, freeAbove, addresses, slots }`. Địa chỉ: `{ id, label, aliases: string[], active }`. Slot: `{ id, startsAt, endsAt, cutoffAt, capacity, surcharge, active }`. Tiền là VND; `freeAbove: null` tắt miễn phí. Đủ ngưỡng chỉ miễn phí cơ bản, phụ phí slot vẫn cộng. Ví dụ hình dạng và thao tác API có trong kiểm thử; không dùng dữ liệu thử cho vận hành.
+- Chỉ bật sau khi đã nhập dữ liệu thật và duyệt kết quả kiểm thử: đặt cờ môi trường máy chủ `DELIVERY_V1_ENABLED=true`, khởi động lại, sau đó lưu cấu hình Admin với `enabled: true`. Cả hai điều kiện phải đạt. Mã triển khai không tự sửa `.env`, không thêm vùng/giá/địa chỉ mặc định và không tự mở cho khách.
+- Tắt bằng cấu hình `enabled: false` hoặc cờ runtime. Đơn đã tạo vẫn tra cứu/hủy theo quyền và trạng thái; gửi lại cùng idempotency key trả đơn cũ trước kiểm tra cờ, thời hạn hoặc sức chứa. Yêu cầu mới chứa `delivery` khi dịch vụ tắt bị từ chối; không chuyển âm thầm sang biểu phí cũ.
+- Xác minh theo danh sách địa chỉ cửa hàng xác nhận, khớp toàn bộ địa chỉ hoặc alias sau chuẩn hóa Unicode/khoảng trắng/chữ hoa thường. Không khớp mơ hồ tên quận; không suy luận tọa độ và chưa tích hợp geocoder. Snapshot ghi `verificationMethod: "store-address-list"`; `customer.address` trong đơn dùng địa chỉ chuẩn hóa mà khách đã xác nhận.
+- Snapshot `delivery` của đơn có các ID lựa chọn, `expiresAt`, `areaName`, `address`, `startsAt`, `endsAt`, `cutoffAt`, `settingsRevision`, `verificationMethod`. Cấu hình thay đổi không sửa snapshot đơn cũ. Thời gian này là khung đã chọn, không phải vị trí trực tiếp hoặc ETA của tài xế.
+- Cấu hình, mã xác minh, báo giá đã cấp và suất giữ được lưu SQLite bằng migration bổ sung. Xác minh có hạn 15 phút, báo giá tối đa 5 phút hoặc sớm hơn nếu đến giờ chốt/hạn xác minh. Dữ liệu tạm hết hạn được dọn khi API giao hàng hoạt động; không có tác vụ nền xóa khi máy chủ không có lưu lượng. Mỗi phiên giữ tối đa 100 mã xác minh và 100 báo giá còn hạn. Địa chỉ cấu hình là dữ liệu vận hành cần được chủ cửa hàng quản lý theo chính sách riêng.
+- API khách chỉ trả ID/tên vùng, giờ và cờ nhận đơn, không trả danh sách địa chỉ của vùng, sức chứa hay số đơn. Cấu hình không quá 32KB mỗi request theo giới hạn JSON hiện có. Chưa có màn hình Admin cấu hình giao hàng; nhánh `antigravity` có thể nối các endpoint này mà không đổi hợp đồng Storefront.
