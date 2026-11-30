@@ -24,7 +24,69 @@ const orderSchema = z.object({
   paymentMethod: z.literal('cod'),
   expectedFingerprint: z.string().length(64).optional(),
   deliveryArea: z.string().max(100).optional(),
+  deliverySlot: z.string().max(100).optional(),
+  redeemPoints: z.number().int().min(0).max(1000000).optional(),
 }).strict();
+
+export function getLoyaltyProfile(db, phone = '') {
+  const cfg = getStoreSetting(db, 'loyalty', defaultStoreSettings.loyalty);
+  const tiers = [...(cfg.tiers || defaultStoreSettings.loyalty.tiers)].sort((a, b) => a.minSpend - b.minSpend);
+  const cleanPhone = String(phone || '').trim();
+  if (!cleanPhone) {
+    return {
+      enabled: Boolean(cfg.enabled),
+      earnPerAmount: cfg.earnPerAmount || 10000,
+      pointValue: cfg.pointValue || 100,
+      tiers,
+      phone: '',
+      points: 0,
+      totalSpent: 0,
+      tier: tiers[0],
+      nextTier: tiers[1] || null,
+      ledger: [],
+    };
+  }
+  const completedOrders = db.prepare("SELECT data FROM orders WHERE json_extract(data, '$.customer.phone') = ? AND json_extract(data, '$.status') = 'completed'").all(cleanPhone);
+  const totalSpent = completedOrders.reduce((s, r) => s + (Number(JSON.parse(r.data).total) || 0), 0);
+  const ledger = db.prepare('SELECT id, phone, points_delta, reason, reference_id, created_at FROM loyalty_ledger WHERE phone = ? ORDER BY id DESC LIMIT 30').all(cleanPhone);
+  const sumRow = db.prepare('SELECT COALESCE(SUM(points_delta), 0) AS pts FROM loyalty_ledger WHERE phone = ?').get(cleanPhone);
+  const points = Math.max(0, Number(sumRow?.pts || 0));
+  let tier = tiers[0];
+  let nextTier = null;
+  for (let i = 0; i < tiers.length; i++) {
+    if (totalSpent >= tiers[i].minSpend) {
+      tier = tiers[i];
+      nextTier = tiers[i + 1] || null;
+    }
+  }
+  return {
+    enabled: Boolean(cfg.enabled),
+    earnPerAmount: cfg.earnPerAmount || 10000,
+    pointValue: cfg.pointValue || 100,
+    tiers,
+    phone: cleanPhone,
+    points,
+    totalSpent,
+    tier,
+    nextTier,
+    ledger,
+  };
+}
+
+export function emitZaloStatusLog(db, order, templateKey, actor) {
+  const templates = getStoreSetting(db, 'zalo_templates', defaultStoreSettings.zalo_templates) || [];
+  const tpl = templates.find(t => t.key === templateKey && t.active !== false);
+  if (!tpl) return null;
+  const at = new Date().toISOString();
+  const content = tpl.template
+    .replace(/\{\{orderId\}\}/g, order.id)
+    .replace(/\{\{total\}\}/g, `${Number(order.total || 0).toLocaleString('vi-VN')}đ`)
+    .replace(/\{\{shipper\}\}/g, order.shipperName || 'nhân viên giao hàng KONNI MART');
+  db.prepare('INSERT INTO zalo_message_logs (order_id, phone, template_key, content, status, actor, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
+    .run(order.id, order.customer?.phone || '', templateKey, content, 'auto_sent', actor, at);
+  order.notifications = [...(order.notifications || []), { templateKey, content, at }];
+  return content;
+}
 
 function buildProductSchema(categoryIds) {
   return z.object({
@@ -49,7 +111,7 @@ function buildProductSchema(categoryIds) {
   }).strict().refine(p => p.originalPrice === 0 || p.originalPrice >= p.price, 'Giá gốc phải lớn hơn hoặc bằng giá bán');
 }
 
-export function quote(db, items, coupon = '', customerPhone = '') {
+export function quote(db, items, coupon = '', customerPhone = '', redeemPoints = 0) {
   const quantities = new Map();
   for (const item of items) quantities.set(item.productId, (quantities.get(item.productId) || 0) + item.quantity);
   const catalogue = listProducts(db);
@@ -97,7 +159,21 @@ export function quote(db, items, coupon = '', customerPhone = '') {
     }
   }
   const cleanLines = lines.map(({ categoryId: _c, ...rest }) => rest);
-  const result = { items: cleanLines, subtotal, discount, shipping, total: Math.max(0, subtotal - discount + shipping), coupon: promo?.code || '' };
+  let pointsRedeemed = 0;
+  let pointsDiscount = 0;
+  if (redeemPoints > 0) {
+    const profile = getLoyaltyProfile(db, customerPhone);
+    if (!profile.enabled) throw Object.assign(new Error('Chương trình tích điểm hiện đang tạm tắt.'), { status: 400 });
+    if (!customerPhone) throw Object.assign(new Error('Nhập số điện thoại nhận hàng để dùng điểm thành viên.'), { status: 400 });
+    if (redeemPoints > profile.points) throw Object.assign(new Error(`Bạn chỉ còn ${profile.points} điểm khả dụng.`), { status: 400 });
+    const afterCoupon = Math.max(0, subtotal - discount);
+    const maxPts = Math.floor(afterCoupon / profile.pointValue);
+    pointsRedeemed = Math.min(redeemPoints, maxPts);
+    pointsDiscount = pointsRedeemed * profile.pointValue;
+  }
+  const result = pointsRedeemed > 0
+    ? { items: cleanLines, subtotal, discount, pointsRedeemed, pointsDiscount, shipping, total: Math.max(0, subtotal - discount - pointsDiscount + shipping), coupon: promo?.code || '' }
+    : { items: cleanLines, subtotal, discount, shipping, total: Math.max(0, subtotal - discount + shipping), coupon: promo?.code || '' };
   return { ...result, fingerprint: hash(JSON.stringify(result)) };
 }
 
@@ -163,6 +239,14 @@ export function createApp({ db, origins = ['http://localhost:5173', 'http://127.
             db.prepare('UPDATE products SET data = ?, stock = ? WHERE id = ?').run(JSON.stringify(prod), nextStock, line.productId);
             recordStockMovement(db, { productId: line.productId, type: 'cancel_return', delta: line.quantity, beforeStock: pr.stock, afterStock: nextStock, referenceType: 'order', referenceId: id, reason: reason || 'Hoàn tồn do hủy đơn', actor });
           }
+          for (const alloc of line.batchAllocations || []) {
+            db.prepare('UPDATE inventory_batches SET remaining_qty = remaining_qty + ? WHERE id = ?').run(alloc.qty, alloc.batchId);
+          }
+        }
+        if (order.pointsRedeemed > 0 && !order.pointsRefunded && order.customer?.phone) {
+          db.prepare('INSERT INTO loyalty_ledger (phone, points_delta, reason, reference_id, actor, created_at) VALUES (?, ?, ?, ?, ?, ?)')
+            .run(order.customer.phone, order.pointsRedeemed, `Hoàn điểm do hủy đơn ${id}`, id, actor, new Date().toISOString());
+          order.pointsRefunded = true;
         }
       }
       const time = new Date().toISOString();
@@ -171,6 +255,20 @@ export function createApp({ db, origins = ['http://localhost:5173', 'http://127.
       order.updatedAt = time;
       if (status === 'confirmed' && !order.fulfillmentStage) order.fulfillmentStage = 'picking';
       if (status === 'shipping') order.fulfillmentStage = 'out_for_delivery';
+      if (status === 'completed' && !order.pointsAwarded && order.customer?.phone) {
+        const profile = getLoyaltyProfile(db, order.customer.phone);
+        if (profile.enabled && profile.earnPerAmount > 0) {
+          const netGoods = Math.max(0, (order.subtotal || 0) - (order.discount || 0) - (order.pointsDiscount || 0));
+          const earned = Math.floor((netGoods / profile.earnPerAmount) * (profile.tier?.bonusRate || 1));
+          if (earned > 0) {
+            db.prepare('INSERT INTO loyalty_ledger (phone, points_delta, reason, reference_id, actor, created_at) VALUES (?, ?, ?, ?, ?, ?)')
+              .run(order.customer.phone, earned, `Tích điểm đơn hoàn tất ${id}`, id, actor, time);
+            order.pointsAwarded = earned;
+          }
+        }
+      }
+      const zaloKeyMap = { confirmed: 'order.confirmed', shipping: 'order.shipping', completed: 'order.completed' };
+      if (zaloKeyMap[status]) emitZaloStatusLog(db, order, zaloKeyMap[status], actor);
       db.prepare('UPDATE orders SET data = ? WHERE id = ?').run(JSON.stringify(order), id);
       audit(actor, 'order.status', id, { status, reason });
       db.exec('COMMIT');
@@ -224,8 +322,23 @@ export function createApp({ db, origins = ['http://localhost:5173', 'http://127.
   });
 
   app.post('/api/checkout/quote', session, (req, res) => {
-    const body = orderSchema.pick({ items: true, coupon: true }).parse(req.body);
-    res.json(quote(db, body.items, body.coupon));
+    const body = z.object({
+      items: orderSchema.shape.items,
+      coupon: z.string().trim().max(30).default(''),
+      customerPhone: z.string().trim().max(20).optional(),
+      redeemPoints: z.number().int().min(0).max(1000000).optional(),
+    }).strict().parse(req.body);
+    res.json(quote(db, body.items, body.coupon, body.customerPhone || '', body.redeemPoints || 0));
+  });
+
+  app.get('/api/loyalty', session, (req, res) => {
+    const queryPhone = typeof req.query.phone === 'string' ? req.query.phone.trim() : '';
+    let targetPhone = /^0[35789]\d{8}$/.test(queryPhone) ? queryPhone : '';
+    if (!targetPhone) {
+      const latest = db.prepare('SELECT data FROM orders WHERE session_hash = ? ORDER BY created_at DESC LIMIT 1').get(req.sessionHash);
+      if (latest) targetPhone = JSON.parse(latest.data).customer?.phone || '';
+    }
+    res.json(getLoyaltyProfile(db, targetPhone));
   });
 
   app.post('/api/orders', session, (req, res) => {
@@ -239,20 +352,67 @@ export function createApp({ db, origins = ['http://localhost:5173', 'http://127.
       const existing = db.prepare('SELECT data FROM orders WHERE session_hash = ? AND request_key = ?').get(req.sessionHash, key);
       if (existing) { db.exec('COMMIT'); return res.json(JSON.parse(existing.data)); }
       if (activeAreas.length && !activeAreas.includes(body.deliveryArea)) throw Object.assign(new Error('Vui lòng chọn khu vực nằm trong phạm vi giao hàng.'), { status: 400 });
-      const totals = quote(db, body.items, body.coupon, body.customer.phone);
+      const totals = quote(db, body.items, body.coupon, body.customer.phone, body.redeemPoints || 0);
       if (body.expectedFingerprint && body.expectedFingerprint !== totals.fingerprint) throw Object.assign(new Error('Giá hoặc thông tin đơn hàng đã thay đổi. Vui lòng kiểm tra và xác nhận lại.'), { status: 409, code: 'QUOTE_CHANGED', latestQuote: totals });
       const now = new Date().toISOString();
-      const order = { id: `VN-${randomUUID().slice(0, 8).toUpperCase()}`, ...totals, customer: body.customer, deliveryArea: body.deliveryArea || '', paymentMethod: 'cod', status: 'pending', fulfillmentStage: 'waiting_confirm', createdAt: now, history: [{ status: 'pending', at: now }] };
-      for (const line of totals.items) {
+      const todayIso = now.slice(0, 10);
+
+      // Evaluate COD risk from CRM note or history
+      const crmNote = db.prepare('SELECT risk_override FROM customer_notes WHERE phone = ?').get(body.customer.phone);
+      const prevOrders = db.prepare("SELECT data FROM orders WHERE json_extract(data, '$.customer.phone') = ?").all(body.customer.phone).map(r => JSON.parse(r.data));
+      const cancelledOrFailed = prevOrders.filter(o => o.status === 'cancelled' || (o.failedAttempts || 0) > 0).length;
+      const autoHighRisk = prevOrders.length >= 2 && cancelledOrFailed / prevOrders.length >= 0.5;
+      const isHighRisk = crmNote?.risk_override === 'high' || (crmNote?.risk_override !== 'low' && autoHighRisk);
+
+      const enrichedItems = totals.items.map(line => {
         const pr = db.prepare('SELECT data, stock FROM products WHERE id = ?').get(line.productId);
         const nextStock = pr.stock - line.quantity;
         const prod = JSON.parse(pr.data);
         prod.stock = nextStock;
         db.prepare('UPDATE products SET data = ?, stock = ? WHERE id = ?').run(JSON.stringify(prod), nextStock, line.productId);
-        recordStockMovement(db, { productId: line.productId, type: 'sale', delta: -line.quantity, beforeStock: pr.stock, afterStock: nextStock, referenceType: 'order', referenceId: order.id, reason: `Khách đặt đơn ${order.id}`, actor: `guest:${req.sessionHash.slice(0, 12)}` });
+
+        // FEFO batch allocation for non-expired lots
+        const batches = db.prepare(`SELECT id, batch_code, remaining_qty FROM inventory_batches
+          WHERE product_id = ? AND remaining_qty > 0 AND (expires_at = '' OR expires_at >= ?)
+          ORDER BY CASE WHEN expires_at = '' THEN '9999-12-31' ELSE expires_at END ASC, created_at ASC`).all(line.productId, todayIso);
+        let need = line.quantity;
+        const batchAllocations = [];
+        for (const b of batches) {
+          if (need <= 0) break;
+          const take = Math.min(need, b.remaining_qty);
+          db.prepare('UPDATE inventory_batches SET remaining_qty = remaining_qty - ? WHERE id = ?').run(take, b.id);
+          batchAllocations.push({ batchId: b.id, batchCode: b.batch_code, qty: take });
+          need -= take;
+        }
+        return batchAllocations.length ? { ...line, batchAllocations } : line;
+      });
+
+      const orderId = `VN-${randomUUID().slice(0, 8).toUpperCase()}`;
+      for (const line of enrichedItems) {
+        const pr = db.prepare('SELECT stock FROM products WHERE id = ?').get(line.productId);
+        recordStockMovement(db, { productId: line.productId, type: 'sale', delta: -line.quantity, beforeStock: pr.stock + line.quantity, afterStock: pr.stock, referenceType: 'order', referenceId: orderId, reason: `Khách đặt đơn ${orderId}`, actor: `guest:${req.sessionHash.slice(0, 12)}` });
       }
+      if (totals.pointsRedeemed > 0) {
+        db.prepare('INSERT INTO loyalty_ledger (phone, points_delta, reason, reference_id, actor, created_at) VALUES (?, ?, ?, ?, ?, ?)')
+          .run(body.customer.phone, -totals.pointsRedeemed, `Đổi điểm thanh toán đơn ${orderId}`, orderId, `guest:${req.sessionHash.slice(0, 12)}`, now);
+      }
+
+      const order = {
+        id: orderId,
+        ...totals,
+        items: enrichedItems,
+        customer: body.customer,
+        deliveryArea: body.deliveryArea || '',
+        deliverySlot: body.deliverySlot || '',
+        ...(isHighRisk ? { riskFlag: 'high_cod_risk' } : {}),
+        paymentMethod: 'cod',
+        status: 'pending',
+        fulfillmentStage: 'waiting_confirm',
+        createdAt: now,
+        history: [{ status: 'pending', at: now }],
+      };
       db.prepare('INSERT INTO orders VALUES (?, ?, ?, ?, ?)').run(order.id, req.sessionHash, key, JSON.stringify(order), order.createdAt);
-      audit(`guest:${req.sessionHash.slice(0, 12)}`, 'order.created', order.id);
+      audit(`guest:${req.sessionHash.slice(0, 12)}`, 'order.created', order.id, isHighRisk ? { riskFlag: 'high_cod_risk' } : {});
       db.exec('COMMIT');
       res.status(201).json(order);
     } catch (e) { db.exec('ROLLBACK'); throw e; }
@@ -272,6 +432,54 @@ export function createApp({ db, origins = ['http://localhost:5173', 'http://127.
   app.get('/api/orders/:id', session, (req, res) => {
     const row = db.prepare('SELECT data FROM orders WHERE id = ? AND session_hash = ?').get(req.params.id, req.sessionHash);
     return row ? res.json(JSON.parse(row.data)) : res.status(404).json({ error: 'Không tìm thấy đơn hàng.' });
+  });
+
+  app.get('/api/orders/:id/support', session, (req, res) => {
+    const row = db.prepare('SELECT id FROM orders WHERE id = ? AND session_hash = ?').get(req.params.id, req.sessionHash);
+    if (!row) return res.status(404).json({ error: 'Không tìm thấy đơn hàng.' });
+    const returns = db.prepare('SELECT id, order_id, type, refund_amount, reason, status, created_at, resolved_at FROM order_returns WHERE order_id = ? ORDER BY created_at DESC').all(req.params.id);
+    const tickets = db.prepare('SELECT id, order_id, category, priority, status, subject, description, resolution, created_at, updated_at FROM support_tickets WHERE order_id = ? ORDER BY created_at DESC').all(req.params.id);
+    res.json({ returns, tickets });
+  });
+
+  app.post('/api/orders/:id/returns', session, (req, res) => {
+    const row = db.prepare('SELECT data FROM orders WHERE id = ? AND session_hash = ?').get(req.params.id, req.sessionHash);
+    if (!row) return res.status(404).json({ error: 'Không tìm thấy đơn hàng.' });
+    const order = JSON.parse(row.data);
+    if (order.status === 'cancelled') return res.status(400).json({ error: 'Đơn đã hủy không thể tạo phiếu đổi trả.' });
+    const body = z.object({
+      type: z.enum(['refund', 'exchange']).default('exchange'),
+      reason: trim(3, 300),
+    }).strict().parse(req.body);
+    const existingPending = db.prepare("SELECT id FROM order_returns WHERE order_id = ? AND status = 'pending'").get(order.id);
+    if (existingPending) return res.status(409).json({ error: 'Đơn hàng này đang có yêu cầu đổi trả chờ cửa hàng duyệt.' });
+    const id = `RT-${randomUUID().slice(0, 6).toUpperCase()}`;
+    const now = new Date().toISOString();
+    const refundAmount = body.type === 'refund' ? order.total : 0;
+    const items = (order.items || []).map(i => ({ productId: i.productId, name: i.name, quantity: i.quantity }));
+    db.prepare(`INSERT INTO order_returns (id, order_id, type, items, refund_amount, restock, reason, status, created_by, created_at)
+      VALUES (?, ?, ?, ?, ?, 1, ?, 'pending', ?, ?)`)
+      .run(id, order.id, body.type, JSON.stringify(items), refundAmount, body.reason, `Khách: ${order.customer?.name || 'App'}`, now);
+    audit(`guest:${req.sessionHash.slice(0, 12)}`, 'return.requested', id, { orderId: order.id, type: body.type });
+    res.status(201).json({ id, status: 'pending' });
+  });
+
+  app.post('/api/orders/:id/tickets', session, (req, res) => {
+    const row = db.prepare('SELECT data FROM orders WHERE id = ? AND session_hash = ?').get(req.params.id, req.sessionHash);
+    if (!row) return res.status(404).json({ error: 'Không tìm thấy đơn hàng.' });
+    const order = JSON.parse(row.data);
+    const body = z.object({
+      category: z.enum(['quality', 'delivery', 'missing_item', 'payment']).default('quality'),
+      subject: trim(3, 140),
+      description: trim(3, 500),
+    }).strict().parse(req.body);
+    const id = `TKT-${randomUUID().slice(0, 6).toUpperCase()}`;
+    const now = new Date().toISOString();
+    db.prepare(`INSERT INTO support_tickets (id, order_id, customer_phone, customer_name, category, priority, status, subject, description, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, 'high', 'open', ?, ?, ?, ?)`)
+      .run(id, order.id, order.customer?.phone || '', order.customer?.name || '', body.category, body.subject, body.description, now, now);
+    audit(`guest:${req.sessionHash.slice(0, 12)}`, 'ticket.created_by_customer', id, { orderId: order.id, category: body.category });
+    res.status(201).json({ id, status: 'open' });
   });
 
   app.post('/api/admin/login', ...(limits ? [rateLimit({ windowMs: 15 * 60000, limit: 8, skipSuccessfulRequests: true, message: { error: 'Đăng nhập sai quá nhiều lần. Vui lòng thử lại sau 15 phút.' } })] : []), async (req, res) => {
@@ -322,7 +530,7 @@ export function createApp({ db, origins = ['http://localhost:5173', 'http://127.
     res.json(changeStatus(req.params.id, status, req.adminEmail, reason));
   });
 
-  mountAdminRoutes(app, { db, audit, changeStatus, quote });
+  mountAdminRoutes(app, { db, audit, changeStatus, quote, emitZaloStatusLog });
 
   app.use('/api', (_req, res) => res.status(404).json({ error: 'API không tồn tại.' }));
   app.use((err, _req, res, _next) => {

@@ -32,6 +32,7 @@ export interface AdminOrder extends Order {
   failedAttempts?: number;
   updatedAt?: string;
   codReconciled?: boolean;
+  riskFlag?: string;
   internalNotes?: { at: string; by: string; note: string }[];
   returns?: ReturnItem[];
   zaloLogs?: ZaloMessageLog[];

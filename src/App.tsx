@@ -1,4 +1,5 @@
-import { ArrowRight, ArrowUpRight, Basket, Check, CheckCircle, Heart, House, Leaf, List, MagnifyingGlass, MapPin, Package, Phone, ShieldCheck, ShoppingBag, SquaresFour, Truck, User, X } from '@phosphor-icons/react';
+import { useState } from 'react';
+import { ArrowRight, ArrowUpRight, Basket, Check, CheckCircle, Crown, Heart, House, Leaf, List, MagnifyingGlass, MapPin, Package, Phone, ShieldCheck, ShoppingBag, SquaresFour, Truck, User, X } from '@phosphor-icons/react';
 import { Empty, Image, Modal, ProductCard, Quantity, SectionTitle, money } from './components';
 import type { Product } from './types';
 import useShop from './useShop';
@@ -13,6 +14,7 @@ import ProductDetail from './ProductDetail';
 import Toast from './Toast';
 export default function App() {
   const s=useShop();
+  const [lookupPhone,setLookupPhone]=useState('');
   const {page,catalog,loadError,loadCatalog,cartCount,subtotal,quantity,products,favorites,category,setCategory,search,setSearch,sort,setSort,onlySale,setOnlySale,selected,setSelected,checkout,setCheckout,quote,quoteError,customer,setCustomer,success,setSuccess,busy,submitError,toast,setToast,policy,setPolicy,profile,go,browse,changeQuantity,toggleFavorite,visible,connectZalo}=s;
   const sf=catalog?.storefront;const del=catalog?.delivery;
   const freeThreshold=del?.freeShipThreshold??300000;const shipFee=del?.shippingFee??25000;
@@ -45,13 +47,57 @@ export default function App() {
       {(page === 'catalog' || page === 'favorites') && <section className="section catalogue"><div className="breadcrumbs"><button onClick={() => go('home')}>Trang chủ</button><span>/</span><span>{page === 'favorites' ? 'Yêu thích' : 'Cửa hàng'}</span></div><SectionTitle label={page === 'favorites' ? 'ĐỂ DÀNH CHO LẦN ĐI CHỢ TỚI' : 'CHỌN TƯƠI CHO BỮA ĂN NHÀ'} title={page === 'favorites' ? 'Sản phẩm yêu thích' : onlySale ? 'Ưu đãi hôm nay' : catalog.categories.find(c => c.id === category)?.name || 'Gian hàng KONNI MART'}/>{page === 'catalog' && <div className="category-chips"><button className={category === 'all' ? 'active' : ''} onClick={() => setCategory('all')}>Tất cả</button>{catalog.categories.map(c => <button key={c.id} className={category === c.id ? 'active' : ''} onClick={() => setCategory(c.id)}>{c.name}</button>)}</div>}{page==='catalog'&&(search||category!=='all'||onlySale)&&<div className="active-filters"><span>{search?'Tìm trong tất cả sản phẩm':'Bộ lọc đang áp dụng'}</span><button onClick={s.resetFilters}>Xóa tìm kiếm và bộ lọc</button></div>}<div className="catalogue-tools"><span>{visible.length} sản phẩm{search && ` cho “${search}”`}</span><div>{page === 'catalog' && <label className="checkbox"><input type="checkbox" checked={onlySale} onChange={e => setOnlySale(e.target.checked)}/>Đang giảm giá</label>}<select aria-label="Sắp xếp sản phẩm" value={sort} onChange={e => setSort(e.target.value)}><option value="featured">Gợi ý cho bạn</option><option value="price-asc">Giá tăng dần</option><option value="price-desc">Giá giảm dần</option></select></div></div>{visible.length ? cards(visible) : <Empty title={page === 'favorites' ? 'Chưa có sản phẩm yêu thích' : 'Chưa tìm thấy món bạn cần'} description={page === 'favorites' ? 'Chạm vào trái tim trên sản phẩm để lưu lại cho lần sau.' : 'Thử từ khóa khác hoặc xem tất cả gian hàng.'} action="Khám phá gian hàng" onAction={() => browse()}/>}</section>}
       {page === 'cart' && <CartPage shop={s}/>}
       {page === 'orders' && <OrdersPage shop={s}/>}
-      {page === 'account' && <section className="account section"><div className="account-intro"><span className="account-avatar">{profile?.avatar ? <Image src={profile.avatar} alt={profile.name}/> : <User size={36}/>}</span><span className="eyebrow">CHÀO BẠN ĐẾN VỚI VƯỜN NHÀ</span><h1>{profile?.name || 'Hôm nay, mình ăn gì?'}</h1><p>Kết nối Zalo để điền nhanh tên người nhận, hoặc tiếp tục mua sắm bằng thông tin của bạn.</p><button className="primary-button" onClick={connectZalo}>Lấy tên từ Zalo <ArrowRight size={17}/></button></div><div className="account-menu">{[{ icon: Package, title:'Đơn hàng của tôi', fn:() => go('orders') },{ icon: Heart, title:'Sản phẩm yêu thích', fn:() => { setSearch(''); go('favorites'); } },{ icon: Truck, title:'Thông tin giao hàng', fn:() => setPolicy('delivery') },{ icon: ShieldCheck, title:'Quyền riêng tư', fn:() => setPolicy('privacy') }].map(({icon: Icon,title,fn}) => <button key={title} onClick={fn}><Icon size={23}/><span>{title}</span><ArrowRight size={18}/></button>)}</div><p className="account-note">Đơn hàng được lưu theo phiên trên thiết bị này. Xóa dữ liệu ứng dụng sẽ làm mất quyền truy cập lịch sử của phiên.</p></section>}
+      {page === 'account' && <section className="account section"><div className="account-intro"><span className="account-avatar">{profile?.avatar ? <Image src={profile.avatar} alt={profile.name}/> : <User size={36}/>}</span><span className="eyebrow">CHÀO BẠN ĐẾN VỚI VƯỜN NHÀ</span><h1>{profile?.name || 'Hôm nay, mình ăn gì?'}</h1><p>Kết nối Zalo để điền nhanh tên người nhận, hoặc tiếp tục mua sắm bằng thông tin của bạn.</p><button className="primary-button" onClick={connectZalo}>Lấy tên từ Zalo <ArrowRight size={17}/></button></div>
+        {s.loyalty?.enabled !== false && (
+          <div className="notice-box" style={{ background: '#fff', border: '1px solid #ece3e6', borderRadius: 14, padding: 18, margin: '18px 0' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+              <strong style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 15 }}>
+                <Crown size={20} weight="fill" color="#c8102e" /> Thành viên KONNI MART · Hạng {s.loyalty?.tier?.name || 'Thành viên'}
+              </strong>
+              <span style={{ fontWeight: 700, color: '#c8102e', fontSize: 15 }}>{s.loyalty?.points ?? 0} điểm</span>
+            </div>
+            <p style={{ marginTop: 6, color: '#555' }}>
+              Tích lũy hoàn tất: <strong>{money(s.loyalty?.totalSpent || 0)}</strong>
+              {s.loyalty?.nextTier ? <> · Còn <strong>{money(Math.max(0, s.loyalty.nextTier.minSpend - (s.loyalty.totalSpent || 0)))}</strong> để lên hạng <strong>{s.loyalty.nextTier.name}</strong></> : ' · Đã đạt hạng cao nhất'}
+            </p>
+            {s.loyalty && (
+              <small style={{ display: 'block', color: '#6b7280', marginTop: 4 }}>
+                Quy tắc: Chi tiêu {money(s.loyalty.earnPerAmount)} = 1 điểm (×{s.loyalty.tier.bonusRate}) · 1 điểm đổi {money(s.loyalty.pointValue)} khi đặt hàng.
+              </small>
+            )}
+            <form
+              onSubmit={e => { e.preventDefault(); if (lookupPhone.trim()) void s.loadLoyalty(lookupPhone.trim()); }}
+              style={{ display: 'flex', gap: 8, marginTop: 12, flexWrap: 'wrap' }}
+            >
+              <input
+                type="tel"
+                placeholder="Nhập SĐT (09xxxxxxxx) để tra cứu điểm…"
+                value={lookupPhone}
+                onChange={e => setLookupPhone(e.target.value)}
+                style={{ flex: 1, minWidth: 200, padding: '9px 12px', borderRadius: 8, border: '1px solid #dfd2d7' }}
+              />
+              <button type="submit" className="primary-button" style={{ marginTop: 0 }}>Tra cứu điểm</button>
+            </form>
+            {s.loyalty && s.loyalty.ledger.length > 0 && (
+              <div style={{ marginTop: 12, borderTop: '1px solid #f0e8eb', paddingTop: 10 }}>
+                <strong style={{ fontSize: 12 }}>Lịch sử điểm gần đây ({s.loyalty.phone})</strong>
+                {s.loyalty.ledger.slice(0, 4).map(l => (
+                  <div key={l.id} style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, marginTop: 4 }}>
+                    <span>{l.reason}</span>
+                    <strong style={{ color: l.points_delta >= 0 ? '#15803d' : '#b91c1c' }}>{l.points_delta > 0 ? `+${l.points_delta}` : l.points_delta} điểm</strong>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+        <div className="account-menu">{[{ icon: Package, title:'Đơn hàng của tôi', fn:() => go('orders') },{ icon: Heart, title:'Sản phẩm yêu thích', fn:() => { setSearch(''); go('favorites'); } },{ icon: Truck, title:'Thông tin giao hàng', fn:() => setPolicy('delivery') },{ icon: ShieldCheck, title:'Quyền riêng tư', fn:() => setPolicy('privacy') }].map(({icon: Icon,title,fn}) => <button key={title} onClick={fn}><Icon size={23}/><span>{title}</span><ArrowRight size={18}/></button>)}</div><p className="account-note">Đơn hàng được lưu theo phiên trên thiết bị này. Xóa dữ liệu ứng dụng sẽ làm mất quyền truy cập lịch sử của phiên.</p></section>}
       </>}
     </main>
     <footer className="footer"><div className="container footer-inner"><div><button className="brand" onClick={() => go('home')}><Brand/></button><p>Một chút tươi lành.<br/>Một bữa cơm trọn vẹn.</p></div><div><strong>Ghé KONNI MART</strong><button onClick={() => browse()}>Tất cả sản phẩm</button><button onClick={() => browse('all',true)}>Ưu đãi hôm nay</button><button onClick={() => go('orders')}>Đơn hàng của bạn</button></div><div><strong>Mua sắm an tâm</strong><button onClick={() => setPolicy('delivery')}>Giao hàng & thanh toán</button><button onClick={() => setPolicy('privacy')}>Quyền riêng tư</button><span>Thanh toán khi nhận hàng</span></div><div className="footer-story"><Leaf size={26}/><p>Chọn thực phẩm bằng sự quan tâm.<br/>Gửi đến bạn bằng sự tử tế.</p><span>KONNI MART · Cửa hàng thực phẩm</span></div></div><div className="container footer-bottom">© {new Date().getFullYear()} KONNI MART <span>Tươi từ vườn, lành đến nhà.</span></div></footer>
     <nav className="bottom-nav" aria-label="Điều hướng Mini App">{[{ id: 'home' as const, icon: House, label: 'Trang chủ' },{ id: 'catalog' as const, icon: SquaresFour, label: 'Danh mục' },{ id: 'cart' as const, icon: Basket, label: 'Giỏ hàng' },{ id: 'orders' as const, icon: ShoppingBag, label: 'Đơn hàng' },{ id: 'account' as const, icon: User, label: 'Tài khoản' }].map(({id, icon: Icon, label}) => <button key={id} className={page === id ? 'active' : ''} aria-current={page === id ? 'page' : undefined} onClick={() => { go(id); }}><span><Icon size={23} weight={page === id ? 'fill' : 'regular'}/>{id === 'cart' && cartCount > 0 && <b>{cartCount}</b>}</span>{label}</button>)}</nav>
     {selected && <Modal title="Chi tiết sản phẩm" onClose={() => setSelected(null)} wide><ProductDetail product={selected} quantity={quantity(selected.id)} cartSubtotal={subtotal} favorite={favorites.includes(selected.id)} onQuantity={n=>changeQuantity(selected,n)} onFavorite={()=>toggleFavorite(selected.id)} onCart={()=>go('cart')} onContinue={()=>setSelected(null)}/></Modal>}
-    {checkout && <Modal title="Thông tin nhận hàng" onClose={()=>{if(!busy)setCheckout(false);}}><Checkout customer={customer} onCustomer={setCustomer} quote={quote} busy={busy} online={s.online} error={submitError||quoteError||s.couponError} reviewWarning={s.priceChanges.length ? s.priceChanges.map(({product:p,old})=>`${p.name}: ${money(old)} → ${money(p.price)}`).join('; ') : undefined} onReview={()=>{s.acknowledgePrices();s.setSubmitError('');}} fieldErrors={s.fieldErrors} onSubmit={s.flow.begin} onZalo={connectZalo} onPrivacy={()=>{setCheckout(false);setPolicy('privacy');}} areas={catalog?.delivery?.areas||[]} area={s.deliveryArea} onArea={s.setDeliveryArea}/></Modal>}
+    {checkout && <Modal title="Thông tin nhận hàng" onClose={()=>{if(!busy)setCheckout(false);}}><Checkout customer={customer} onCustomer={setCustomer} quote={quote} busy={busy} online={s.online} error={submitError||quoteError||s.couponError} reviewWarning={s.priceChanges.length ? s.priceChanges.map(({product:p,old})=>`${p.name}: ${money(old)} → ${money(p.price)}`).join('; ') : undefined} onReview={()=>{s.acknowledgePrices();s.setSubmitError('');}} fieldErrors={s.fieldErrors} onSubmit={s.flow.begin} onZalo={connectZalo} onPrivacy={()=>{setCheckout(false);setPolicy('privacy');}} areas={catalog?.delivery?.areas||[]} area={s.deliveryArea} onArea={s.setDeliveryArea} slots={catalog?.delivery?.slots||[]} slot={s.deliverySlot} onSlot={s.setDeliverySlot} loyalty={s.loyalty} redeemPoints={s.redeemPoints} onRedeemPoints={s.setRedeemPoints}/></Modal>}
     
       {success && <Modal title="Đã nhận đơn hàng" onClose={() => setSuccess(null)}><div className="success-state"><CheckCircle size={64} weight="fill"/><h2>Cảm ơn bạn đã chọn KONNI MART!</h2><p>Đơn <strong>{success.id}</strong> đang chờ xác nhận.</p><p>Thanh toán {money(success.total)} khi nhận hàng.</p><button className="primary-button" onClick={() => { setSuccess(null); go('orders'); }}>Xem đơn hàng <ArrowRight size={18}/></button></div></Modal>}
     {policy && <Modal title={policy === 'delivery' ? 'Giao hàng & thanh toán' : 'Quyền riêng tư'} onClose={() => setPolicy(null)}><div className="policy-content">{policy === 'delivery' ? <><h3>Phí giao hàng</h3><p>{sf?.deliveryPolicyNote||`${money(shipFee)} cho đơn dưới ${money(freeThreshold)}. Miễn phí giao hàng từ ${money(freeThreshold)}, tính trên giá trị sản phẩm trước mã giảm.`}</p><h3>Xác nhận đơn</h3><p>Đơn hàng mới ở trạng thái chờ xác nhận. Cửa hàng cần xác nhận địa chỉ, khu vực phục vụ và thời gian giao với người nhận.</p><h3>Thanh toán & ưu đãi</h3><p>Thanh toán khi nhận hàng (COD).{primaryPromo?` Mã ${primaryPromo.code}: ${primaryPromo.title}.`:''}</p></> : <><h3>Chính sách riêng tư</h3><p>{sf?.privacyPolicyNote||'Họ tên, số điện thoại, địa chỉ, ghi chú và nội dung đơn hàng được gửi tới máy chủ để xử lý đơn. Không nhập thông tin nhạy cảm vào ghi chú.'}</p><h3>Dữ liệu trên thiết bị</h3><p>Ứng dụng lưu giỏ hàng, danh sách yêu thích và khóa phiên mua hàng trên thiết bị. Phiên có hiệu lực 30 ngày. Không chia sẻ khóa phiên cho người khác.</p><h3>Thông tin Zalo</h3><p>Ứng dụng chỉ yêu cầu tên hiển thị và ảnh khi bạn bấm lấy thông tin từ Zalo. Đây không phải đăng nhập tài khoản; lịch sử đơn hàng vẫn gắn với phiên thiết bị.</p></>}</div></Modal>}

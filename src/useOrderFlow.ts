@@ -7,7 +7,7 @@ function readIntent(): OrderIntent | null {
   return v && typeof v.key === 'string' && Array.isArray(v.items) && v.customer && typeof v.expectedFingerprint === 'string' ? v : null;
 }
 export function useOrderFlow(options: {
-  cart: CartItem[]; coupon: string; quote: Quote | null; deliveryArea: string;
+  cart: CartItem[]; coupon: string; quote: Quote | null; deliveryArea: string; deliverySlot?: string; redeemPoints?: number;
   onSuccess: (order: Order, intent: OrderIntent) => void;
   onError: (error: ApiError) => void;
 }) {
@@ -51,7 +51,17 @@ export function useOrderFlow(options: {
     preparing.current = true; setBusy(true);
     try {
       await api.prepareSession();
-      const intent: OrderIntent = { key: crypto.randomUUID(), items: options.cart.map(i => ({ ...i })), customer, coupon: options.coupon, expectedFingerprint: options.quote.fingerprint, deliveryArea: options.deliveryArea, createdAt: Date.now() };
+      const intent: OrderIntent = {
+        key: crypto.randomUUID(),
+        items: options.cart.map(i => ({ ...i })),
+        customer,
+        coupon: options.coupon,
+        expectedFingerprint: options.quote.fingerprint,
+        deliveryArea: options.deliveryArea,
+        ...(options.deliverySlot ? { deliverySlot: options.deliverySlot } : {}),
+        ...(options.redeemPoints && options.redeemPoints > 0 ? { redeemPoints: options.redeemPoints } : {}),
+        createdAt: Date.now(),
+      };
       if (!saveLocal('vn-pending-order', intent)) throw new ApiError('Thiết bị không cho lưu mã khôi phục. Vui lòng cho phép lưu trữ trước khi đặt hàng.', 400);
       setPending(intent); await run(intent, true);
     } catch(e) { callbacks.current.onError(e instanceof ApiError ? e : new ApiError('Không thể chuẩn bị đơn hàng.')); }

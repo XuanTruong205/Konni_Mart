@@ -40,7 +40,7 @@ function toCsv(headers, rows) {
   return `\uFEFF${lines.join('\r\n')}`;
 }
 
-export function mountAdminRoutes(app, { db, audit, changeStatus, quote }) {
+export function mountAdminRoutes(app, { db, audit, changeStatus, quote, emitZaloStatusLog }) {
   const requirePerm = (perm) => (req, res, next) => {
     if (!hasPermission(req.adminRole || 'owner', perm)) {
       return res.status(403).json({ error: 'Tài khoản không có quyền thực hiện thao tác này.' });
@@ -209,6 +209,7 @@ export function mountAdminRoutes(app, { db, audit, changeStatus, quote }) {
       }
       if (body.fulfillmentStage === 'failed_attempt') {
         order.failedAttempts = (order.failedAttempts || 0) + 1;
+        if (emitZaloStatusLog) emitZaloStatusLog(db, order, 'order.failed', req.adminEmail);
       }
       order.updatedAt = new Date().toISOString();
       db.prepare('UPDATE orders SET data = ? WHERE id = ?').run(JSON.stringify(order), order.id);
@@ -410,7 +411,7 @@ export function mountAdminRoutes(app, { db, audit, changeStatus, quote }) {
       branchId: trim(1, 40).default('main'),
       batchCode: trim(2, 50),
       storageMode: z.enum(['ambient', 'chilled', 'frozen']).default('chilled'),
-      receivedAt: trim(8, 30),
+      receivedAt: trim(8, 30).default(() => new Date().toISOString().slice(0, 10)),
       expiresAt: trim(8, 30),
       qty: z.number().int().min(1).max(10000),
       costPrice: z.number().int().min(0).max(100000000).default(0),

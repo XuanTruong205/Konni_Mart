@@ -1,4 +1,4 @@
-import type { Catalog, CartItem, Order, Quote, OrderIntent, PublicReview } from '../types';
+import type { Catalog, CartItem, Order, Quote, OrderIntent, PublicReview, LoyaltyProfile, OrderSupportData } from '../types';
 const base = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '');
 export function readLocal<T>(key: string, fallback: T): T {
   try { return JSON.parse(localStorage.getItem(key) || 'null') ?? fallback; } catch { return fallback; }
@@ -40,12 +40,50 @@ export const api = {
   prepareSession: session,
   newSession: async () => { if(readLocal('vn-pending-order',null))throw new ApiError('Cần xác minh đơn đang chờ trước khi đổi phiên.',409);token='';clearLocal('vn-session');return session(); },
   catalog: () => request<Catalog>('/catalog', {}, false),
-  quote: (items: CartItem[], coupon: string) => request<Quote>('/checkout/quote', { method: 'POST', body: JSON.stringify({ items, coupon }) }),
-  order: (intent: OrderIntent) => request<Order>('/orders', { method: 'POST', headers: { 'Idempotency-Key': intent.key }, body: JSON.stringify({ items: intent.items, customer: intent.customer, coupon: intent.coupon, expectedFingerprint: intent.expectedFingerprint, deliveryArea: intent.deliveryArea, paymentMethod: 'cod' }) }),
+  quote: (items: CartItem[], coupon: string, customerPhone?: string, redeemPoints?: number) =>
+    request<Quote>('/checkout/quote', {
+      method: 'POST',
+      body: JSON.stringify({
+        items,
+        coupon,
+        ...(customerPhone ? { customerPhone } : {}),
+        ...(redeemPoints && redeemPoints > 0 ? { redeemPoints } : {}),
+      }),
+    }),
+  order: (intent: OrderIntent) =>
+    request<Order>('/orders', {
+      method: 'POST',
+      headers: { 'Idempotency-Key': intent.key },
+      body: JSON.stringify({
+        items: intent.items,
+        customer: intent.customer,
+        coupon: intent.coupon,
+        expectedFingerprint: intent.expectedFingerprint,
+        deliveryArea: intent.deliveryArea,
+        ...(intent.deliverySlot ? { deliverySlot: intent.deliverySlot } : {}),
+        ...(intent.redeemPoints && intent.redeemPoints > 0 ? { redeemPoints: intent.redeemPoints } : {}),
+        paymentMethod: 'cod',
+      }),
+    }),
   recover: (key: string) => request<{order: Order | null}>(`/order-requests/${encodeURIComponent(key)}`),
   detail: (id: string) => request<Order>(`/orders/${encodeURIComponent(id)}`),
   cancel: (id: string, reason: string) => request<Order>(`/orders/${encodeURIComponent(id)}/cancel`, { method: 'POST', body: JSON.stringify({ reason }) }),
   orders: () => request<Order[]>('/orders'),
+  orderSupport: (id: string) => request<OrderSupportData>(`/orders/${encodeURIComponent(id)}/support`),
+  requestReturn: (id: string, body: { type: 'refund' | 'exchange'; reason: string }) =>
+    request<{ id: string; status: string }>(`/orders/${encodeURIComponent(id)}/returns`, { method: 'POST', body: JSON.stringify(body) }),
+  createSupportTicket: (id: string, body: { category: 'quality' | 'delivery' | 'missing_item' | 'payment'; subject: string; description: string }) =>
+    request<{ id: string; status: string }>(`/orders/${encodeURIComponent(id)}/tickets`, { method: 'POST', body: JSON.stringify(body) }),
+  loyalty: (phone = '') => request<LoyaltyProfile>(`/loyalty${phone ? `?phone=${encodeURIComponent(phone)}` : ''}`),
+  trackSearch: (query: string, resultCount: number) => {
+    const q = query.trim();
+    if (q.length < 2) return;
+    void fetch(`${base}/api/telemetry/search`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ query: q.slice(0, 80), resultCount: Math.min(1000, Math.max(0, resultCount)) }),
+    }).catch(() => {});
+  },
   productReviews: (id: string) => request<PublicReview[]>(`/products/${encodeURIComponent(id)}/reviews`, {}, false),
   submitReview: (id: string, body: { customerName: string; rating: number; comment: string }) => request<PublicReview>(`/products/${encodeURIComponent(id)}/reviews`, { method: 'POST', body: JSON.stringify(body) }),
 };

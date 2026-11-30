@@ -664,6 +664,7 @@ export function OrdersSection({ token, role, mode, initialStatus = 'all', areas,
                     <td>
                       <strong>{o.customer.name}</strong>
                       <div><small style={{ color: 'var(--text-secondary)' }}>{o.customer.phone}{o.deliveryArea ? ` · ${o.deliveryArea}` : ''}</small></div>
+                      {o.riskFlag === 'high_cod_risk' && <div><span className="ap-badge red" style={{ marginTop: 4 }}>Rủi ro COD cao</span></div>}
                     </td>
                     <td><strong>{money(o.total)}</strong><div><small style={{ color: 'var(--text-secondary)' }}>{o.items.length} dòng</small></div></td>
                     <td><span className={`ap-badge status ${statusBadgeTone(o.status)}`}>{statusLabels[o.status]}</span></td>
@@ -671,6 +672,7 @@ export function OrdersSection({ token, role, mode, initialStatus = 'all', areas,
                       <span className={`ap-badge ${o.fulfillmentStage === 'failed_attempt' ? 'red' : 'neutral'}`}>
                         {stageLabels[o.fulfillmentStage || 'waiting_confirm'] || 'Chờ xác nhận'}
                       </span>
+                      {o.deliverySlot && <div><small>{o.deliverySlot}</small></div>}
                       {o.shipperName && <div><small><Truck size={12} /> {o.shipperName}</small></div>}
                     </td>
                     <td>{o.status === 'completed' ? <span className={`ap-badge ${o.codReconciled ? 'green' : 'amber'}`}>{o.codReconciled ? 'Đã đối soát' : 'Chưa đối soát'}</span> : '—'}</td>

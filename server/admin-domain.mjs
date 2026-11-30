@@ -146,6 +146,7 @@ export function computeOverviewMetrics(db, days = 30, granularity = 'day') {
   const overduePending = orders.filter(o => o.status === 'pending' && now - (Date.parse(o.createdAt) || 0) > slaPendingMs);
   const overdueDelivery = orders.filter(o => o.status === 'shipping' && now - (Date.parse(o.updatedAt || o.createdAt) || 0) > slaDeliveryMs);
   const failedDelivery = orders.filter(o => o.fulfillmentStage === 'failed_attempt' && o.status !== 'cancelled' && o.status !== 'completed');
+  const highRiskPending = orders.filter(o => o.status === 'pending' && o.riskFlag === 'high_cod_risk');
   const lowStockProducts = products.filter(p => p.active !== false && p.stock > 0 && p.stock <= (p.lowStockThreshold ?? 10));
   const outOfStockActive = products.filter(p => p.active !== false && p.stock === 0);
   const expiringSoonBatches = batches.filter(b => {
@@ -163,6 +164,15 @@ export function computeOverviewMetrics(db, days = 30, granularity = 'day') {
       severity: overduePending.length > 0 ? 'high' : 'medium',
       title: `${statusCounts.pending} đơn mới chờ xác nhận`,
       detail: overduePending.length > 0 ? `${overduePending.length} đơn đã quá SLA ${settings.slaPendingMinutes || 15} phút` : 'Cần xác nhận và soạn hàng sớm',
+      target: 'orders:pending',
+    });
+  }
+  if (highRiskPending.length > 0) {
+    actionQueue.push({
+      id: 'high-risk-cod',
+      severity: 'high',
+      title: `${highRiskPending.length} đơn COD mới từ khách rủi ro cao`,
+      detail: 'Cần gọi điện xác nhận kỹ địa chỉ trước khi xuất kho',
       target: 'orders:pending',
     });
   }

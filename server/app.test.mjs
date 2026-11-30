@@ -170,3 +170,115 @@ test('admin settings, CMS updates and public product reviews reflect live in sto
   const hiddenRevs = await call('/products/tomato/reviews', { auth: '' });
   assert.equal(hiddenRevs.data.some(r => r.id === revPost.data.id), false);
 });
+
+test('FEFO batches, auto Zalo logs, loyalty earn/redeem, customer support/returns and COD risk flag work end-to-end', async () => {
+  // 1. Add two batches with different expiry dates -> FEFO deducts earliest first
+  const b1 = await call('/admin/batches', {
+    method: 'POST',
+    auth: adminKey,
+    body: { productId: 'apple', batchCode: 'LOT-SOON', receivedAt: '2026-11-30', expiresAt: '2028-01-05', qty: 2, costPrice: 40000 },
+  });
+  const b2 = await call('/admin/batches', {
+    method: 'POST',
+    auth: adminKey,
+    body: { productId: 'apple', batchCode: 'LOT-LATER', receivedAt: '2026-11-30', expiresAt: '2028-02-10', qty: 5, costPrice: 40000 },
+  });
+  assert.equal(b1.status, 201);
+  assert.equal(b2.status, 201);
+
+  // 2. Mark customer phone high risk in CRM
+  const vipPhone = '0988776655';
+  await call(`/admin/customers/${vipPhone}/note`, {
+    method: 'PUT',
+    auth: adminKey,
+    body: { tags: ['Kiểm tra'], note: 'Hay đổi ý', riskOverride: 'high' },
+  });
+
+  // 3. Place order with deliverySlot -> deducts 2 from LOT-SOON and 1 from LOT-LATER, flags high_cod_risk
+  const ordRes = await call('/orders', {
+    method: 'POST',
+    key: 'full-bridge-order-0001',
+    body: {
+      items: [{ productId: 'apple', quantity: 3 }],
+      customer: { name: 'Lê Hoàng Long', phone: vipPhone, address: '88 Lê Lợi, Quận 1, TP Hồ Chí Minh', note: '' },
+      coupon: '',
+      deliverySlot: 'Sáng (08:00 - 11:00)',
+      paymentMethod: 'cod',
+    },
+  });
+  assert.equal(ordRes.status, 201);
+  assert.equal(ordRes.data.deliverySlot, 'Sáng (08:00 - 11:00)');
+  assert.equal(ordRes.data.riskFlag, 'high_cod_risk');
+
+  const ov = await call('/admin/overview?days=30', { auth: adminKey });
+  assert.ok(ov.data.actionQueue.some(q => q.id === 'high-risk-cod'));
+
+  const batchesMid = await call('/admin/batches', { auth: adminKey });
+  assert.equal(batchesMid.data.find(x => x.id === b1.data.id).remaining_qty, 0);
+  assert.equal(batchesMid.data.find(x => x.id === b2.data.id).remaining_qty, 4);
+
+  // 4. Transition confirmed -> shipping -> completed -> auto Zalo logs & auto loyalty points earned!
+  for (const status of ['confirmed', 'shipping', 'completed']) {
+    const stRes = await call(`/admin/orders/${ordRes.data.id}/status`, { method: 'PATCH', auth: adminKey, body: { status } });
+    assert.equal(stRes.status, 200);
+  }
+  const detailAfter = await call(`/orders/${ordRes.data.id}`);
+  assert.ok(detailAfter.data.pointsAwarded > 0);
+  assert.equal(detailAfter.data.notifications.length, 3);
+
+  const zLogs = await call('/admin/zalo/logs', { auth: adminKey });
+  assert.ok(zLogs.data.some(l => l.order_id === ordRes.data.id && l.template_key === 'order.completed'));
+
+  // 5. Customer checks loyalty and redeems points on next order, then cancels -> points & FEFO batch restored!
+  const loy = await call(`/loyalty?phone=${vipPhone}`);
+  assert.equal(loy.data.points, detailAfter.data.pointsAwarded);
+
+  const qRedeem = await call('/checkout/quote', {
+    method: 'POST',
+    body: { items: [{ productId: 'apple', quantity: 1 }], coupon: '', customerPhone: vipPhone, redeemPoints: loy.data.points },
+  });
+  assert.equal(qRedeem.status, 200);
+  assert.ok(qRedeem.data.pointsDiscount > 0);
+
+  const ord2 = await call('/orders', {
+    method: 'POST',
+    key: 'full-bridge-order-0002',
+    body: {
+      items: [{ productId: 'apple', quantity: 1 }],
+      customer: { name: 'Lê Hoàng Long', phone: vipPhone, address: '88 Lê Lợi, Quận 1, TP Hồ Chí Minh', note: '' },
+      coupon: '',
+      redeemPoints: loy.data.points,
+      expectedFingerprint: qRedeem.data.fingerprint,
+      paymentMethod: 'cod',
+    },
+  });
+  assert.equal(ord2.status, 201);
+  assert.equal((await call(`/loyalty?phone=${vipPhone}`)).data.points, 0);
+
+  // Cancel ord2 -> points refunded AND LOT-LATER batch qty restored back to 4!
+  await call(`/orders/${ord2.data.id}/cancel`, { method: 'POST', body: { reason: 'Đổi món' } });
+  assert.equal((await call(`/loyalty?phone=${vipPhone}`)).data.points, loy.data.points);
+  const batchesAfterCancel = await call('/admin/batches', { auth: adminKey });
+  assert.equal(batchesAfterCancel.data.find(x => x.id === b2.data.id).remaining_qty, 4);
+
+  // 6. Customer submits support ticket & return request on completed order -> Admin resolves -> customer sees resolution!
+  const tkt = await call(`/orders/${ordRes.data.id}/tickets`, {
+    method: 'POST',
+    body: { category: 'quality', subject: 'Quả hơi chín', description: 'Nhờ shop kiểm tra giúp 1 quả táo.' },
+  });
+  assert.equal(tkt.status, 201);
+  const ret = await call(`/orders/${ordRes.data.id}/returns`, {
+    method: 'POST',
+    body: { type: 'exchange', reason: 'Xin đổi 1 phần mới' },
+  });
+  assert.equal(ret.status, 201);
+
+  await call(`/admin/tickets/${tkt.data.id}`, {
+    method: 'PATCH',
+    auth: adminKey,
+    body: { status: 'resolved', resolution: 'Shop đã gửi bù 1 phần táo mới cho anh!' },
+  });
+  const supView = await call(`/orders/${ordRes.data.id}/support`);
+  assert.equal(supView.data.tickets[0].resolution, 'Shop đã gửi bù 1 phần táo mới cho anh!');
+  assert.equal(supView.data.returns[0].id, ret.data.id);
+});

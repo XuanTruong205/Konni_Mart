@@ -714,6 +714,46 @@ export function GrowthCmsSection({ token, role, mode, onNotify, onSettingsUpdate
                 <label htmlFor="st-areas">Khu vực giao hàng (phân cách bởi |, bỏ trống nếu giao toàn khu vực)</label>
                 <input id="st-areas" className="ap-input" value={areasText} onChange={e => setAreasText(e.target.value)} placeholder="Quận 1 | Quận 3 | Bình Thạnh" />
               </div>
+              {(settings.store.deliverySlots || []).length > 0 && (
+                <div className="ap-field wide">
+                  <label>Khung giờ giao hàng trên Checkout</label>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                    {(settings.store.deliverySlots || []).map((sl, idx) => (
+                      <div key={sl.id} className="ap-toolbar" style={{ background: '#f9fafb', padding: '6px 10px', borderRadius: 8, border: '1px solid #eceef2' }}>
+                        <input
+                          type="checkbox"
+                          checked={sl.active !== false}
+                          onChange={e => {
+                            const arr = (settings.store.deliverySlots || []).map((x, i) => (i === idx ? { ...x, active: e.target.checked } : x));
+                            setSettings({ ...settings, store: { ...settings.store, deliverySlots: arr } });
+                          }}
+                        />
+                        <input
+                          className="ap-input"
+                          style={{ flex: 1 }}
+                          value={sl.label}
+                          onChange={e => {
+                            const arr = (settings.store.deliverySlots || []).map((x, i) => (i === idx ? { ...x, label: e.target.value } : x));
+                            setSettings({ ...settings, store: { ...settings.store, deliverySlots: arr } });
+                          }}
+                        />
+                        <input
+                          className="ap-input"
+                          type="number"
+                          min={1}
+                          style={{ width: 90 }}
+                          title="Sức chứa đơn"
+                          value={sl.capacity}
+                          onChange={e => {
+                            const arr = (settings.store.deliverySlots || []).map((x, i) => (i === idx ? { ...x, capacity: Number(e.target.value) } : x));
+                            setSettings({ ...settings, store: { ...settings.store, deliverySlots: arr } });
+                          }}
+                        />
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
               {can(role, 'cms.write') && <button type="submit" className="ap-btn primary ap-field wide">Lưu cấu hình cửa hàng & Mẫu Zalo</button>}
             </form>
           </div>
