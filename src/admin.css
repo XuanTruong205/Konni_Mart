@@ -15,3 +15,4 @@ nav section{margin:20px 0}nav button{font-size:13px}nav button[aria-current]{bac
 .tasks button{text-align:left;min-height:76px;font-weight:600}.tasks b{padding:9px;background:#fcf4e8;border-radius:10px;color:#954b15}
 .metric{min-height:143px}.metric small{color:#924a16;text-align:right}.metric b{font-size:27px}
 @media(max-width:1000px){.tasks{grid-template-columns:repeat(2,1fr)}}@media(max-width:600px){.scopebar{flex-wrap:wrap}.workspace main{padding:16px 10px}header{flex-wrap:wrap}.tasks{gap:6px}.tasks button{padding:8px}.metric{min-height:110px}}
+.brand,.login-brand{display:flex;align-items:center;gap:10px}.brand img,.login-brand img{display:block;border-radius:50%;object-fit:cover;flex:none}
