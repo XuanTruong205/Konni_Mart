@@ -86,3 +86,38 @@ test('admin authenticates, edits products, fulfills orders and shows an audit tr
   await expect(page.locator('.order-card').filter({hasText:created.id}).locator('.status')).toHaveText('Đã giao hàng');
   await page.getByRole('button',{name:'Đăng xuất',exact:true}).click();await expect(page.getByRole('button',{name:'Đăng nhập',exact:true})).toBeVisible();expect(await page.evaluate(()=>JSON.stringify(localStorage).includes('123456'))).toBe(false);
 });
+
+test('double submit and a lost request preserve the recipient and reuse the same key after lookup', async ({page}) => {
+  await checkout(page);
+  const keys: string[] = [];
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  await page.route('**/api/orders', async route => {
+    if (route.request().method() !== 'POST') return route.continue();
+    keys.push(route.request().headers()['idempotency-key']);
+    if (keys.length === 1) {
+      await gate;
+      return route.abort('connectionfailed');
+    }
+    return route.continue();
+  });
+  await page.locator('.checkout-form').evaluate((form: HTMLFormElement) => {
+    form.requestSubmit();
+    form.requestSubmit();
+  });
+  try {
+    await expect(page.getByRole('dialog', {name:'Đang gửi đơn hàng'})).toBeVisible();
+    await expect.poll(() => keys.length).toBe(1);
+  } finally { release(); }
+  const recovery = page.getByRole('dialog', {name:'Kiểm tra kết quả đặt hàng'});
+  await expect(recovery).toBeVisible();
+  await expect(recovery.getByText('Gửi lại cùng yêu cầu')).toHaveCount(0);
+  const draft = await page.evaluate(() => JSON.parse(sessionStorage.getItem('vn-checkout-draft') || 'null'));
+  expect(draft.customer.name).toBe('Người thử tương tác');
+  await recovery.getByRole('button',{name:'Kiểm tra kết quả'}).click();
+  await recovery.getByRole('button',{name:'Gửi lại cùng yêu cầu'}).click();
+  await expect(page.getByRole('dialog',{name:'Đã nhận đơn hàng'})).toBeVisible();
+  expect(keys).toHaveLength(2);
+  expect(keys[1]).toBe(keys[0]);
+  expect(await page.evaluate(() => sessionStorage.getItem('vn-checkout-draft'))).toBeNull();
+});
