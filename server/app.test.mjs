@@ -121,3 +121,52 @@ test('configured delivery zones are checked by the server',async()=>{
     assert.equal(r.status,400);assert.equal(listProducts(restrictedDb).find(p=>p.id==='tomato').stock,30);
   }finally{await new Promise(resolve=>restricted.close(resolve));restrictedDb.close();}
 });
+
+test('admin settings, CMS updates and public product reviews reflect live in storefront APIs', async () => {
+  const settingsRes = await call('/admin/settings', { auth: adminKey });
+  assert.equal(settingsRes.status, 200);
+  const { store, cms } = settingsRes.data;
+
+  await call('/admin/settings/store', {
+    method: 'PUT',
+    auth: adminKey,
+    body: { ...store, announcement: 'Khuyến mãi khai trương', shippingFee: 15000, freeShipThreshold: 200000 },
+  });
+  await call('/admin/settings/cms', {
+    method: 'PUT',
+    auth: adminKey,
+    body: { ...cms, heroTitle: 'Rau sạch chuẩn Nhật mới về' },
+  });
+
+  const catRes = await call('/catalog', { auth: '' });
+  assert.equal(catRes.status, 200);
+  assert.equal(catRes.data.storefront.announcement, 'Khuyến mãi khai trương');
+  assert.equal(catRes.data.storefront.heroTitle, 'Rau sạch chuẩn Nhật mới về');
+  assert.equal(catRes.data.delivery.shippingFee, 15000);
+  assert.equal(catRes.data.delivery.freeShipThreshold, 200000);
+
+  const q = await call('/checkout/quote', { method: 'POST', body: { items: [{ productId: 'tomato', quantity: 2 }], coupon: '' } });
+  assert.equal(q.data.shipping, 15000);
+
+  const revPost = await call('/products/tomato/reviews', {
+    method: 'POST',
+    body: { customerName: 'Minh Thư', rating: 5, comment: 'Rất tươi ngon!' },
+  });
+  assert.equal(revPost.status, 201);
+  await call(`/admin/reviews/${revPost.data.id}`, {
+    method: 'PATCH',
+    auth: adminKey,
+    body: { reply: 'Cảm ơn chị Thư đã ủng hộ!' },
+  });
+  const pubRevs = await call('/products/tomato/reviews', { auth: '' });
+  assert.equal(pubRevs.status, 200);
+  assert.equal(pubRevs.data[0].reply, 'Cảm ơn chị Thư đã ủng hộ!');
+
+  await call(`/admin/reviews/${revPost.data.id}`, {
+    method: 'PATCH',
+    auth: adminKey,
+    body: { status: 'hidden' },
+  });
+  const hiddenRevs = await call('/products/tomato/reviews', { auth: '' });
+  assert.equal(hiddenRevs.data.some(r => r.id === revPost.data.id), false);
+});

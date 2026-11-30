@@ -34,6 +34,26 @@ import type {
 
 const base = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '');
 
+export function broadcastCatalogSync() {
+  try {
+    window.dispatchEvent(new Event('km-catalog-updated'));
+    localStorage.setItem('km-catalog-sync-ts', String(Date.now()));
+    if (typeof BroadcastChannel !== 'undefined') {
+      const ch = new BroadcastChannel('konni-mart-catalog');
+      ch.postMessage(Date.now());
+      ch.close();
+    }
+  } catch {
+    /* Ignore restricted browser storage/channel errors */
+  }
+}
+
+async function mutateCatalog<T>(promise: Promise<T>): Promise<T> {
+  const res = await promise;
+  broadcastCatalogSync();
+  return res;
+}
+
 const ROLE_PERMS: Record<AdminRole, string[]> = {
   owner: ['*'],
   manager: [
@@ -155,21 +175,22 @@ export const adminApi = {
   createTicket: (t: string, body: Record<string, unknown>) => adminRequest<{ id: string }>(t, '/tickets', { method: 'POST', body: JSON.stringify(body) }),
   updateTicket: (t: string, id: string, body: Record<string, unknown>) => adminRequest(t, `/tickets/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(body) }),
   reviews: (t: string) => adminRequest<ProductReview[]>(t, '/reviews'),
-  createReview: (t: string, body: Record<string, unknown>) => adminRequest(t, '/reviews', { method: 'POST', body: JSON.stringify(body) }),
-  moderateReview: (t: string, id: string, body: { status?: string; reply?: string }) => adminRequest(t, `/reviews/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(body) }),
+  createReview: (t: string, body: Record<string, unknown>) => mutateCatalog(adminRequest(t, '/reviews', { method: 'POST', body: JSON.stringify(body) })),
+  moderateReview: (t: string, id: string, body: { status?: string; reply?: string }) =>
+    mutateCatalog(adminRequest(t, `/reviews/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(body) })),
   loyalty: (t: string) => adminRequest<{ config: LoyaltyConfig; ledger: { id: number; phone: string; points_delta: number; reason: string; actor: string; created_at: string }[] }>(t, '/loyalty'),
   saveLoyaltyConfig: (t: string, cfg: LoyaltyConfig) => adminRequest(t, '/loyalty/config', { method: 'PUT', body: JSON.stringify(cfg) }),
   adjustPoints: (t: string, body: { phone: string; pointsDelta: number; reason: string }) => adminRequest(t, '/loyalty/adjust', { method: 'POST', body: JSON.stringify(body) }),
 
   // Growth & CMS
   promotions: (t: string) => adminRequest<PromotionAdmin[]>(t, '/promotions'),
-  savePromotion: (t: string, p: PromotionAdmin) => adminRequest(t, `/promotions/${encodeURIComponent(p.code)}`, { method: 'PUT', body: JSON.stringify(p) }),
-  deletePromotion: (t: string, code: string) => adminRequest(t, `/promotions/${encodeURIComponent(code)}`, { method: 'DELETE' }),
+  savePromotion: (t: string, p: PromotionAdmin) => mutateCatalog(adminRequest(t, `/promotions/${encodeURIComponent(p.code)}`, { method: 'PUT', body: JSON.stringify(p) })),
+  deletePromotion: (t: string, code: string) => mutateCatalog(adminRequest(t, `/promotions/${encodeURIComponent(code)}`, { method: 'DELETE' })),
   simulatePromo: (t: string, items: { productId: string; quantity: number }[], coupon: string) =>
     adminRequest<PromoSimResult>(t, '/promotions/simulate', { method: 'POST', body: JSON.stringify({ items, coupon }) }),
   settings: (t: string) => adminRequest<StoreSettingsAll>(t, '/settings'),
   saveSetting: (t: string, key: 'store' | 'cms' | 'zalo_templates', value: unknown) =>
-    adminRequest(t, `/settings/${key}`, { method: 'PUT', body: JSON.stringify(value) }),
+    mutateCatalog(adminRequest(t, `/settings/${key}`, { method: 'PUT', body: JSON.stringify(value) })),
   zaloLogs: (t: string) => adminRequest<ZaloMessageLog[]>(t, '/zalo/logs'),
   sendZaloTest: (t: string, orderId: string, templateKey: string) =>
     adminRequest<{ content: string }>(t, '/zalo/send-test', { method: 'POST', body: JSON.stringify({ orderId, templateKey }) }),

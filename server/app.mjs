@@ -106,7 +106,7 @@ export function createApp({ db, origins = ['http://localhost:5173', 'http://127.
   app.disable('x-powered-by');
   app.use(helmet({ contentSecurityPolicy: { directives: {
     defaultSrc: ["'self'"], scriptSrc: ["'self'"], styleSrc: ["'self'", "'unsafe-inline'"],
-    imgSrc: ["'self'", 'https://images.unsplash.com', 'data:'], connectSrc: ["'self'"],
+    imgSrc: ["'self'", 'https:', 'data:'], connectSrc: ["'self'"],
     objectSrc: ["'none'"], frameAncestors: ["'none'"], upgradeInsecureRequests: process.env.NODE_ENV === 'production' ? [] : null,
   } } }));
   app.use(cors({ origin: (origin, done) => done(null, !origin || origins.includes(origin)), allowedHeaders: ['Content-Type', 'Authorization', 'Idempotency-Key'], methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'] }));
@@ -188,8 +188,32 @@ export function createApp({ db, origins = ['http://localhost:5173', 'http://127.
       products: listProducts(db),
       promotions: listPromotions(db, false),
       delivery: { areas: activeAreas, supportPhone: activePhone, shippingFee: storeCfg.shippingFee ?? 25000, freeShipThreshold: storeCfg.freeShipThreshold ?? 300000, slots: storeCfg.deliverySlots || [] },
-      storefront: cmsCfg,
+      storefront: {
+        storeName: storeCfg.storeName || 'KONNI MART',
+        announcement: storeCfg.announcement || '',
+        ...cmsCfg,
+      },
     });
+  });
+
+  app.get('/api/products/:id/reviews', (req, res) => {
+    const rows = db.prepare("SELECT id, product_id, customer_name, rating, comment, reply, created_at FROM product_reviews WHERE product_id = ? AND status = 'approved' ORDER BY created_at DESC LIMIT 30").all(req.params.id);
+    res.json(rows);
+  });
+
+  app.post('/api/products/:id/reviews', session, (req, res) => {
+    const prod = db.prepare('SELECT id FROM products WHERE id = ?').get(req.params.id);
+    if (!prod) return res.status(404).json({ error: 'Không tìm thấy sản phẩm.' });
+    const body = z.object({
+      customerName: trim(2, 80),
+      rating: z.number().int().min(1).max(5),
+      comment: trim(2, 500),
+    }).strict().parse(req.body);
+    const id = `REV-${randomUUID().slice(0, 8).toUpperCase()}`;
+    const now = new Date().toISOString();
+    db.prepare('INSERT INTO product_reviews (id, product_id, customer_name, rating, comment, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
+      .run(id, req.params.id, body.customerName, body.rating, body.comment, 'approved', now);
+    res.status(201).json({ id, product_id: req.params.id, customer_name: body.customerName, rating: body.rating, comment: body.comment, reply: '', created_at: now });
   });
 
   app.post('/api/telemetry/search', (req, res) => {

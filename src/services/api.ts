@@ -1,4 +1,4 @@
-import type { Catalog, CartItem, Order, Quote, OrderIntent } from '../types';
+import type { Catalog, CartItem, Order, Quote, OrderIntent, PublicReview } from '../types';
 const base = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '');
 export function readLocal<T>(key: string, fallback: T): T {
   try { return JSON.parse(localStorage.getItem(key) || 'null') ?? fallback; } catch { return fallback; }
@@ -46,6 +46,8 @@ export const api = {
   detail: (id: string) => request<Order>(`/orders/${encodeURIComponent(id)}`),
   cancel: (id: string, reason: string) => request<Order>(`/orders/${encodeURIComponent(id)}/cancel`, { method: 'POST', body: JSON.stringify({ reason }) }),
   orders: () => request<Order[]>('/orders'),
+  productReviews: (id: string) => request<PublicReview[]>(`/products/${encodeURIComponent(id)}/reviews`, {}, false),
+  submitReview: (id: string, body: { customerName: string; rating: number; comment: string }) => request<PublicReview>(`/products/${encodeURIComponent(id)}/reviews`, { method: 'POST', body: JSON.stringify(body) }),
 };
 export const adminRequest = <T,>(key: string, path: string, options: RequestInit = {}) => request<T>(`/admin${path}`, { ...options, headers: { Authorization: `Bearer ${key}` } }, false);
 export const adminLogin = (email:string,password:string) => request<{token:string;email:string;expiresAt:number}>('/admin/login',{method:'POST',body:JSON.stringify({email:email.trim(),password})},false);

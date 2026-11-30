@@ -449,7 +449,65 @@ export function GrowthCmsSection({ token, role, mode, onNotify, onSettingsUpdate
                   <label htmlFor="cms-del">Ghi chú chính sách giao hàng</label>
                   <input id="cms-del" className="ap-input" value={settings.cms.deliveryPolicyNote || ''} onChange={e => setSettings({ ...settings, cms: { ...settings.cms, deliveryPolicyNote: e.target.value } })} />
                 </div>
+                <div className="ap-field wide">
+                  <label htmlFor="cms-priv">Ghi chú chính sách riêng tư</label>
+                  <input id="cms-priv" className="ap-input" value={settings.cms.privacyPolicyNote || ''} onChange={e => setSettings({ ...settings, cms: { ...settings.cms, privacyPolicyNote: e.target.value } })} />
+                </div>
               </div>
+
+              <div>
+                <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 8 }}>Sản phẩm nổi bật (Gợi ý cho bếp nhà)</div>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                  {products.filter(p => p.active !== false).slice(0, 14).map(p => {
+                    const selected = (settings.cms.featuredProductIds || []).includes(p.id);
+                    return (
+                      <button
+                        key={p.id}
+                        type="button"
+                        className={`ap-btn sm ${selected ? 'primary' : ''}`}
+                        onClick={() => {
+                          const cur = settings.cms.featuredProductIds || [];
+                          const next = selected ? cur.filter(x => x !== p.id) : [...cur, p.id];
+                          setSettings({ ...settings, cms: { ...settings.cms, featuredProductIds: next } });
+                        }}
+                      >
+                        {p.name}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {(settings.cms.banners || []).length > 0 && (
+                <div>
+                  <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 8 }}>Banner hình ảnh trang chủ</div>
+                  <div className="ap-form-grid">
+                    {(settings.cms.banners || []).map((bn, idx) => (
+                      <div key={bn.id} className="ap-field wide" style={{ padding: 10, borderRadius: 10, background: '#f9fafb', border: '1px solid #eceef2', gap: 8 }}>
+                        <strong style={{ fontSize: 12.5 }}>{bn.id === 'hero-main' ? 'Banner chính (Hero)' : 'Banner phụ (Side Promo)'}</strong>
+                        <input
+                          className="ap-input"
+                          placeholder="Tiêu đề banner"
+                          value={bn.title}
+                          onChange={e => {
+                            const arr = (settings.cms.banners || []).map((x, i) => (i === idx ? { ...x, title: e.target.value } : x));
+                            setSettings({ ...settings, cms: { ...settings.cms, banners: arr } });
+                          }}
+                        />
+                        <input
+                          className="ap-input"
+                          placeholder="URL ảnh HTTPS"
+                          value={bn.image}
+                          onChange={e => {
+                            const arr = (settings.cms.banners || []).map((x, i) => (i === idx ? { ...x, image: e.target.value } : x));
+                            setSettings({ ...settings, cms: { ...settings.cms, banners: arr } });
+                          }}
+                        />
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
 
               <div>
                 <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 8 }}>Thứ tự các khối trên Mini App</div>
@@ -631,6 +689,10 @@ export function GrowthCmsSection({ token, role, mode, onNotify, onSettingsUpdate
               <div className="ap-field">
                 <label htmlFor="st-phone">Hotline hỗ trợ</label>
                 <input id="st-phone" className="ap-input" value={settings.store.supportPhone} onChange={e => setSettings({ ...settings, store: { ...settings.store, supportPhone: e.target.value } })} />
+              </div>
+              <div className="ap-field wide">
+                <label htmlFor="st-announce">Thông báo đầu trang (Announcement Bar)</label>
+                <input id="st-announce" className="ap-input" value={settings.store.announcement} onChange={e => setSettings({ ...settings, store: { ...settings.store, announcement: e.target.value } })} />
               </div>
               <div className="ap-field">
                 <label htmlFor="st-ship">Phí giao hàng (đ)</label>
