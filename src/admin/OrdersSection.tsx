@@ -1,9 +1,25 @@
-import { useCallback, useEffect, useState } from 'react';
-import { Download, MagnifyingGlass, Printer, Truck } from '@phosphor-icons/react';
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import {
+  ArrowsLeftRight,
+  CaretLeft,
+  CaretRight,
+  CheckCircle,
+  Clock,
+  Cube,
+  CurrencyCircleDollar,
+  Download,
+  Eye,
+  MagnifyingGlass,
+  Plus,
+  Printer,
+  ShoppingCart,
+  Truck,
+  XCircle,
+} from '@phosphor-icons/react';
 import { Modal, money } from '../components';
 import { statusLabels } from '../OrderDetail';
 import { adminApi, can, downloadAdminFile } from './adminApi';
-import type { AdminOrder, AdminRole, ReturnItem } from './types';
+import type { AdminOrder, AdminProduct, AdminRole, ReturnItem } from './types';
 
 const nextStatus: Record<AdminOrder['status'], AdminOrder['status'][]> = {
   pending: ['confirmed', 'cancelled'],
@@ -50,6 +66,7 @@ export function OrdersSection({ token, role, mode, initialStatus = 'all', areas,
   const [total, setTotal] = useState(0);
   const [counts, setCounts] = useState<Record<string, number>>({});
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [products, setProducts] = useState<AdminProduct[]>([]);
 
   const [detail, setDetail] = useState<AdminOrder | null>(null);
   const [transition, setTransition] = useState<{ order: AdminOrder; status: AdminOrder['status'] } | null>(null);
@@ -57,10 +74,28 @@ export function OrdersSection({ token, role, mode, initialStatus = 'all', areas,
   const [fulfillForm, setFulfillForm] = useState({ fulfillmentStage: 'picking', shipperName: '', shipperPhone: '', deliverySlot: '', failedReason: '', internalNote: '' });
   const [tplKey, setTplKey] = useState(zaloTemplates[0]?.key || 'order.confirmed');
 
+  // Quick create order modal (POS / phone order)
+  const [createOrderOpen, setCreateOrderOpen] = useState(false);
+  const [newOrderForm, setNewOrderForm] = useState({
+    productId: '',
+    quantity: 1,
+    name: '',
+    phone: '',
+    address: '',
+    area: '',
+    coupon: '',
+    note: '',
+  });
+
   // Returns state
   const [returnsList, setReturnsList] = useState<ReturnItem[]>([]);
+  const [retTab, setRetTab] = useState<'all' | 'pending' | 'approved' | 'rejected'>('all');
+  const [retTypeFilter, setRetTypeFilter] = useState('all');
+  const [retQuery, setRetQuery] = useState('');
+  const [retModalOpen, setRetModalOpen] = useState(false);
   const [returnModalOrder, setReturnModalOrder] = useState<AdminOrder | null>(null);
-  const [returnType, setReturnType] = useState<'refund' | 'exchange' | 'partial_refund'>('partial_refund');
+  const [pickedReturnOrderId, setPickedReturnOrderId] = useState('');
+  const [returnType, setReturnType] = useState<'refund' | 'exchange' | 'partial_refund'>('exchange');
   const [returnAmount, setReturnAmount] = useState(0);
   const [returnRestock, setReturnRestock] = useState(false);
   const [returnReason, setReturnReason] = useState('');
@@ -74,13 +109,15 @@ export function OrdersSection({ token, role, mode, initialStatus = 'all', areas,
   const loadOrders = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await adminApi.queryOrders(token, {
-        page, limit: 15, status, stage, area, q, coupon: couponOnly ? '1' : '0', from, to,
-      });
+      const [res, cat] = await Promise.all([
+        adminApi.queryOrders(token, { page, limit: 15, status, stage, area, q, coupon: couponOnly ? '1' : '0', from, to }),
+        adminApi.catalog(),
+      ]);
       setOrders(res.items);
       setTotal(res.total);
       setCounts(res.statusCounts);
       setSelectedIds([]);
+      setProducts(cat.products as AdminProduct[]);
     } catch (e) {
       onNotify((e as Error).message, true);
     } finally {
@@ -91,13 +128,19 @@ export function OrdersSection({ token, role, mode, initialStatus = 'all', areas,
   const loadReturns = useCallback(async () => {
     setLoading(true);
     try {
-      setReturnsList(await adminApi.returns(token));
+      const [rets, ords] = await Promise.all([
+        adminApi.returns(token),
+        adminApi.queryOrders(token, { page: 1, limit: 50, status: 'completed' }),
+      ]);
+      setReturnsList(rets);
+      setOrders(ords.items);
+      if (ords.items.length && !pickedReturnOrderId) setPickedReturnOrderId(ords.items[0].id);
     } catch (e) {
       onNotify((e as Error).message, true);
     } finally {
       setLoading(false);
     }
-  }, [token, onNotify]);
+  }, [token, onNotify, pickedReturnOrderId]);
 
   useEffect(() => {
     if (mode === 'orders') loadOrders();
@@ -161,6 +204,39 @@ export function OrdersSection({ token, role, mode, initialStatus = 'all', areas,
     }
   }
 
+  async function submitQuickOrder(e: FormEvent) {
+    e.preventDefault();
+    try {
+      const base = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '');
+      const sesRes = await fetch(`${base}/api/sessions`, { method: 'POST' });
+      const { token: guestTok } = await sesRes.json();
+      const idem = `admin-pos-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+      const ordRes = await fetch(`${base}/api/orders`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${guestTok}`,
+          'Idempotency-Key': idem,
+        },
+        body: JSON.stringify({
+          items: [{ productId: newOrderForm.productId, quantity: newOrderForm.quantity }],
+          customer: { name: newOrderForm.name, phone: newOrderForm.phone, address: newOrderForm.address, note: newOrderForm.note },
+          coupon: newOrderForm.coupon,
+          deliveryArea: newOrderForm.area || undefined,
+          paymentMethod: 'cod',
+        }),
+      });
+      const data = await ordRes.json();
+      if (!ordRes.ok) throw new Error(data?.error || 'Không thể tạo đơn hàng.');
+      onNotify(`Đã tạo đơn ${data.id} (${money(data.total)}).`);
+      setCreateOrderOpen(false);
+      await loadOrders();
+      onRefreshOverview();
+    } catch (err) {
+      onNotify((err as Error).message, true);
+    }
+  }
+
   async function sendZaloNotice() {
     if (!detail) return;
     try {
@@ -172,25 +248,43 @@ export function OrdersSection({ token, role, mode, initialStatus = 'all', areas,
     }
   }
 
-  async function submitReturn() {
-    if (!returnModalOrder) return;
+  async function submitReturn(e?: FormEvent) {
+    e?.preventDefault();
+    const targetOrder = returnModalOrder || orders.find(o => o.id === pickedReturnOrderId);
+    if (!targetOrder) return onNotify('Vui lòng chọn đơn hàng đã hoàn tất.', true);
     try {
       const res = await adminApi.createReturn(token, {
-        orderId: returnModalOrder.id,
+        orderId: targetOrder.id,
         type: returnType,
-        items: returnModalOrder.items.map(i => ({ productId: i.productId, name: i.name, quantity: i.quantity })),
+        items: targetOrder.items.map(i => ({ productId: i.productId, name: i.name, quantity: i.quantity })),
         refundAmount: returnAmount,
         restock: returnRestock,
         reason: returnReason,
       });
       onNotify(res.needsApproval ? `Đã tạo phiếu đổi trả ${res.id} (chờ quản lý phê duyệt).` : `Đã ghi nhận phiếu đổi trả ${res.id}.`);
       setReturnModalOrder(null);
+      setRetModalOpen(false);
       setReturnReason('');
       if (detail) await openDetail(detail.id);
+      if (mode === 'returns') await loadReturns();
       onRefreshOverview();
-    } catch (e) {
-      onNotify((e as Error).message, true);
+    } catch (err) {
+      onNotify((err as Error).message, true);
     }
+  }
+
+  function exportReturnsCsv() {
+    const lines = [
+      ['Mã phiếu', 'Đơn gốc', 'Khách hàng', 'Loại', 'Giá trị', 'Lý do', 'Trạng thái', 'Ngày tạo'].join(','),
+      ...returnsList.map(r => [r.id, r.order_id, r.customer_name || '', r.type, r.refund_amount, `"${r.reason.replace(/"/g, '""')}"`, r.status, r.created_at].join(',')),
+    ];
+    const blob = new Blob([`\uFEFF${lines.join('\r\n')}`], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'konni-mart-returns.csv';
+    a.click();
+    URL.revokeObjectURL(url);
   }
 
   function triggerPrint(o: AdminOrder) {
@@ -199,39 +293,155 @@ export function OrdersSection({ token, role, mode, initialStatus = 'all', areas,
   }
 
   if (mode === 'returns') {
+    const pendingRet = returnsList.filter(r => r.status === 'pending').length;
+    const approvedRet = returnsList.filter(r => r.status === 'approved').length;
+    const rejectedRet = returnsList.filter(r => r.status === 'rejected').length;
+
+    const filteredReturns = returnsList.filter(r => {
+      if (retTab !== 'all' && r.status !== retTab) return false;
+      if (retTypeFilter !== 'all' && r.type !== retTypeFilter) return false;
+      if (retQuery && !`${r.id} ${r.order_id} ${r.customer_name || ''} ${r.reason}`.toLowerCase().includes(retQuery.toLowerCase())) return false;
+      return true;
+    });
+
     return (
-      <div className="ap-panel">
-        <div className="ap-panel-head">
+      <>
+        <div className="ap-page-head">
           <div>
-            <h2>Quản lý Đổi trả & Hoàn tiền một phần</h2>
-            <p>Ghi nhận khiếu nại tươi sống, hoàn tiền hoặc bù hàng mà không sửa snapshot đơn gốc.</p>
+            <h2>Đổi trả &amp; Hoàn tiền</h2>
+            <p>Quản lý các yêu cầu đổi trả, hoàn tiền và khiếu nại của khách hàng.</p>
           </div>
-          <button className="ap-btn sm" onClick={loadReturns}>Làm mới</button>
+          <div className="ap-toolbar">
+            <button type="button" className="ap-btn" onClick={exportReturnsCsv}>
+              <Download size={15} /> Xuất CSV
+            </button>
+            {can(role, 'returns.write') && (
+              <button type="button" className="ap-btn primary" onClick={() => {
+                setReturnModalOrder(null);
+                setReturnAmount(orders[0]?.total ? Math.min(orders[0].total, 30000) : 0);
+                setRetModalOpen(true);
+              }}>
+                <Plus size={15} /> Tạo yêu cầu
+              </button>
+            )}
+          </div>
         </div>
-        <div className="ap-table-wrap">
-          <table className="ap-table">
-            <thead>
-              <tr><th>Mã phiếu</th><th>Đơn gốc</th><th>Loại</th><th>Hoàn tiền</th><th>Hoàn kho</th><th>Lý do</th><th>Trạng thái</th><th>Người lập</th></tr>
-            </thead>
-            <tbody>
-              {!returnsList.length ? (
-                <tr><td colSpan={8}>Chưa có phiếu đổi trả nào. Bạn có thể tạo từ chi tiết đơn hàng đã giao.</td></tr>
-              ) : returnsList.map(r => (
-                <tr key={r.id}>
-                  <td><strong>{r.id}</strong></td>
-                  <td>{r.order_id}</td>
-                  <td>{r.type === 'exchange' ? 'Đổi/bù hàng' : r.type === 'partial_refund' ? 'Hoàn một phần' : 'Hoàn toàn bộ'}</td>
-                  <td><strong>{money(r.refund_amount)}</strong></td>
-                  <td>{r.restock ? 'Có hoàn kho' : 'Hàng hỏng/không hoàn'}</td>
-                  <td>{r.reason}</td>
-                  <td><span className={`ap-badge ${r.status === 'approved' ? 'green' : r.status === 'rejected' ? 'red' : 'amber'}`}>{r.status === 'approved' ? 'Đã duyệt' : r.status === 'rejected' ? 'Từ chối' : 'Chờ duyệt'}</span></td>
-                  <td><small>{r.created_by}</small></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+
+        <div className="ap-stat5-grid">
+          <div className="ap-stat5">
+            <span className="ap-stat5-icon rose"><ArrowsLeftRight size={18} /></span>
+            <div><small>Tổng yêu cầu</small><strong>{returnsList.length}</strong><span>200 gần nhất</span></div>
+          </div>
+          <div className="ap-stat5">
+            <span className="ap-stat5-icon neutral"><Clock size={18} /></span>
+            <div><small>Chờ xử lý</small><strong>{pendingRet}</strong></div>
+          </div>
+          <div className="ap-stat5">
+            <span className="ap-stat5-icon blue"><CurrencyCircleDollar size={18} /></span>
+            <div><small>Tổng tiền hoàn</small><strong>{money(returnsList.filter(r => r.status === 'approved').reduce((s, r) => s + r.refund_amount, 0))}</strong></div>
+          </div>
+          <div className="ap-stat5">
+            <span className="ap-stat5-icon mint"><CheckCircle size={18} /></span>
+            <div><small>Đã hoàn tất</small><strong>{approvedRet}</strong></div>
+          </div>
+          <div className="ap-stat5">
+            <span className="ap-stat5-icon neutral"><XCircle size={18} /></span>
+            <div><small>Đã từ chối</small><strong>{rejectedRet}</strong></div>
+          </div>
         </div>
-      </div>
+
+        <div className="ap-panel">
+          <div className="ap-underline-tabs">
+            {([
+              ['all', `Tất cả (${returnsList.length})`],
+              ['pending', `Chờ xử lý (${pendingRet})`],
+              ['approved', `Đã hoàn tất (${approvedRet})`],
+              ['rejected', `Đã từ chối (${rejectedRet})`],
+            ] as const).map(([id, label]) => (
+              <button key={id} type="button" className={retTab === id ? 'active' : ''} onClick={() => setRetTab(id)}>{label}</button>
+            ))}
+          </div>
+
+          <div className="ap-toolbar">
+            <div className="ap-search-wrap">
+              <MagnifyingGlass size={16} />
+              <input className="ap-input" placeholder="Tìm mã phiếu, mã đơn, khách hàng…" value={retQuery} onChange={e => setRetQuery(e.target.value)} />
+            </div>
+            <select className="ap-select" aria-label="Loại yêu cầu" value={retTypeFilter} onChange={e => setRetTypeFilter(e.target.value)}>
+              <option value="all">Loại yêu cầu: Tất cả</option>
+              <option value="exchange">Đổi hàng</option>
+              <option value="partial_refund">Hoàn một phần</option>
+              <option value="refund">Hoàn toàn bộ</option>
+            </select>
+            <button type="button" className="ap-btn sm" onClick={loadReturns}>Làm mới</button>
+          </div>
+
+          {!filteredReturns.length ? (
+            <div className="ap-empty-box">
+              <Cube size={40} weight="duotone" />
+              <strong>Chưa có yêu cầu đổi trả nào</strong>
+              <p>Bạn có thể tạo phiếu đổi trả hoặc hoàn tiền từ chi tiết đơn hàng đã giao.</p>
+            </div>
+          ) : (
+            <div className="ap-table-wrap">
+              <table className="ap-table">
+                <thead>
+                  <tr><th>Mã phiếu</th><th>Đơn gốc</th><th>Khách hàng</th><th>Loại</th><th>Giá trị</th><th>Lý do</th><th>Trạng thái</th><th>Ngày tạo</th><th>Thao tác</th></tr>
+                </thead>
+                <tbody>
+                  {filteredReturns.map(r => (
+                    <tr key={r.id}>
+                      <td><strong>{r.id}</strong></td>
+                      <td><button type="button" className="ap-link-btn" onClick={() => openDetail(r.order_id)}><strong>{r.order_id}</strong></button></td>
+                      <td>{r.customer_name || 'Khách hàng'}</td>
+                      <td>
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                          {r.type === 'exchange' ? <ArrowsLeftRight size={14} /> : <CurrencyCircleDollar size={14} />}
+                          {r.type === 'exchange' ? 'Đổi hàng' : r.type === 'partial_refund' ? 'Hoàn một phần' : 'Hoàn tiền'}
+                        </span>
+                      </td>
+                      <td><strong>{money(r.refund_amount)}</strong></td>
+                      <td>{r.reason}</td>
+                      <td><span className={`ap-badge ${r.status === 'approved' ? 'green' : r.status === 'rejected' ? 'red' : 'amber'}`}>{r.status === 'approved' ? 'Đã hoàn tất' : r.status === 'rejected' ? 'Đã từ chối' : 'Chờ xử lý'}</span></td>
+                      <td><small>{new Date(r.created_at).toLocaleString('vi-VN')}</small></td>
+                      <td><button type="button" className="ap-btn sm" aria-label={`Xem đơn ${r.order_id}`} onClick={() => openDetail(r.order_id)}><Eye size={14} /></button></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+
+        {retModalOpen && (
+          <Modal title="Tạo yêu cầu đổi trả / hoàn tiền" onClose={() => setRetModalOpen(false)}>
+            <form onSubmit={submitReturn} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <label className="ap-field">Chọn đơn hàng đã giao
+                <select className="ap-select" required value={pickedReturnOrderId} onChange={e => {
+                  setPickedReturnOrderId(e.target.value);
+                  const ord = orders.find(o => o.id === e.target.value);
+                  if (ord) setReturnAmount(Math.min(ord.total, 30000));
+                }}>
+                  {!orders.length ? <option value="">Chưa có đơn hoàn tất</option> : orders.map(o => <option key={o.id} value={o.id}>{o.id} · {o.customer.name} ({money(o.total)})</option>)}
+                </select>
+              </label>
+              <label className="ap-field">Loại xử lý
+                <select className="ap-select" value={returnType} onChange={e => setReturnType(e.target.value as 'refund' | 'exchange' | 'partial_refund')}>
+                  <option value="exchange">Đổi / bù sản phẩm tươi</option>
+                  <option value="partial_refund">Hoàn tiền một phần</option>
+                  <option value="refund">Hoàn toàn bộ</option>
+                </select>
+              </label>
+              <label className="ap-field">Giá trị hoàn (đ)<input className="ap-input" type="number" min={0} value={returnAmount} onChange={e => setReturnAmount(Number(e.target.value))} /></label>
+              <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 13 }}>
+                <input type="checkbox" checked={returnRestock} onChange={e => setReturnRestock(e.target.checked)} /> Hoàn lại tồn kho
+              </label>
+              <label className="ap-field">Lý do<textarea className="ap-textarea" rows={3} required minLength={3} value={returnReason} onChange={e => setReturnReason(e.target.value)} /></label>
+              <button className="ap-btn primary" disabled={!orders.length || returnReason.trim().length < 3}>Tạo phiếu đổi trả</button>
+            </form>
+          </Modal>
+        )}
+      </>
     );
   }
 
@@ -239,27 +449,55 @@ export function OrdersSection({ token, role, mode, initialStatus = 'all', areas,
 
   return (
     <>
-      <div className="ap-panel">
-        <div className="ap-panel-head">
-          <div>
-            <h2>Quản lý Đơn hàng & Điều phối</h2>
-            <p>Phân trang server-side, lọc đa chiều, gán shipper, in phiếu và xử lý đổi trả.</p>
-          </div>
-          <div className="ap-toolbar">
-            {can(role, 'reports.read') && (
-              <button className="ap-btn sm" onClick={() => downloadAdminFile(token, '/export/orders', 'konni-mart-orders.csv')}>
-                <Download size={15} /> Xuất CSV
-              </button>
-            )}
-            <button className="ap-btn sm" onClick={loadOrders} disabled={loading}>Làm mới</button>
-          </div>
+      <div className="ap-page-head">
+        <div>
+          <h2>Đơn hàng</h2>
+          <p>Quản lý toàn bộ đơn hàng, theo dõi trạng thái xử lý và giao hàng.</p>
         </div>
+        <div className="ap-toolbar">
+          {can(role, 'reports.read') && (
+            <button type="button" className="ap-btn" onClick={() => downloadAdminFile(token, '/export/orders', 'konni-mart-orders.csv')}>
+              <Download size={15} /> Xuất CSV
+            </button>
+          )}
+          <button type="button" className="ap-btn primary" onClick={() => {
+            setNewOrderForm({ productId: products[0]?.id || '', quantity: 1, name: '', phone: '', address: '', area: areas[0] || '', coupon: '', note: '' });
+            setCreateOrderOpen(true);
+          }}>
+            <Plus size={15} /> Tạo đơn hàng
+          </button>
+        </div>
+      </div>
 
-        <div className="ap-tabs">
+      {/* 5 Summary Stat Cards */}
+      <div className="ap-stat5-grid">
+        <div className="ap-stat5">
+          <span className="ap-stat5-icon neutral"><ShoppingCart size={18} /></span>
+          <div><small>Tổng đơn</small><strong>{counts.all ?? 0}</strong><span>Tất cả đơn</span></div>
+        </div>
+        <div className="ap-stat5">
+          <span className="ap-stat5-icon amber"><Clock size={18} /></span>
+          <div><small>Chờ xác nhận</small><strong>{counts.pending ?? 0}</strong></div>
+        </div>
+        <div className="ap-stat5">
+          <span className="ap-stat5-icon blue"><Truck size={18} /></span>
+          <div><small>Đang giao hàng</small><strong>{counts.shipping ?? 0}</strong></div>
+        </div>
+        <div className="ap-stat5">
+          <span className="ap-stat5-icon mint"><CheckCircle size={18} /></span>
+          <div><small>Đã giao hàng</small><strong>{counts.completed ?? 0}</strong></div>
+        </div>
+        <div className="ap-stat5">
+          <span className="ap-stat5-icon rose"><XCircle size={18} /></span>
+          <div><small>Đã hủy</small><strong>{counts.cancelled ?? 0}</strong></div>
+        </div>
+      </div>
+
+      <div className="ap-panel">
+        <div className="ap-underline-tabs">
           {(['all', 'pending', 'confirmed', 'shipping', 'completed', 'cancelled'] as const).map(s => (
-            <button key={s} className={`ap-tab ${status === s ? 'active' : ''}`} onClick={() => { setStatus(s); setPage(1); }}>
-              {s === 'all' ? 'Tất cả' : statusLabels[s]}
-              <small>({counts[s] ?? 0})</small>
+            <button key={s} type="button" className={status === s ? 'active' : ''} onClick={() => { setStatus(s); setPage(1); }}>
+              {s === 'all' ? 'Tất cả' : statusLabels[s]} ({counts[s] ?? 0})
             </button>
           ))}
         </div>
@@ -297,69 +535,110 @@ export function OrdersSection({ token, role, mode, initialStatus = 'all', areas,
           </div>
         )}
 
-        <div className="ap-table-wrap">
-          <table className="ap-table">
-            <thead>
-              <tr>
-                <th><input type="checkbox" aria-label="Chọn tất cả" checked={orders.length > 0 && selectedIds.length === orders.length} onChange={e => setSelectedIds(e.target.checked ? orders.map(o => o.id) : [])} /></th>
-                <th>Mã đơn</th>
-                <th>Khách hàng</th>
-                <th>Tổng COD</th>
-                <th>Trạng thái</th>
-                <th>Fulfillment & Shipper</th>
-                <th>COD</th>
-                <th>Thời gian</th>
-                <th>Thao tác</th>
-              </tr>
-            </thead>
-            <tbody>
-              {!orders.length ? (
-                <tr><td colSpan={9}>{loading ? 'Đang tải đơn hàng…' : 'Không có đơn hàng phù hợp bộ lọc.'}</td></tr>
-              ) : orders.map(o => (
-                <tr key={o.id} className="order-card">
-                  <td><input type="checkbox" aria-label={`Chọn đơn ${o.id}`} checked={selectedIds.includes(o.id)} onChange={e => setSelectedIds(prev => e.target.checked ? [...prev, o.id] : prev.filter(x => x !== o.id))} /></td>
-                  <td>
-                    <button className="ap-btn sm" onClick={() => openDetail(o.id)}><strong>{o.id}</strong></button>
-                    {o.coupon && <div><small className="ap-badge blue" style={{ marginTop: 4 }}>{o.coupon}</small></div>}
-                  </td>
-                  <td>
-                    <strong>{o.customer.name}</strong>
-                    <div><small style={{ color: 'var(--text-secondary)' }}>{o.customer.phone}{o.deliveryArea ? ` · ${o.deliveryArea}` : ''}</small></div>
-                  </td>
-                  <td><strong>{money(o.total)}</strong><div><small style={{ color: 'var(--text-secondary)' }}>{o.items.length} dòng</small></div></td>
-                  <td><span className={`ap-badge status ${statusBadgeTone(o.status)}`}>{statusLabels[o.status]}</span></td>
-                  <td>
-                    <span className={`ap-badge ${o.fulfillmentStage === 'failed_attempt' ? 'red' : 'neutral'}`}>
-                      {stageLabels[o.fulfillmentStage || 'waiting_confirm'] || 'Chờ xác nhận'}
-                    </span>
-                    {o.shipperName && <div><small><Truck size={12} /> {o.shipperName}</small></div>}
-                  </td>
-                  <td>{o.status === 'completed' ? <span className={`ap-badge ${o.codReconciled ? 'green' : 'amber'}`}>{o.codReconciled ? 'Đã đối soát' : 'Chưa đối soát'}</span> : '—'}</td>
-                  <td><small>{new Date(o.createdAt).toLocaleString('vi-VN')}</small></td>
-                  <td>
-                    <div className="ap-toolbar">
-                      <button className="ap-btn sm" onClick={() => openDetail(o.id)}>Chi tiết</button>
-                      {can(role, 'orders.write') && nextStatus[o.status].slice(0, 1).map(ns => (
-                        <button key={ns} className="ap-btn sm primary" onClick={() => { setTransition({ order: o, status: ns }); setReason(''); }}>
-                          {ns === 'confirmed' ? 'Xác nhận đơn' : ns === 'shipping' ? 'Bắt đầu giao' : 'Xác nhận đã giao'}
-                        </button>
-                      ))}
-                    </div>
-                  </td>
+        {!orders.length && !loading ? (
+          <div className="ap-empty-box">
+            <Cube size={42} weight="duotone" />
+            <strong>Chưa có đơn hàng</strong>
+            <p>Hiện chưa có đơn hàng nào phù hợp với bộ lọc.</p>
+            <button type="button" className="ap-btn" onClick={() => {
+              setNewOrderForm({ productId: products[0]?.id || '', quantity: 1, name: '', phone: '', address: '', area: areas[0] || '', coupon: '', note: '' });
+              setCreateOrderOpen(true);
+            }}>
+              <Plus size={14} /> Tạo đơn hàng
+            </button>
+          </div>
+        ) : (
+          <div className="ap-table-wrap">
+            <table className="ap-table">
+              <thead>
+                <tr>
+                  <th><input type="checkbox" aria-label="Chọn tất cả" checked={orders.length > 0 && selectedIds.length === orders.length} onChange={e => setSelectedIds(e.target.checked ? orders.map(o => o.id) : [])} /></th>
+                  <th>Mã đơn</th>
+                  <th>Khách hàng</th>
+                  <th>Tổng COD</th>
+                  <th>Trạng thái</th>
+                  <th>Fulfillment &amp; Shipper</th>
+                  <th>COD</th>
+                  <th>Thời gian</th>
+                  <th>Thao tác</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody>
+                {loading && !orders.length ? (
+                  <tr><td colSpan={9}>Đang tải đơn hàng…</td></tr>
+                ) : orders.map(o => (
+                  <tr key={o.id} className="order-card">
+                    <td><input type="checkbox" aria-label={`Chọn đơn ${o.id}`} checked={selectedIds.includes(o.id)} onChange={e => setSelectedIds(prev => e.target.checked ? [...prev, o.id] : prev.filter(x => x !== o.id))} /></td>
+                    <td>
+                      <button className="ap-btn sm" onClick={() => openDetail(o.id)}><strong>{o.id}</strong></button>
+                      {o.coupon && <div><small className="ap-badge blue" style={{ marginTop: 4 }}>{o.coupon}</small></div>}
+                    </td>
+                    <td>
+                      <strong>{o.customer.name}</strong>
+                      <div><small style={{ color: 'var(--text-secondary)' }}>{o.customer.phone}{o.deliveryArea ? ` · ${o.deliveryArea}` : ''}</small></div>
+                    </td>
+                    <td><strong>{money(o.total)}</strong><div><small style={{ color: 'var(--text-secondary)' }}>{o.items.length} dòng</small></div></td>
+                    <td><span className={`ap-badge status ${statusBadgeTone(o.status)}`}>{statusLabels[o.status]}</span></td>
+                    <td>
+                      <span className={`ap-badge ${o.fulfillmentStage === 'failed_attempt' ? 'red' : 'neutral'}`}>
+                        {stageLabels[o.fulfillmentStage || 'waiting_confirm'] || 'Chờ xác nhận'}
+                      </span>
+                      {o.shipperName && <div><small><Truck size={12} /> {o.shipperName}</small></div>}
+                    </td>
+                    <td>{o.status === 'completed' ? <span className={`ap-badge ${o.codReconciled ? 'green' : 'amber'}`}>{o.codReconciled ? 'Đã đối soát' : 'Chưa đối soát'}</span> : '—'}</td>
+                    <td><small>{new Date(o.createdAt).toLocaleString('vi-VN')}</small></td>
+                    <td>
+                      <div className="ap-toolbar">
+                        <button className="ap-btn sm" onClick={() => openDetail(o.id)}>Chi tiết</button>
+                        {can(role, 'orders.write') && nextStatus[o.status].slice(0, 1).map(ns => (
+                          <button key={ns} className="ap-btn sm primary" onClick={() => { setTransition({ order: o, status: ns }); setReason(''); }}>
+                            {ns === 'confirmed' ? 'Xác nhận đơn' : ns === 'shipping' ? 'Bắt đầu giao' : 'Xác nhận đã giao'}
+                          </button>
+                        ))}
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
 
         <div className="ap-pagination">
-          <span>Hiển thị {orders.length} / {total} đơn (Trang {page}/{totalPages})</span>
-          <div className="ap-toolbar">
-            <button className="ap-btn sm" disabled={page <= 1} onClick={() => setPage(p => p - 1)}>Trang trước</button>
-            <button className="ap-btn sm" disabled={page >= totalPages} onClick={() => setPage(p => p + 1)}>Trang sau</button>
+          <span>Hiển thị {orders.length} / {total} đơn</span>
+          <div className="ap-page-nums">
+            <button type="button" disabled={page <= 1} aria-label="Trang trước" onClick={() => setPage(p => p - 1)}><CaretLeft size={14} /></button>
+            <button type="button" className="active">{page}</button>
+            <button type="button" disabled={page >= totalPages} aria-label="Trang sau" onClick={() => setPage(p => p + 1)}><CaretRight size={14} /></button>
           </div>
         </div>
       </div>
+
+      {createOrderOpen && (
+        <Modal title="Tạo đơn hàng mới (Điện thoại / Quầy)" onClose={() => setCreateOrderOpen(false)}>
+          <form onSubmit={submitQuickOrder} className="ap-form-grid">
+            <label className="ap-field wide">Sản phẩm
+              <select className="ap-select" required value={newOrderForm.productId} onChange={e => setNewOrderForm({ ...newOrderForm, productId: e.target.value })}>
+                {products.filter(p => p.active !== false && p.stock > 0).map(p => <option key={p.id} value={p.id}>{p.name} — {money(p.price)} (còn {p.stock})</option>)}
+              </select>
+            </label>
+            <label className="ap-field">Số lượng<input className="ap-input" type="number" min={1} max={99} required value={newOrderForm.quantity} onChange={e => setNewOrderForm({ ...newOrderForm, quantity: Number(e.target.value) })} /></label>
+            <label className="ap-field">Mã ưu đãi<input className="ap-input" value={newOrderForm.coupon} onChange={e => setNewOrderForm({ ...newOrderForm, coupon: e.target.value.toUpperCase() })} placeholder="VUON10" /></label>
+            <label className="ap-field">Tên khách hàng<input className="ap-input" required minLength={2} value={newOrderForm.name} onChange={e => setNewOrderForm({ ...newOrderForm, name: e.target.value })} /></label>
+            <label className="ap-field">Số điện thoại (10 số)<input className="ap-input" required pattern="0[35789][0-9]{8}" value={newOrderForm.phone} onChange={e => setNewOrderForm({ ...newOrderForm, phone: e.target.value })} placeholder="0912345678" /></label>
+            <label className="ap-field wide">Địa chỉ giao hàng (tối thiểu 10 ký tự)<input className="ap-input" required minLength={10} value={newOrderForm.address} onChange={e => setNewOrderForm({ ...newOrderForm, address: e.target.value })} /></label>
+            {areas.length > 0 && (
+              <label className="ap-field wide">Khu vực giao
+                <select className="ap-select" value={newOrderForm.area} onChange={e => setNewOrderForm({ ...newOrderForm, area: e.target.value })}>
+                  {areas.map(a => <option key={a} value={a}>{a}</option>)}
+                </select>
+              </label>
+            )}
+            <label className="ap-field wide">Ghi chú<input className="ap-input" value={newOrderForm.note} onChange={e => setNewOrderForm({ ...newOrderForm, note: e.target.value })} /></label>
+            <button className="ap-btn primary ap-field wide">Tạo đơn COD</button>
+          </form>
+        </Modal>
+      )}
 
       {detail && (
         <Modal title={`Chi tiết đơn ${detail.id}`} wide onClose={() => setDetail(null)}>
@@ -407,7 +686,7 @@ export function OrdersSection({ token, role, mode, initialStatus = 'all', areas,
 
             {can(role, 'orders.fulfill') && (
               <div className="ap-panel" style={{ padding: 12 }}>
-                <strong>Điều phối & Fulfillment</strong>
+                <strong>Điều phối &amp; Fulfillment</strong>
                 <div className="ap-form-grid">
                   <label className="ap-field">Bước xử lý
                     <select className="ap-select" value={fulfillForm.fulfillmentStage} onChange={e => setFulfillForm({ ...fulfillForm, fulfillmentStage: e.target.value })}>
@@ -434,7 +713,7 @@ export function OrdersSection({ token, role, mode, initialStatus = 'all', areas,
                   <button className="ap-btn sm primary" onClick={saveFulfillment}>Lưu thông tin điều phối</button>
                   {can(role, 'orders.write') && nextStatus[detail.status].map(ns => (
                     <button key={ns} className={`ap-btn sm ${ns === 'cancelled' ? 'danger' : ''}`} onClick={() => { setTransition({ order: detail, status: ns }); setReason(''); }}>
-                      {ns === 'confirmed' ? 'Xác nhận đơn' : ns === 'shipping' ? 'Bắt đầu giao' : ns === 'completed' ? 'Hoàn tất đơn' : 'Hủy đơn'}
+                      {ns === 'confirmed' ? 'Xác nhận đơn' : ns === 'shipping' ? 'Bắt đầu giao' : ns === 'completed' ? 'Xác nhận đã giao' : 'Hủy đơn'}
                     </button>
                   ))}
                 </div>
@@ -495,14 +774,14 @@ export function OrdersSection({ token, role, mode, initialStatus = 'all', areas,
             <label className="ap-field">Lý do chi tiết
               <textarea className="ap-textarea" rows={3} value={returnReason} onChange={e => setReturnReason(e.target.value)} placeholder="Ví dụ: Khách phản hồi thiếu 1 bó rau / dập khi giao" />
             </label>
-            <button className="ap-btn primary" disabled={returnReason.trim().length < 3} onClick={submitReturn}>Lưu phiếu đổi trả</button>
+            <button className="ap-btn primary" disabled={returnReason.trim().length < 3} onClick={() => submitReturn()}>Lưu phiếu đổi trả</button>
           </div>
         </Modal>
       )}
 
       {printOrder && (
         <div className="ap-print-slip">
-          <h2>PHIẾU SOẠN & GIAO HÀNG — KONNI MART</h2>
+          <h2>PHIẾU SOẠN &amp; GIAO HÀNG — KONNI MART</h2>
           <p><strong>Mã đơn:</strong> {printOrder.id} · <strong>Ngày:</strong> {new Date(printOrder.createdAt).toLocaleString('vi-VN')}</p>
           <p><strong>Khách nhận:</strong> {printOrder.customer.name} — {printOrder.customer.phone}</p>
           <p><strong>Địa chỉ:</strong> {printOrder.customer.address}</p>

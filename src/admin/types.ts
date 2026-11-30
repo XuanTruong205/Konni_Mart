@@ -39,11 +39,14 @@ export interface AdminOrder extends Order {
 
 export interface OverviewData {
   periodDays: number;
+  granularity?: 'day' | 'week' | 'month';
   financials: {
     gmv: number;
+    prevGmv?: number;
     completedRevenue: number;
     prevCompletedRevenue: number;
     reconciledCodTotal: number;
+    prevReconciledCodTotal?: number;
     unreconciledCod: number;
     discountTotal: number;
     shippingTotal: number;
@@ -58,9 +61,16 @@ export interface OverviewData {
     outOfStockCount: number;
     expiringBatchesCount: number;
   };
+  storeSummary?: {
+    branchCount: number;
+    staffCount: number;
+  };
   series: { label: string; revenue: number; orders: number; prevRevenue: number }[];
-  categoryBreakdown: { id: string; name: string; revenue: number; qty: number }[];
-  topProducts: { id: string; name: string; qty: number; revenue: number }[];
+  categoryBreakdown: { id: string; name: string; revenue: number; prevRevenue?: number; qty: number }[];
+  topProducts: { id: string; name: string; image?: string; qty: number; revenue: number; prevRevenue?: number }[];
+  attentionProducts?: { id: string; name: string; stock: number; status: string; tone: string; expiresAt: string; daysLeft: number | null }[];
+  recentOrders?: { id: string; customerName: string; total: number; status: AdminOrder['status']; createdAt: string }[];
+  taskItems?: { id: string; category: string; title: string; refId: string; detail: string; priority: 'high' | 'medium' | 'low'; slaText: string; statusText: string; target: string }[];
   actionQueue: { id: string; severity: 'high' | 'medium' | 'low'; title: string; detail: string; target: string }[];
 }
 
@@ -75,6 +85,8 @@ export interface OrderQueryResult {
 export interface ReturnItem {
   id: string;
   order_id: string;
+  customer_name?: string;
+  customer_phone?: string;
   type: 'refund' | 'exchange' | 'partial_refund';
   items: { productId: string; name: string; quantity: number }[];
   refund_amount: number;

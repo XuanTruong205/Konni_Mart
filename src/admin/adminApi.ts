@@ -94,7 +94,7 @@ export const adminApi = {
   changePassword: (t: string, currentPassword: string, newPassword: string) =>
     adminRequest<AdminSession>(t, '/change-password', { method: 'POST', body: JSON.stringify({ currentPassword, newPassword }) }),
   catalog: () => api.catalog(),
-  overview: (t: string, days = 30) => adminRequest<OverviewData>(t, `/overview?days=${days}`),
+  overview: (t: string, days = 30, granularity = 'day') => adminRequest<OverviewData>(t, `/overview?days=${days}&granularity=${granularity}`),
 
   // Orders & Returns
   queryOrders: (t: string, params: Record<string, string | number>) => {

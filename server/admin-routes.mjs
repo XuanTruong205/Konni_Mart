@@ -105,7 +105,8 @@ export function mountAdminRoutes(app, { db, audit, changeStatus, quote }) {
   // --- 1. Overview & SLA ---
   app.get('/api/admin/overview', requirePerm('overview.read'), (req, res) => {
     const days = Number(req.query.days || 30);
-    res.json(computeOverviewMetrics(db, days));
+    const granularity = String(req.query.granularity || 'day');
+    res.json(computeOverviewMetrics(db, days, granularity));
   });
 
   // --- 2. Orders, Fulfillment, Bulk, Returns ---
@@ -241,7 +242,17 @@ export function mountAdminRoutes(app, { db, audit, changeStatus, quote }) {
 
   app.get('/api/admin/returns', requirePerm('returns.read'), (_req, res) => {
     const rows = db.prepare('SELECT * FROM order_returns ORDER BY created_at DESC LIMIT 200').all();
-    res.json(rows.map(r => ({ ...r, items: JSON.parse(r.items || '[]'), restock: Boolean(r.restock) })));
+    const orderMap = new Map(parseOrders(db).map(o => [o.id, o]));
+    res.json(rows.map(r => {
+      const o = orderMap.get(r.order_id);
+      return {
+        ...r,
+        items: JSON.parse(r.items || '[]'),
+        restock: Boolean(r.restock),
+        customer_name: o?.customer?.name || 'Khách hàng',
+        customer_phone: o?.customer?.phone || '',
+      };
+    }));
   });
 
   app.post('/api/admin/returns', requirePerm('returns.write'), (req, res) => {

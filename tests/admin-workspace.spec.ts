@@ -13,7 +13,7 @@ for (const width of [1440, 390]) {
     await page.getByRole('button', { name: 'Đăng nhập', exact: true }).click();
 
     await expect(page.getByRole('button', { name: 'Đăng xuất', exact: true })).toBeVisible();
-    await expect(page.getByText('GMV (30 ngày)')).toBeVisible();
+    await expect(page.getByText('GMV (Tổng giá trị hàng hóa)')).toBeVisible();
 
     const openNav = async (label: string) => {
       if (width < 960) {
@@ -29,7 +29,10 @@ for (const width of [1440, 390]) {
     await expect(page.getByRole('heading', { name: /Trung tâm Việc cần xử lý/ })).toBeVisible();
 
     await openNav('Đơn hàng');
-    await expect(page.getByRole('heading', { name: 'Quản lý Đơn hàng & Điều phối' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Đơn hàng', level: 2 })).toBeVisible();
+
+    await openNav('Đổi trả & Hoàn tiền');
+    await expect(page.getByRole('heading', { name: 'Đổi trả & Hoàn tiền', level: 2 })).toBeVisible();
 
     await openNav('Lô & Hạn sử dụng');
     await expect(page.getByRole('heading', { name: 'Lô hàng, Chuỗi lạnh & Hạn sử dụng' })).toBeVisible();

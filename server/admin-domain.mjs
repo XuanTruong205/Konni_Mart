@@ -16,8 +16,9 @@ export function parseOrders(db) {
   return db.prepare('SELECT data FROM orders ORDER BY created_at DESC').all().map(r => JSON.parse(r.data));
 }
 
-export function computeOverviewMetrics(db, days = 30) {
+export function computeOverviewMetrics(db, days = 30, granularity = 'day') {
   const periodDays = [7, 30, 90].includes(Number(days)) ? Number(days) : 30;
+  const gran = ['day', 'week', 'month'].includes(granularity) ? granularity : 'day';
   const now = Date.now();
   const msDay = 86400000;
   const startCur = now - periodDays * msDay;
@@ -30,71 +31,71 @@ export function computeOverviewMetrics(db, days = 30) {
   const returns = db.prepare('SELECT * FROM order_returns').all();
   const codRows = db.prepare('SELECT * FROM cod_reconciliations').all();
   const batches = db.prepare('SELECT * FROM inventory_batches WHERE remaining_qty > 0').all();
+  const branchCount = db.prepare('SELECT COUNT(*) AS count FROM branches WHERE active = 1').get().count;
+  const staffCount = db.prepare('SELECT COUNT(*) AS count FROM admin_users WHERE active = 1').get().count;
   const wasteRows = db.prepare("SELECT delta, unit_cost FROM stock_movements WHERE type = 'waste' AND created_at >= ?")
     .all(new Date(startCur).toISOString());
 
   const reconciledOrderIds = new Set();
   let reconciledCodTotal = 0;
+  let prevReconciledCodTotal = 0;
   for (const r of codRows) {
     reconciledCodTotal += r.actual_amount || 0;
+    const recTime = Date.parse(r.created_at || '') || 0;
+    if (recTime >= startPrev && recTime < startCur) prevReconciledCodTotal += r.actual_amount || 0;
     try {
       for (const id of JSON.parse(r.order_ids || '[]')) reconciledOrderIds.add(id);
     } catch { /* ignore malformed */ }
   }
 
   let gmv = 0;
+  let prevGmv = 0;
   let completedRevenue = 0;
   let prevCompletedRevenue = 0;
   let discountTotal = 0;
   let shippingTotal = 0;
   let unreconciledCod = 0;
-  let pendingCount = 0;
-  let shippingCount = 0;
-  let completedCount = 0;
-  let cancelledCount = 0;
   const statusCounts = { pending: 0, confirmed: 0, shipping: 0, completed: 0, cancelled: 0 };
 
-  const catRevenue = new Map(categories.map(c => [c.id, { id: c.id, name: c.name, revenue: 0, qty: 0 }]));
+  const catRevenue = new Map(categories.map(c => [c.id, { id: c.id, name: c.name, revenue: 0, prevRevenue: 0, qty: 0 }]));
   const productMap = new Map(products.map(p => [p.id, p]));
   const prodStats = new Map();
 
-  // Build daily buckets
-  const bucketCount = periodDays === 7 ? 7 : 14;
-  const bucketMs = (periodDays * msDay) / bucketCount;
+  const bucketCount = gran === 'month' ? 6 : gran === 'week' ? 8 : (periodDays === 7 ? 7 : 14);
+  const spanDays = gran === 'month' ? 180 : gran === 'week' ? 56 : periodDays;
+  const bucketStart = now - spanDays * msDay;
+  const bucketMs = (spanDays * msDay) / bucketCount;
   const curBuckets = Array.from({ length: bucketCount }, (_, idx) => {
-    const t = startCur + idx * bucketMs;
+    const t = bucketStart + idx * bucketMs;
     const d = new Date(t);
-    return {
-      label: `${d.getDate()}/${d.getMonth() + 1}`,
-      revenue: 0,
-      orders: 0,
-      prevRevenue: 0,
-    };
+    const label = gran === 'month'
+      ? `T${d.getMonth() + 1}/${String(d.getFullYear()).slice(-2)}`
+      : `${d.getDate()}/${d.getMonth() + 1}`;
+    return { label, revenue: 0, orders: 0, prevRevenue: 0 };
   });
 
   for (const o of orders) {
     statusCounts[o.status] = (statusCounts[o.status] || 0) + 1;
-    if (o.status === 'pending') pendingCount++;
-    if (o.status === 'shipping') shippingCount++;
-    if (o.status === 'completed') completedCount++;
-    if (o.status === 'cancelled') cancelledCount++;
-
     const createdMs = Date.parse(o.createdAt || '') || 0;
+
     if (createdMs >= startCur) {
       if (o.status !== 'cancelled') {
         gmv += o.total || 0;
         discountTotal += o.discount || 0;
         shippingTotal += o.shipping || 0;
       }
-      if (o.status === 'completed') {
-        completedRevenue += o.total || 0;
-        const bIdx = Math.min(bucketCount - 1, Math.max(0, Math.floor((createdMs - startCur) / bucketMs)));
-        curBuckets[bIdx].revenue += o.total || 0;
-        curBuckets[bIdx].orders += 1;
-      }
-    } else if (createdMs >= startPrev && o.status === 'completed') {
-      prevCompletedRevenue += o.total || 0;
-      const bIdx = Math.min(bucketCount - 1, Math.max(0, Math.floor((createdMs - startPrev) / bucketMs)));
+      if (o.status === 'completed') completedRevenue += o.total || 0;
+    } else if (createdMs >= startPrev) {
+      if (o.status !== 'cancelled') prevGmv += o.total || 0;
+      if (o.status === 'completed') prevCompletedRevenue += o.total || 0;
+    }
+
+    if (createdMs >= bucketStart && o.status === 'completed') {
+      const bIdx = Math.min(bucketCount - 1, Math.max(0, Math.floor((createdMs - bucketStart) / bucketMs)));
+      curBuckets[bIdx].revenue += o.total || 0;
+      curBuckets[bIdx].orders += 1;
+    } else if (createdMs >= bucketStart - spanDays * msDay && createdMs < bucketStart && o.status === 'completed') {
+      const bIdx = Math.min(bucketCount - 1, Math.max(0, Math.floor((createdMs - (bucketStart - spanDays * msDay)) / bucketMs)));
       curBuckets[bIdx].prevRevenue += o.total || 0;
     }
 
@@ -103,16 +104,33 @@ export function computeOverviewMetrics(db, days = 30) {
     }
 
     if (o.status !== 'cancelled') {
+      const inCurrent = createdMs >= startCur;
+      const inPrev = createdMs >= startPrev && createdMs < startCur;
       for (const item of o.items || []) {
         const prod = productMap.get(item.productId);
         if (prod && catRevenue.has(prod.categoryId)) {
           const entry = catRevenue.get(prod.categoryId);
-          entry.revenue += item.total || 0;
-          entry.qty += item.quantity || 0;
+          if (inCurrent || createdMs === 0) {
+            entry.revenue += item.total || 0;
+            entry.qty += item.quantity || 0;
+          } else if (inPrev) {
+            entry.prevRevenue += item.total || 0;
+          }
         }
-        const ps = prodStats.get(item.productId) || { id: item.productId, name: item.name, qty: 0, revenue: 0 };
-        ps.qty += item.quantity || 0;
-        ps.revenue += item.total || 0;
+        const ps = prodStats.get(item.productId) || {
+          id: item.productId,
+          name: item.name,
+          image: prod?.image || item.image || '',
+          qty: 0,
+          revenue: 0,
+          prevRevenue: 0,
+        };
+        if (inCurrent || createdMs === 0) {
+          ps.qty += item.quantity || 0;
+          ps.revenue += item.total || 0;
+        } else if (inPrev) {
+          ps.prevRevenue += item.total || 0;
+        }
         prodStats.set(item.productId, ps);
       }
     }
@@ -123,13 +141,12 @@ export function computeOverviewMetrics(db, days = 30) {
     .reduce((sum, r) => sum + (r.refund_amount || 0), 0);
   const wasteLoss = wasteRows.reduce((sum, w) => sum + Math.abs(w.delta || 0) * (w.unit_cost || 0), 0);
 
-  // Action Queue / SLA alerts
   const slaPendingMs = (settings.slaPendingMinutes || 15) * 60000;
   const slaDeliveryMs = (settings.slaDeliveryHours || 4) * 3600000;
   const overduePending = orders.filter(o => o.status === 'pending' && now - (Date.parse(o.createdAt) || 0) > slaPendingMs);
   const overdueDelivery = orders.filter(o => o.status === 'shipping' && now - (Date.parse(o.updatedAt || o.createdAt) || 0) > slaDeliveryMs);
   const failedDelivery = orders.filter(o => o.fulfillmentStage === 'failed_attempt' && o.status !== 'cancelled' && o.status !== 'completed');
-  const lowStockProducts = products.filter(p => p.active !== false && p.stock <= (p.lowStockThreshold ?? 10));
+  const lowStockProducts = products.filter(p => p.active !== false && p.stock > 0 && p.stock <= (p.lowStockThreshold ?? 10));
   const outOfStockActive = products.filter(p => p.active !== false && p.stock === 0);
   const expiringSoonBatches = batches.filter(b => {
     const exp = Date.parse(b.expires_at);
@@ -137,13 +154,14 @@ export function computeOverviewMetrics(db, days = 30) {
   });
   const pendingApprovals = db.prepare("SELECT COUNT(*) AS count FROM approvals WHERE status = 'pending'").get().count;
   const openTickets = db.prepare("SELECT COUNT(*) AS count FROM support_tickets WHERE status IN ('open', 'in_progress')").get().count;
+  const pendingReturns = db.prepare("SELECT COUNT(*) AS count FROM order_returns WHERE status = 'pending'").get().count;
 
   const actionQueue = [];
   if (statusCounts.pending > 0) {
     actionQueue.push({
       id: 'pending-orders',
       severity: overduePending.length > 0 ? 'high' : 'medium',
-      title: `${statusCounts.pending} đơn chờ xác nhận`,
+      title: `${statusCounts.pending} đơn mới chờ xác nhận`,
       detail: overduePending.length > 0 ? `${overduePending.length} đơn đã quá SLA ${settings.slaPendingMinutes || 15} phút` : 'Cần xác nhận và soạn hàng sớm',
       target: 'orders:pending',
     });
@@ -157,22 +175,31 @@ export function computeOverviewMetrics(db, days = 30) {
       target: 'orders:shipping',
     });
   }
-  if (lowStockProducts.length > 0) {
+  if (lowStockProducts.length + outOfStockActive.length > 0) {
     actionQueue.push({
       id: 'low-stock',
       severity: outOfStockActive.length > 0 ? 'high' : 'medium',
-      title: `${lowStockProducts.length} sản phẩm sắp hết / hết hàng`,
+      title: `${lowStockProducts.length + outOfStockActive.length} sản phẩm sắp hết / hết hàng`,
       detail: `${outOfStockActive.length} mặt hàng hết tồn kho nhưng vẫn đang mở bán`,
-      target: 'inventory:low',
+      target: 'products:low',
     });
   }
   if (expiringSoonBatches.length > 0) {
     actionQueue.push({
       id: 'expiring-batches',
       severity: 'high',
-      title: `${expiringSoonBatches.length} lô hàng cận hạn / hết hạn`,
+      title: `${expiringSoonBatches.length} lô hàng sắp hết hạn`,
       detail: 'Kiểm tra để xả hàng hoặc hủy bỏ kịp thời',
       target: 'batches:expiring',
+    });
+  }
+  if (pendingReturns > 0) {
+    actionQueue.push({
+      id: 'pending-returns',
+      severity: 'medium',
+      title: `${pendingReturns} yêu cầu hoàn tiền / đổi trả`,
+      detail: 'Cần kiểm tra chứng từ và phê duyệt',
+      target: 'returns',
     });
   }
   if (unreconciledCod > 0) {
@@ -203,13 +230,161 @@ export function computeOverviewMetrics(db, days = 30) {
     });
   }
 
+  // Attention products (combine out-of-stock, low-stock, and nearest expiring batch)
+  const batchByProduct = new Map();
+  for (const b of expiringSoonBatches) {
+    const cur = batchByProduct.get(b.product_id);
+    if (!cur || b.expires_at < cur.expires_at) batchByProduct.set(b.product_id, b);
+  }
+  const attentionMap = new Map();
+  for (const p of [...outOfStockActive, ...lowStockProducts]) {
+    const b = batchByProduct.get(p.id);
+    const daysLeft = b ? Math.ceil((Date.parse(b.expires_at) - now) / msDay) : null;
+    attentionMap.set(p.id, {
+      id: p.id,
+      name: p.name,
+      stock: p.stock,
+      status: p.stock === 0 ? 'Hết hàng' : 'Sắp hết hàng',
+      tone: p.stock === 0 ? 'red' : 'amber',
+      expiresAt: b?.expires_at || '',
+      daysLeft,
+    });
+  }
+  for (const b of expiringSoonBatches) {
+    if (!attentionMap.has(b.product_id)) {
+      const p = productMap.get(b.product_id);
+      if (p) {
+        const daysLeft = Math.ceil((Date.parse(b.expires_at) - now) / msDay);
+        attentionMap.set(p.id, {
+          id: p.id,
+          name: p.name,
+          stock: p.stock,
+          status: 'Sắp hết hạn',
+          tone: 'purple',
+          expiresAt: b.expires_at,
+          daysLeft,
+        });
+      }
+    }
+  }
+
+  const recentOrders = orders.slice(0, 6).map(o => ({
+    id: o.id,
+    customerName: o.customer?.name || 'Khách hàng',
+    total: o.total || 0,
+    status: o.status,
+    createdAt: o.createdAt,
+  }));
+
+  const taskItems = [];
+  for (const o of orders.filter(x => x.status === 'pending').slice(0, 8)) {
+    const mins = Math.max(1, Math.round((now - (Date.parse(o.createdAt) || now)) / 60000));
+    const slaLimit = settings.slaPendingMinutes || 15;
+    const overdue = mins > slaLimit;
+    taskItems.push({
+      id: `task-ord-${o.id}`,
+      category: 'orders',
+      title: 'Xác nhận đơn hàng',
+      refId: o.id,
+      detail: `${o.items?.length || 0} sản phẩm · ${(o.total || 0).toLocaleString('vi-VN')} đ`,
+      priority: overdue ? 'high' : 'medium',
+      slaText: overdue ? `Quá ${mins - slaLimit} phút` : `Còn ${slaLimit - mins} phút`,
+      statusText: 'Chờ xử lý',
+      target: 'orders:pending',
+    });
+  }
+  for (const o of [...failedDelivery, ...overdueDelivery].slice(0, 6)) {
+    taskItems.push({
+      id: `task-del-${o.id}`,
+      category: 'delivery',
+      title: o.fulfillmentStage === 'failed_attempt' ? 'Xử lý giao thất bại' : 'Kiểm tra đơn đang giao',
+      refId: o.id,
+      detail: `${o.customer?.name || 'Khách'} · ${o.shipperName || 'Chưa gán shipper'}`,
+      priority: 'high',
+      slaText: o.fulfillmentStage === 'failed_attempt' ? 'Giao lỗi' : 'Quá SLA giao',
+      statusText: 'Đang chờ',
+      target: 'orders:shipping',
+    });
+  }
+  for (const p of [...outOfStockActive, ...lowStockProducts].slice(0, 6)) {
+    taskItems.push({
+      id: `task-stk-${p.id}`,
+      category: 'inventory',
+      title: 'Bổ sung tồn kho',
+      refId: p.id,
+      detail: `${p.name} · Tồn: ${p.stock}`,
+      priority: p.stock === 0 ? 'high' : 'medium',
+      slaText: p.stock === 0 ? 'Hết hàng' : 'Cần nhập',
+      statusText: p.stock === 0 ? 'Khẩn cấp' : 'Cần nhập',
+      target: 'products:low',
+    });
+  }
+  for (const b of expiringSoonBatches.slice(0, 5)) {
+    const prod = productMap.get(b.product_id);
+    const dLeft = Math.ceil((Date.parse(b.expires_at) - now) / msDay);
+    taskItems.push({
+      id: `task-bat-${b.id}`,
+      category: 'inventory',
+      title: 'Lô cận hạn',
+      refId: b.batch_code,
+      detail: `${prod?.name || b.product_id} · HSD: ${b.expires_at}`,
+      priority: dLeft <= 2 ? 'high' : 'medium',
+      slaText: dLeft <= 0 ? 'Đã hết hạn' : `Còn ${dLeft} ngày`,
+      statusText: 'Theo dõi',
+      target: 'batches:expiring',
+    });
+  }
+  if (unreconciledCod > 0) {
+    const unreconciledCount = orders.filter(o => o.status === 'completed' && !reconciledOrderIds.has(o.id)).length;
+    taskItems.push({
+      id: 'task-cod-unrec',
+      category: 'cod',
+      title: 'Đối soát COD',
+      refId: 'COD-PENDING',
+      detail: `${unreconciledCount} đơn · Tổng: ${unreconciledCod.toLocaleString('vi-VN')} đ`,
+      priority: 'low',
+      slaText: 'Trong ngày',
+      statusText: 'Chờ đối soát',
+      target: 'cod',
+    });
+  }
+  if (pendingApprovals > 0) {
+    taskItems.push({
+      id: 'task-apr',
+      category: 'other',
+      title: 'Duyệt yêu cầu 2 lớp',
+      refId: 'APPROVAL',
+      detail: `${pendingApprovals} yêu cầu đang chờ quản lý duyệt`,
+      priority: 'medium',
+      slaText: 'Cần duyệt',
+      statusText: 'Chờ duyệt',
+      target: 'approvals',
+    });
+  }
+  if (openTickets > 0) {
+    taskItems.push({
+      id: 'task-tkt',
+      category: 'other',
+      title: 'Phản hồi CSKH & khiếu nại',
+      refId: 'TICKETS',
+      detail: `${openTickets} phiếu hỗ trợ đang mở`,
+      priority: 'medium',
+      slaText: 'Đang mở',
+      statusText: 'Chờ xử lý',
+      target: 'tickets',
+    });
+  }
+
   return {
     periodDays,
+    granularity: gran,
     financials: {
       gmv,
+      prevGmv,
       completedRevenue,
       prevCompletedRevenue,
       reconciledCodTotal,
+      prevReconciledCodTotal,
       unreconciledCod,
       discountTotal,
       shippingTotal,
@@ -224,9 +399,16 @@ export function computeOverviewMetrics(db, days = 30) {
       outOfStockCount: outOfStockActive.length,
       expiringBatchesCount: expiringSoonBatches.length,
     },
+    storeSummary: {
+      branchCount,
+      staffCount,
+    },
     series: curBuckets,
     categoryBreakdown: [...catRevenue.values()].sort((a, b) => b.revenue - a.revenue),
-    topProducts: [...prodStats.values()].sort((a, b) => b.revenue - a.revenue).slice(0, 6),
+    topProducts: [...prodStats.values()].sort((a, b) => b.revenue - a.revenue).slice(0, 8),
+    attentionProducts: [...attentionMap.values()].slice(0, 6),
+    recentOrders,
+    taskItems,
     actionQueue,
   };
 }
@@ -356,7 +538,6 @@ export function computeReportsAndIncidents(db) {
     return sum + p.stock * unitCost;
   }, 0);
 
-  // Incident center diagnostics
   const incidents = [];
   for (const p of products) {
     if (p.active !== false && p.stock === 0) {

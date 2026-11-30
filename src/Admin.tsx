@@ -123,6 +123,7 @@ export default function Admin() {
   const [screen, setScreen] = useState<AdminScreenId>('overview');
   const [hint, setHint] = useState<string | undefined>(undefined);
   const [days, setDays] = useState(30);
+  const [granularity, setGranularity] = useState<'day' | 'week' | 'month'>('day');
   const [overview, setOverview] = useState<OverviewData | null>(null);
   const [settings, setSettings] = useState<StoreSettingsAll | null>(null);
   const [notice, setNotice] = useState('');
@@ -153,21 +154,21 @@ export default function Admin() {
     }
   }, []);
 
-  const loadCore = useCallback(async (tok: string, d = days) => {
+  const loadCore = useCallback(async (tok: string, d = days, g = granularity) => {
     try {
-      const [ov, st] = await Promise.all([adminApi.overview(tok, d), adminApi.settings(tok)]);
+      const [ov, st] = await Promise.all([adminApi.overview(tok, d, g), adminApi.settings(tok)]);
       setOverview(ov);
       setSettings(st);
     } catch (e) {
       if ((e as { status?: number }).status === 401) clearSession();
       notify((e as Error).message, true);
     }
-  }, [days, clearSession, notify]);
+  }, [days, granularity, clearSession, notify]);
 
   useEffect(() => {
     if (!session) return;
-    loadCore(session.token, days);
-  }, [session, days, loadCore]);
+    loadCore(session.token, days, granularity);
+  }, [session, days, granularity, loadCore]);
 
   useEffect(() => {
     if (!session) return;
@@ -321,12 +322,20 @@ export default function Admin() {
           </div>
           <div className="ap-topbar-right">
             <button type="button" className="ap-cmd-trigger" onClick={() => { setCmdOpen(true); setCmdQuery(''); }}>
-              <MagnifyingGlass size={14} /> Nhảy nhanh… <kbd>Ctrl K</kbd>
+              <MagnifyingGlass size={14} /> Tìm đơn hàng, sản phẩm, khách hàng… <kbd>Ctrl K</kbd>
+            </button>
+            <button type="button" className="ap-bell-btn" aria-label="Thông báo cảnh báo" onClick={() => navigate('tasks')}>
+              <WarningCircle size={18} />
+              {queueCount > 0 && <span className="ap-bell-dot" aria-hidden="true" />}
             </button>
             <span className="ap-user-pill">
-              <b>{session.role}</b> · {session.email}
+              <i className="ap-avatar-dot">{(session.name || 'K')[0].toUpperCase()}</i>
+              <span>
+                <b>{session.name || 'KONNI MART'}</b>
+                <small>{session.email}</small>
+              </span>
             </span>
-            <button type="button" className="ap-btn sm" onClick={() => { loadCore(session.token, days); setRefreshTick(t => t + 1); }}>
+            <button type="button" className="ap-btn sm" onClick={() => { loadCore(session.token, days, granularity); setRefreshTick(t => t + 1); }}>
               <ArrowClockwise size={15} /> Làm mới dữ liệu
             </button>
             <button type="button" className="ap-btn sm danger" disabled={busy} onClick={handleLogout}>
@@ -372,7 +381,16 @@ export default function Admin() {
           )}
 
           {(screen === 'overview' || screen === 'tasks') && (
-            <OverviewSection data={overview} days={days} onDaysChange={setDays} onNavigate={navigate} mode={screen} />
+            <OverviewSection
+              token={session.token}
+              data={overview}
+              days={days}
+              granularity={granularity}
+              onDaysChange={setDays}
+              onGranularityChange={setGranularity}
+              onNavigate={navigate}
+              mode={screen}
+            />
           )}
 
           {(screen === 'orders' || screen === 'returns') && (
