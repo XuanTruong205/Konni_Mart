@@ -31,6 +31,7 @@ const number = new Intl.NumberFormat('vi-VN');
 const percent = new Intl.NumberFormat('vi-VN', { style: 'percent', maximumFractionDigits: 1 });
 const compact = new Intl.NumberFormat('vi-VN', { notation: 'compact', maximumFractionDigits: 1 });
 const money = (value: number) => number.format(value) + ' ₫';
+const searchKey = (text: string) => text.toLocaleLowerCase('vi').normalize('NFD').replace(/\p{M}/gu, '').replace(/đ/g, 'd');
 const shortDate = (date: string) => date.slice(8, 10) + '/' + date.slice(5, 7);
 const states: Record<string, string> = {
   pending: 'Chờ nhận', confirmed: 'Đã nhận', completed: 'Hoàn thành', cancelled: 'Đã hủy',
@@ -117,6 +118,7 @@ export function Overview({ token, branch, branchPicker, open, onExpired }: {
   token: string; branch: string; branchPicker: React.ReactNode; open: (name: string) => void; onExpired: () => void;
 }) {
   const [days, setDays] = useState(7);
+  const [query, setQuery] = useState('');
   const [snapshot, setSnapshot] = useState<Snapshot>();
   const [updatedAt, setUpdatedAt] = useState('');
   const [error, setError] = useState('');
@@ -153,11 +155,20 @@ export function Overview({ token, branch, branchPicker, open, onExpired }: {
   const total = daily.reduce((sum, day) => sum + day.value, 0);
   const prior = snapshot?.previous.reduce((sum, value) => sum + value, 0) ?? 0;
   const branchName = branch === 'konni-main' ? 'Konni Main' : branch;
+  const reportRange = daily.length ? shortDate(daily[0].date) + ' – ' + shortDate(daily[daily.length - 1].date) : '';
+  const term = searchKey(query.trim());
+  const searchResults = term && snapshot ? [
+    ...[...new Map([...snapshot.recent, ...(snapshot.deliveries ?? [])].map(order => [order.id, order])).values()]
+      .map(order => ({ id: order.id, label: order.id, context: 'Đơn hàng', page: 'Đơn hàng' })),
+    ...snapshot.top.map(product => ({
+      id: product.product_id, label: product.name, context: 'Sản phẩm bán chạy', page: 'Sản phẩm & kho',
+    })),
+  ].filter(item => searchKey(item.label).includes(term)).slice(0, 6) : [];
   const tasks = [
-    { label: 'Đơn chờ nhận', count: snapshot?.pending, page: 'Đơn hàng' },
-    { label: 'Chờ khách xác nhận', count: snapshot?.waiting, page: 'Đơn hàng' },
-    { label: 'Đổi trả chờ duyệt', count: snapshot?.approvals, page: 'Hỗ trợ & đổi trả' },
-    { label: 'Sản phẩm sắp hết', count: snapshot?.low, page: 'Sản phẩm & kho' },
+    { label: 'Đơn chờ nhận', unit: 'đơn chờ tiếp nhận', empty: 'Đã tiếp nhận hết đơn mới', count: snapshot?.pending, page: 'Đơn hàng' },
+    { label: 'Chờ khách xác nhận', unit: 'đơn đang chờ phản hồi', empty: 'Không có đơn chờ phản hồi', count: snapshot?.waiting, page: 'Đơn hàng' },
+    { label: 'Đổi trả chờ duyệt', unit: 'yêu cầu chờ duyệt', empty: 'Không có yêu cầu chờ duyệt', count: snapshot?.approvals, page: 'Hỗ trợ & đổi trả' },
+    { label: 'Sản phẩm sắp hết', unit: 'sản phẩm dưới ngưỡng tồn', empty: 'Tồn kho đang trên ngưỡng cảnh báo', count: snapshot?.low, page: 'Sản phẩm & kho' },
   ];
   const attention = [
     { label: 'COD quá 10 phút', count: snapshot?.overdue, page: 'Đơn hàng' },
@@ -189,47 +200,80 @@ export function Overview({ token, branch, branchPicker, open, onExpired }: {
         <h1>Tổng quan vận hành</h1>
         <p>Theo dõi bán hàng, giao nhận và hàng tồn theo chi nhánh.</p>
       </div>
-      <div className="overview-filters">
-        {branchPicker}
-        <div className="overview-period">
-          <div className="period-label">
-            <span>Kỳ báo cáo</span>
-            {daily.length > 0 && <span className="period-range">{shortDate(daily[0].date)} – {shortDate(daily[daily.length - 1].date)}</span>}
-          </div>
-          <div className="period-switch" role="group" aria-label="Chọn kỳ báo cáo">
-            {[7, 30].map(period => <button key={period} aria-pressed={days === period} onClick={() => {
-              if (days === period) return;
-              setSnapshot(undefined);
-              setUpdatedAt('');
-              setError('');
-              setDays(period);
-            }}>{period} ngày</button>)}
-          </div>
-        </div>
-        <button className="button primary export-report" disabled={!daily.length || !!error} onClick={exportReport}>Xuất báo cáo</button>
-      </div>
+      <button className="button primary export-report" disabled={!daily.length || !!error} onClick={exportReport}>Xuất báo cáo thực thu</button>
     </header>
+
+    <div className="overview-filters">
+      <div className="overview-search" onBlur={event => {
+        if (!event.currentTarget.contains(event.relatedTarget)) setQuery('');
+      }}>
+        <label className="sr-only" htmlFor="overview-search">Tìm đơn gần đây hoặc sản phẩm bán chạy</label>
+        <input id="overview-search" type="search" value={query}
+          placeholder="Tìm đơn gần đây hoặc sản phẩm bán chạy…"
+          onChange={event => setQuery(event.target.value)}
+          onKeyDown={event => { if (event.key === 'Escape') setQuery(''); }} />
+        {term && <div className="overview-search-results">
+          {searchResults.length ? <ul>{searchResults.map(result => <li key={result.context + result.id}>
+            <button type="button" onClick={() => { setQuery(''); open(result.page); }}>
+              <strong>{result.label}</strong><span>Mở {result.context.toLocaleLowerCase('vi')} ↗</span>
+            </button>
+          </li>)}</ul> : <p role="status">{snapshot ? 'Không tìm thấy trong dữ liệu tổng quan.' : 'Chưa tải được dữ liệu tìm kiếm.'}</p>}
+        </div>}
+      </div>
+      <label className="overview-period">
+        <span>Kỳ báo cáo {reportRange && <span className="period-range">· {reportRange}</span>}</span>
+        <select value={days} onChange={event => {
+          setSnapshot(undefined);
+          setUpdatedAt('');
+          setError('');
+          setDays(Number(event.target.value));
+        }}>
+          <option value={7}>7 ngày gần nhất</option>
+          <option value={30}>30 ngày gần nhất</option>
+        </select>
+      </label>
+      {branchPicker}
+    </div>
     {error && <div className="report-warning" role="alert">{error} {updatedAt && 'Số liệu đang hiển thị từ ' + updatedAt + '.'} <button className="text-button" onClick={() => setRefresh(value => value + 1)}>Thử lại</button></div>}
 
     <section className="operations-section" aria-labelledby="operations-title">
-      <div className="section-heading"><h2 id="operations-title">Việc cần xử lý</h2>{updatedAt && <small className={error ? undefined : "last-update"}>Cập nhật lúc {updatedAt}</small>}</div>
+      <div className="section-heading">
+        <div><h2 id="operations-title">Việc cần xử lý</h2><p>Theo dõi các việc đang chờ theo chi nhánh.</p></div>
+        <div className="section-actions">
+          {updatedAt && <small className={error ? undefined : 'last-update'}>Cập nhật lúc {updatedAt}</small>}
+          <button className="button" onClick={() => open('Đơn hàng')}>Mở đơn hàng</button>
+          <button className="button" onClick={() => open('Sản phẩm & kho')}>Mở kho</button>
+        </div>
+      </div>
       <div className="task-grid">{tasks.map(task => <button key={task.label} className="task-card" data-active={Boolean(task.count)} onClick={() => open(task.page)}>
-        <span className="task-count">{task.count ?? '—'}</span><span>{task.label}</span><span className="arrow" aria-hidden="true">↗</span>
+        <span className="task-count" aria-hidden="true">{task.count ?? '—'}</span>
+        <span className="task-body"><strong>{task.label}</strong><small>
+          {task.count === undefined ? 'Chưa có số liệu' : task.count ? number.format(task.count) + ' ' + task.unit : task.empty}
+        </small></span>
+        <span className="arrow" aria-hidden="true">↗</span>
       </button>)}</div>
     </section>
 
-    <section aria-labelledby="metrics-title">
-      <div className="section-heading metrics-heading"><h2 id="metrics-title">Chỉ số vận hành</h2></div>
-      <div className="metric-grid">{metrics.map((metric, index) => <section className={index === 0 ? 'card metric-card metric-feature' : 'card metric-card'} key={metric.label}>
-      <h2>{metric.label}</h2><strong>{metric.value ?? '—'}</strong>
-      <div className="metric-footer"><small>{metric.note}</small><button className="text-button" aria-label={metric.label + " · Xem danh sách"} onClick={() => open(metric.page)}>Xem danh sách <span aria-hidden="true">↗</span></button></div>
-    </section>)}</div>
-    </section>
-
+    <div className="metric-grid" aria-label="Chỉ số vận hành">
+      {metrics.map((metric, index) => <section className={index === 0 ? 'card metric-card metric-feature' : 'card metric-card'} key={metric.label}>
+        <h2>{metric.label}</h2>
+        <strong>{metric.value ?? '—'}</strong>
+        <div className="metric-footer">
+          <small>{metric.note}</small>
+          <button className="text-button" aria-label={metric.label + ' · Xem ' + metric.page.toLocaleLowerCase('vi')} onClick={() => open(metric.page)}>
+            Xem {metric.page.toLocaleLowerCase('vi')} <span aria-hidden="true">↗</span>
+          </button>
+        </div>
+      </section>)}
+    </div>
     <div className="overview-split">
       <div className="overview-stack">
         <section className="card receipts-panel">
-          <div className="panel-heading"><div><h2>Thực thu theo ngày</h2><p>Đơn vị VND · Theo giao dịch thu thành công</p></div>{snapshot && <strong className="chart-total">{money(total)}</strong>}</div>
+          <div className="panel-heading"><div><h2>Thực thu theo ngày</h2><p>Đơn vị VND · Theo giao dịch thu thành công</p></div>{reportRange && <span className="chart-range">{reportRange}</span>}</div>
+          {snapshot && <div className="chart-summary">
+            <span>Tổng thực thu <strong>{money(total)}</strong></span>
+            <small>Trung bình <strong>{money(Math.round(total / Math.max(daily.length, 1)))}/ngày</strong></small>
+          </div>}
           {snapshot ? <ReceiptsChart key={days} snapshot={snapshot} /> : <p className="empty-state">{error ? 'Báo cáo tạm thời chưa có dữ liệu.' : 'Đang tải biểu đồ…'}</p>}
         </section>
         <section className="card">
@@ -240,8 +284,16 @@ export function Overview({ token, branch, branchPicker, open, onExpired }: {
       </div>
       <div className="overview-stack">
         <section className="card attention">
-          <div className="panel-heading"><h2>Trung tâm tác vụ</h2><button className="text-button" onClick={() => setRefresh(value => value + 1)}>Làm mới</button></div>
-          {attention.map(task => <button key={task.label} className="queue" onClick={() => open(task.page)}><span>{task.label}</span><b>{task.count ?? '—'}</b></button>)}
+          <div className="panel-heading">
+            <div><h2>Trung tâm tác vụ</h2><p>Theo chi nhánh đang xem</p></div>
+            <button className="button" onClick={() => setRefresh(value => value + 1)}>Làm mới</button>
+          </div>
+          <div className="attention-grid">
+            {attention.map(task => <button key={task.label} className="queue" onClick={() => open(task.page)}>
+              <span>{task.label}</span><b>{task.count ?? '—'}</b>
+            </button>)}
+          </div>
+          {snapshot && !error && attention.every(task => task.count === 0) && <p className="attention-clear">Hiện không có tác vụ cần xử lý trong nhóm này.</p>}
         </section>
         <section className="card">
           <div className="panel-heading"><div><h2>Cơ cấu thực thu</h2><p>Theo kênh tạo đơn trong kỳ</p></div></div>
