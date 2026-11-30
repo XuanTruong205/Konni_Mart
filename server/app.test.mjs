@@ -5,7 +5,7 @@ import { createApp } from './app.mjs';
 import { openDatabase, listProducts } from './db.mjs';
 import { setAdmin } from './admin-auth.mjs';
 
-const db = openDatabase(':memory:');
+const db = await openDatabase(':memory:');
 let adminKey='';
 const server = createApp({ db, limits: false }).listen(0, '127.0.0.1');
 let base, token, otherToken, createdId;
@@ -15,7 +15,7 @@ async function call(path, { method = 'GET', body, auth = token, key } = {}) {
   return { status: r.status, data: await r.json(), headers: r.headers };
 }
 before(async () => { await once(server, 'listening'); base = `http://127.0.0.1:${server.address().port}`; token = (await call('/sessions', { method: 'POST' })).data.token; otherToken = (await call('/sessions', { method: 'POST' })).data.token;await setAdmin(db,'admin@gmail.com','123456');adminKey=(await call('/admin/login',{method:'POST',body:{email:'admin@gmail.com',password:'123456'}})).data.token; });
-after(async () => { await new Promise(resolve => server.close(resolve)); db.close(); });
+after(async () => { await new Promise(resolve => server.close(resolve)); await db.close(); });
 
 test('catalogue is public and API uses security headers', async () => {
   const r = await call('/catalog', { auth: '' }); assert.equal(r.status, 200); assert.equal(r.data.categories.length, 6); assert.equal(r.data.products.length, 14); assert.equal(r.headers.get('x-content-type-options'), 'nosniff'); assert.equal(r.headers.get('cache-control'), 'no-store');
@@ -34,11 +34,11 @@ test('invalid coupons, extra client price fields and duplicate quantities are re
   assert.equal((await call('/checkout/quote', { method: 'POST', body: { items: [{ productId: 'tomato', quantity: 20 }, { productId: 'tomato', quantity: 20 }], coupon: '' } })).status, 409);
 });
 test('creating and retrying an order only deducts inventory once', async () => {
-  const beforeStock = listProducts(db).find(p => p.id === 'tomato').stock;
+  const beforeStock = (await listProducts(db)).find(p => p.id === 'tomato').stock;
   const body = { items: [{ productId: 'tomato', quantity: 2 }], customer, coupon: '', paymentMethod: 'cod' };
   const first = await call('/orders', { method: 'POST', body, key: 'order-test-00000001' });
   const retry = await call('/orders', { method: 'POST', body, key: 'order-test-00000001' });
-  assert.equal(first.status, 201); assert.equal(retry.status, 200); assert.equal(first.data.id, retry.data.id); assert.equal(listProducts(db).find(p => p.id === 'tomato').stock, beforeStock - 2); createdId = first.data.id;
+  assert.equal(first.status, 201); assert.equal(retry.status, 200); assert.equal(first.data.id, retry.data.id); assert.equal((await listProducts(db)).find(p => p.id === 'tomato').stock, beforeStock - 2); createdId = first.data.id;
 });
 test('a session cannot view another session order', async () => {
   assert.equal((await call(`/orders/${createdId}`, { auth: otherToken })).status, 404);
@@ -46,20 +46,20 @@ test('a session cannot view another session order', async () => {
   assert.equal((await call(`/orders/${createdId}`)).status, 200);
 });
 test('order failures roll back and invalid customer data cannot create orders', async () => {
-  const beforeStock = listProducts(db).find(p => p.id === 'tomato').stock;
+  const beforeStock = (await listProducts(db)).find(p => p.id === 'tomato').stock;
   const badStock = await call('/orders', { method: 'POST', key: 'order-test-00000002', body: { items: [{ productId: 'tomato', quantity: 99 }], customer, coupon: '', paymentMethod: 'cod' } });
-  assert.equal(badStock.status, 409); assert.equal(listProducts(db).find(p => p.id === 'tomato').stock, beforeStock);
+  assert.equal(badStock.status, 409); assert.equal((await listProducts(db)).find(p => p.id === 'tomato').stock, beforeStock);
   assert.equal((await call('/orders', { method: 'POST', key: 'order-test-00000003', body: { items: [{ productId: 'tomato', quantity: 1 }], customer: { ...customer, phone: '123' }, coupon: '', paymentMethod: 'cod' } })).status, 400);
   assert.equal((await call('/orders', { method: 'POST', body: { items: [{ productId: 'tomato', quantity: 1 }], customer, coupon: '', paymentMethod: 'cod' } })).status, 400);
 });
 test('admin access is protected and cancellation restores stock exactly once', async () => {
   assert.equal((await call('/admin/orders')).status, 401);
   assert.equal((await call('/admin/orders', { auth: adminKey })).status, 200);
-  const beforeStock = listProducts(db).find(p => p.id === 'tomato').stock;
+  const beforeStock = (await listProducts(db)).find(p => p.id === 'tomato').stock;
   const r = await call(`/admin/orders/${createdId}/status`, { method: 'PATCH', auth: adminKey, body: { status: 'cancelled' } });
-  assert.equal(r.status, 200); assert.equal(listProducts(db).find(p => p.id === 'tomato').stock, beforeStock + 2);
+  assert.equal(r.status, 200); assert.equal((await listProducts(db)).find(p => p.id === 'tomato').stock, beforeStock + 2);
   assert.equal((await call(`/admin/orders/${createdId}/status`, { method: 'PATCH', auth: adminKey, body: { status: 'cancelled' } })).status, 409);
-  assert.equal(listProducts(db).find(p => p.id === 'tomato').stock, beforeStock + 2);
+  assert.equal((await listProducts(db)).find(p => p.id === 'tomato').stock, beforeStock + 2);
 });
 test('status transitions cannot skip fulfillment stages', async () => {
   const r = await call('/orders', { method: 'POST', key: 'order-test-00000004', body: { items: [{ productId: 'bread', quantity: 1 }], customer, coupon: '', paymentMethod: 'cod' } });
@@ -67,13 +67,13 @@ test('status transitions cannot skip fulfillment stages', async () => {
   for (const status of ['confirmed', 'shipping', 'completed']) assert.equal((await call(`/admin/orders/${r.data.id}/status`, { method: 'PATCH', auth: adminKey, body: { status } })).status, 200);
 });
 test('expired sessions are refused', async () => {
-  db.prepare('UPDATE sessions SET created_at = 0').run(); assert.equal((await call('/orders')).status, 401);
+  await db.run('UPDATE sessions SET created_at = 0'); assert.equal((await call('/orders')).status, 401);
 });
 
 test('recovery is scoped to a session and a customer can cancel pending orders exactly once', async () => {
   token = (await call('/sessions', { method:'POST' })).data.token;
   otherToken = (await call('/sessions', { method:'POST' })).data.token;
-  const stock=listProducts(db).find(p=>p.id==='milk').stock;
+  const stock=(await listProducts(db)).find(p=>p.id==='milk').stock;
   const key='recover-test-00000001';
   const order=(await call('/orders',{method:'POST',key,body:{items:[{productId:'milk',quantity:2}],customer,coupon:'',paymentMethod:'cod'}})).data;
   assert.equal((await call(`/order-requests/${key}`)).data.order.id,order.id);
@@ -82,7 +82,7 @@ test('recovery is scoped to a session and a customer can cancel pending orders e
   const cancel=await call(`/orders/${order.id}/cancel`,{method:'POST',body:{reason:'Đổi kế hoạch'}});
   assert.equal(cancel.data.status,'cancelled');assert.equal(cancel.data.history.at(-1).reason,'Đổi kế hoạch');
   assert.equal((await call(`/orders/${order.id}/cancel`,{method:'POST',body:{reason:'Đổi kế hoạch'}})).status,200);
-  assert.equal(listProducts(db).find(p=>p.id==='milk').stock,stock);
+  assert.equal((await listProducts(db)).find(p=>p.id==='milk').stock,stock);
 });
 
 test('customer cancellation cannot race past store confirmation',async()=>{
@@ -93,7 +93,7 @@ test('customer cancellation cannot race past store confirmation',async()=>{
 });
 
 test('changed quote requires confirmation and retired products cannot be purchased',async()=>{
-  const p=listProducts(db).find(p=>p.id==='juice');
+  const p=(await listProducts(db)).find(p=>p.id==='juice');
   const items=[{productId:p.id,quantity:1}];
   const old=(await call('/checkout/quote',{method:'POST',body:{items,coupon:''}})).data;
   const changed={...p,price:p.price+1000};
@@ -103,7 +103,7 @@ test('changed quote requires confirmation and retired products cannot be purchas
   assert.equal((await call('/order-requests/price-change-0000001')).data.order,null);
   const accepted=await call('/orders',{method:'POST',key:'price-change-0000001',body:{items,customer,coupon:'',paymentMethod:'cod',expectedFingerprint:rejected.data.latestQuote.fingerprint}});
   assert.equal(accepted.status,201);
-  const after=listProducts(db).find(product=>product.id===p.id);
+  const after=(await listProducts(db)).find(product=>product.id===p.id);
   await call(`/admin/products/${p.id}`,{method:'PUT',auth:adminKey,body:{...after,price:p.price,active:false}});
   assert.equal((await call('/checkout/quote',{method:'POST',body:{items,coupon:''}})).status,409);
   assert.equal((await call(`/orders/${accepted.data.id}`)).data.items[0].price,changed.price);
@@ -112,14 +112,14 @@ test('changed quote requires confirmation and retired products cannot be purchas
 });
 
 test('configured delivery zones are checked by the server',async()=>{
-  const restrictedDb=openDatabase(':memory:');
+  const restrictedDb=await openDatabase(':memory:');
   const restricted=createApp({db:restrictedDb,limits:false,deliveryAreas:['Khu A']}).listen(0,'127.0.0.1');await once(restricted,'listening');
   try{
     const url=`http://127.0.0.1:${restricted.address().port}/api`;
     const t=(await (await fetch(`${url}/sessions`,{method:'POST'})).json()).token;
     const r=await fetch(`${url}/orders`,{method:'POST',headers:{'Content-Type':'application/json',Authorization:`Bearer ${t}`,'Idempotency-Key':'restricted-zone-0001'},body:JSON.stringify({items:[{productId:'tomato',quantity:1}],customer,coupon:'',paymentMethod:'cod',deliveryArea:'Khu ngoài'})});
-    assert.equal(r.status,400);assert.equal(listProducts(restrictedDb).find(p=>p.id==='tomato').stock,30);
-  }finally{await new Promise(resolve=>restricted.close(resolve));restrictedDb.close();}
+    assert.equal(r.status,400);assert.equal((await listProducts(restrictedDb)).find(p=>p.id==='tomato').stock,30);
+  }finally{await new Promise(resolve=>restricted.close(resolve));await restrictedDb.close();}
 });
 
 test('admin settings, CMS updates and public product reviews reflect live in storefront APIs', async () => {

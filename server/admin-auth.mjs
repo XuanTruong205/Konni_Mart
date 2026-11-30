@@ -110,31 +110,39 @@ export async function setAdmin(db, email, password, options = {}) {
   const name = (options.name || 'Quản trị viên').trim();
   const active = options.active === false ? 0 : 1;
   const now = new Date().toISOString();
-  db.exec('BEGIN IMMEDIATE');
-  try {
-    const emailKey = normalize(email);
-    const existed = db.prepare('SELECT email FROM admin_users WHERE email = ?').get(emailKey);
+  const emailKey = normalize(email);
+
+  await db.transaction(async (tx) => {
+    const existed = await tx.get('SELECT email FROM admin_users WHERE email = ?', emailKey);
     const validAfter = existed ? Date.now() : 0;
-    db.prepare(`INSERT INTO admin_users (email, password_hash, salt, name, role, active, created_at, sessions_valid_after)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-      ON CONFLICT(email) DO UPDATE SET
-        password_hash = excluded.password_hash,
-        salt = excluded.salt,
-        name = COALESCE(NULLIF(?, ''), admin_users.name),
-        role = COALESCE(?, admin_users.role),
-        active = ?,
-        sessions_valid_after = ?`)
-      .run(emailKey, digest, salt, name, role, active, now, validAfter, options.name ? name : '', options.role ? role : null, active, validAfter);
+    await tx.run(
+      `INSERT INTO admin_users (email, password_hash, salt, name, role, active, created_at, sessions_valid_after)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT(email) DO UPDATE SET
+         password_hash = excluded.password_hash,
+         salt = excluded.salt,
+         name = COALESCE(NULLIF(?, ''), admin_users.name),
+         role = COALESCE(?, admin_users.role),
+         active = ?,
+         sessions_valid_after = ?`,
+      emailKey, digest, salt, name, role, active, now, validAfter,
+      options.name ? name : '', options.role ? role : null, active, validAfter,
+    );
     if (existed) {
-      db.prepare('INSERT OR REPLACE INTO admin_revoked_tokens (token_hash, expires_at) SELECT token_hash, expires_at FROM admin_sessions WHERE email = ?').run(emailKey);
+      const stale = await tx.all('SELECT token_hash, expires_at FROM admin_sessions WHERE email = ?', emailKey);
+      for (const s of stale) {
+        await tx.run(
+          'INSERT INTO admin_revoked_tokens (token_hash, expires_at) VALUES (?, ?) ON CONFLICT (token_hash) DO UPDATE SET expires_at = excluded.expires_at',
+          s.token_hash, s.expires_at,
+        );
+      }
     }
-    db.prepare('DELETE FROM admin_sessions WHERE email = ?').run(emailKey);
-    db.exec('COMMIT');
-  } catch (e) { db.exec('ROLLBACK'); throw e; }
+    await tx.run('DELETE FROM admin_sessions WHERE email = ?', emailKey);
+  });
 }
 
 export async function loginAdmin(db, email, password, userAgent = '') {
-  const user = db.prepare('SELECT * FROM admin_users WHERE email = ?').get(normalize(email));
+  const user = await db.get('SELECT * FROM admin_users WHERE email = ?', normalize(email));
   // Do the same work for unknown emails to avoid a cheap account-existence probe.
   const supplied = await derive(password, user?.salt || '00000000000000000000000000000000', 64);
   const expected = Buffer.from(user?.password_hash || '00'.repeat(64), 'hex');
@@ -142,9 +150,11 @@ export async function loginAdmin(db, email, password, userAgent = '') {
   const token = randomBytes(32).toString('hex');
   const now = Math.max(Date.now(), Number(user.sessions_valid_after || 0));
   const expiresAt = now + SESSION_TTL_MS;
-  db.prepare('DELETE FROM admin_sessions WHERE expires_at <= ?').run(now);
-  db.prepare('INSERT INTO admin_sessions (token_hash, email, expires_at, created_at, user_agent) VALUES (?, ?, ?, ?, ?)')
-    .run(tokenHash(token), user.email, expiresAt, now, String(userAgent).slice(0, 180));
+  await db.run('DELETE FROM admin_sessions WHERE expires_at <= ?', now);
+  await db.run(
+    'INSERT INTO admin_sessions (token_hash, email, expires_at, created_at, user_agent) VALUES (?, ?, ?, ?, ?)',
+    tokenHash(token), user.email, expiresAt, now, String(userAgent).slice(0, 180),
+  );
   return {
     token,
     email: user.email,
@@ -154,14 +164,17 @@ export async function loginAdmin(db, email, password, userAgent = '') {
   };
 }
 
-export function findAdminSession(db, token, cookieHeader = '', secret = getAdminSessionSecret()) {
+export async function findAdminSession(db, token, cookieHeader = '', secret = getAdminSessionSecret()) {
   if (!/^[a-f0-9]{64}$/.test(token)) return null;
   const th = tokenHash(token);
   const now = Date.now();
-  const row = db.prepare(`SELECT s.email, u.name, u.role, u.active
-    FROM admin_sessions s
-    JOIN admin_users u ON u.email = s.email
-    WHERE s.token_hash = ? AND s.expires_at > ?`).get(th, now);
+  const row = await db.get(
+    `SELECT s.email, u.name, u.role, u.active
+     FROM admin_sessions s
+     JOIN admin_users u ON u.email = s.email
+     WHERE s.token_hash = ? AND s.expires_at > ?`,
+    th, now,
+  );
   if (row) {
     if (row.active === 0) return null;
     return { email: row.email, name: row.name || 'Quản trị viên', role: row.role || 'owner' };
@@ -169,38 +182,51 @@ export function findAdminSession(db, token, cookieHeader = '', secret = getAdmin
   if (!secret || !cookieHeader) return null;
   const proof = verifyAdminProofToken(cookieHeader, token, secret);
   if (!proof) return null;
-  db.prepare('DELETE FROM admin_revoked_tokens WHERE expires_at <= ?').run(now);
-  if (db.prepare('SELECT 1 FROM admin_revoked_tokens WHERE token_hash = ?').get(th)) return null;
-  const user = db.prepare('SELECT email, name, role, active, sessions_valid_after FROM admin_users WHERE email = ?').get(proof.email);
+  await db.run('DELETE FROM admin_revoked_tokens WHERE expires_at <= ?', now);
+  if (await db.get('SELECT 1 FROM admin_revoked_tokens WHERE token_hash = ?', th)) return null;
+  const user = await db.get('SELECT email, name, role, active, sessions_valid_after FROM admin_users WHERE email = ?', proof.email);
   if (!user || user.active === 0 || proof.issuedAt < Number(user.sessions_valid_after || 0)) return null;
-  db.prepare('INSERT OR IGNORE INTO admin_sessions (token_hash, email, expires_at, created_at, user_agent) VALUES (?, ?, ?, ?, ?)')
-    .run(th, user.email, proof.expiresAt, proof.issuedAt || now, 'stateless-restored');
+  await db.run(
+    'INSERT INTO admin_sessions (token_hash, email, expires_at, created_at, user_agent) VALUES (?, ?, ?, ?, ?) ON CONFLICT DO NOTHING',
+    th, user.email, proof.expiresAt, proof.issuedAt || now, 'stateless-restored',
+  );
   return { email: user.email, name: user.name || 'Quản trị viên', role: user.role || 'owner' };
 }
 
-export function revokeAdminSession(db, token) {
+export async function revokeAdminSession(db, token) {
   if (!/^[a-f0-9]{64}$/.test(String(token || ''))) return;
   const th = tokenHash(token);
-  db.prepare('INSERT OR REPLACE INTO admin_revoked_tokens (token_hash, expires_at) VALUES (?, ?)').run(th, Date.now() + SESSION_TTL_MS);
-  db.prepare('DELETE FROM admin_sessions WHERE token_hash = ?').run(th);
+  await db.run(
+    'INSERT INTO admin_revoked_tokens (token_hash, expires_at) VALUES (?, ?) ON CONFLICT (token_hash) DO UPDATE SET expires_at = excluded.expires_at',
+    th, Date.now() + SESSION_TTL_MS,
+  );
+  await db.run('DELETE FROM admin_sessions WHERE token_hash = ?', th);
 }
 
-export function revokeAdminSessionByPrefix(db, prefix) {
-  db.prepare('INSERT OR REPLACE INTO admin_revoked_tokens (token_hash, expires_at) SELECT token_hash, expires_at FROM admin_sessions WHERE token_hash LIKE ?').run(`${prefix}%`);
-  return db.prepare('DELETE FROM admin_sessions WHERE token_hash LIKE ?').run(`${prefix}%`).changes;
+export async function revokeAdminSessionByPrefix(db, prefix) {
+  const rows = await db.all('SELECT token_hash, expires_at FROM admin_sessions WHERE token_hash LIKE ?', `${prefix}%`);
+  for (const r of rows) {
+    await db.run(
+      'INSERT INTO admin_revoked_tokens (token_hash, expires_at) VALUES (?, ?) ON CONFLICT (token_hash) DO UPDATE SET expires_at = excluded.expires_at',
+      r.token_hash, r.expires_at,
+    );
+  }
+  const res = await db.run('DELETE FROM admin_sessions WHERE token_hash LIKE ?', `${prefix}%`);
+  return res.changes;
 }
 
-export function listAdminUsers(db) {
-  return db.prepare('SELECT email, name, role, active, created_at AS createdAt FROM admin_users ORDER BY created_at ASC, email ASC')
-    .all()
-    .map(u => ({ ...u, active: Boolean(u.active) }));
+export async function listAdminUsers(db) {
+  const rows = await db.all('SELECT email, name, role, active, created_at AS "createdAt" FROM admin_users ORDER BY created_at ASC, email ASC');
+  return rows.map(u => ({ ...u, active: Boolean(u.active) }));
 }
 
-export function listAdminSessions(db) {
-  return db.prepare(`SELECT substr(s.token_hash, 1, 12) AS sessionId, s.email, u.name, u.role, s.created_at AS createdAt, s.expires_at AS expiresAt, s.user_agent AS userAgent
-    FROM admin_sessions s
-    JOIN admin_users u ON u.email = s.email
-    WHERE s.expires_at > ?
-    ORDER BY s.created_at DESC`)
-    .all(Date.now());
+export async function listAdminSessions(db) {
+  return db.all(
+    `SELECT substr(s.token_hash, 1, 12) AS "sessionId", s.email, u.name, u.role, s.created_at AS "createdAt", s.expires_at AS "expiresAt", s.user_agent AS "userAgent"
+     FROM admin_sessions s
+     JOIN admin_users u ON u.email = s.email
+     WHERE s.expires_at > ?
+     ORDER BY s.created_at DESC`,
+    Date.now(),
+  );
 }

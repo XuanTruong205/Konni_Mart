@@ -1,4 +1,4 @@
-import { openDatabase } from '../server/db.mjs';
+import { openDatabase, resolveDatabaseTarget } from '../server/db.mjs';
 import { setAdmin } from '../server/admin-auth.mjs';
 import { createApp } from '../server/app.mjs';
 
@@ -20,10 +20,10 @@ function buildAllowedOrigins() {
 async function getApp() {
   if (!appPromise) {
     appPromise = (async () => {
-      const dbPath = process.env.DATABASE_PATH || '/tmp/konni-mart.sqlite';
-      const db = openDatabase(dbPath);
-      const countRow = db.prepare('SELECT COUNT(*) AS count FROM admin_users').get();
-      if (!countRow || countRow.count === 0) {
+      const dbTarget = resolveDatabaseTarget(process.env, '/tmp/konni-mart.sqlite');
+      const db = await openDatabase(dbTarget);
+      const countRow = await db.get('SELECT COUNT(*) AS count FROM admin_users');
+      if (!countRow || Number(countRow.count) === 0) {
         const email = process.env.ADMIN_EMAIL || 'admin@gmail.com';
         const password = process.env.ADMIN_PASSWORD || '123456';
         const name = process.env.ADMIN_NAME || 'Chủ cửa hàng';
@@ -36,7 +36,10 @@ async function getApp() {
         deliveryAreas: process.env.DELIVERY_AREAS?.split('|').map(s => s.trim()).filter(Boolean) || [],
         supportPhone: process.env.SUPPORT_PHONE || '',
       });
-    })();
+    })().catch((err) => {
+      appPromise = null;
+      throw err;
+    });
   }
   return appPromise;
 }

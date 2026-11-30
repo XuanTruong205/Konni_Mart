@@ -12,11 +12,12 @@ export function maskAddress(addr = '') {
   return `*** ${s.slice(-14)}`;
 }
 
-export function parseOrders(db) {
-  return db.prepare('SELECT data FROM orders ORDER BY created_at DESC').all().map(r => JSON.parse(r.data));
+export async function parseOrders(db) {
+  const rows = await db.all('SELECT data FROM orders ORDER BY created_at DESC');
+  return rows.map(r => JSON.parse(r.data));
 }
 
-export function computeOverviewMetrics(db, days = 30, granularity = 'day') {
+export async function computeOverviewMetrics(db, days = 30, granularity = 'day') {
   const periodDays = [7, 30, 90].includes(Number(days)) ? Number(days) : 30;
   const gran = ['day', 'week', 'month'].includes(granularity) ? granularity : 'day';
   const now = Date.now();
@@ -24,17 +25,31 @@ export function computeOverviewMetrics(db, days = 30, granularity = 'day') {
   const startCur = now - periodDays * msDay;
   const startPrev = startCur - periodDays * msDay;
 
-  const orders = parseOrders(db);
-  const products = listProducts(db);
-  const categories = listCategories(db, true);
-  const settings = getStoreSetting(db, 'store', {});
-  const returns = db.prepare('SELECT * FROM order_returns').all();
-  const codRows = db.prepare('SELECT * FROM cod_reconciliations').all();
-  const batches = db.prepare('SELECT * FROM inventory_batches WHERE remaining_qty > 0').all();
-  const branchCount = db.prepare('SELECT COUNT(*) AS count FROM branches WHERE active = 1').get().count;
-  const staffCount = db.prepare('SELECT COUNT(*) AS count FROM admin_users WHERE active = 1').get().count;
-  const wasteRows = db.prepare("SELECT delta, unit_cost FROM stock_movements WHERE type = 'waste' AND created_at >= ?")
-    .all(new Date(startCur).toISOString());
+  const [
+    orders,
+    products,
+    categories,
+    settings,
+    returns,
+    codRows,
+    batches,
+    branchRow,
+    staffRow,
+    wasteRows,
+  ] = await Promise.all([
+    parseOrders(db),
+    listProducts(db),
+    listCategories(db, true),
+    getStoreSetting(db, 'store', {}),
+    db.all('SELECT * FROM order_returns'),
+    db.all('SELECT * FROM cod_reconciliations'),
+    db.all('SELECT * FROM inventory_batches WHERE remaining_qty > 0'),
+    db.get('SELECT COUNT(*) AS count FROM branches WHERE active = 1'),
+    db.get('SELECT COUNT(*) AS count FROM admin_users WHERE active = 1'),
+    db.all("SELECT delta, unit_cost FROM stock_movements WHERE type = 'waste' AND created_at >= ?", new Date(startCur).toISOString()),
+  ]);
+  const branchCount = branchRow.count;
+  const staffCount = staffRow.count;
 
   const reconciledOrderIds = new Set();
   let reconciledCodTotal = 0;
@@ -153,9 +168,14 @@ export function computeOverviewMetrics(db, days = 30, granularity = 'day') {
     const exp = Date.parse(b.expires_at);
     return !Number.isNaN(exp) && exp <= now + 5 * msDay;
   });
-  const pendingApprovals = db.prepare("SELECT COUNT(*) AS count FROM approvals WHERE status = 'pending'").get().count;
-  const openTickets = db.prepare("SELECT COUNT(*) AS count FROM support_tickets WHERE status IN ('open', 'in_progress')").get().count;
-  const pendingReturns = db.prepare("SELECT COUNT(*) AS count FROM order_returns WHERE status = 'pending'").get().count;
+  const [approvalsRow, ticketsRow, returnsRow] = await Promise.all([
+    db.get("SELECT COUNT(*) AS count FROM approvals WHERE status = 'pending'"),
+    db.get("SELECT COUNT(*) AS count FROM support_tickets WHERE status IN ('open', 'in_progress')"),
+    db.get("SELECT COUNT(*) AS count FROM order_returns WHERE status = 'pending'"),
+  ]);
+  const pendingApprovals = approvalsRow.count;
+  const openTickets = ticketsRow.count;
+  const pendingReturns = returnsRow.count;
 
   const actionQueue = [];
   if (statusCounts.pending > 0) {
@@ -423,11 +443,14 @@ export function computeOverviewMetrics(db, days = 30, granularity = 'day') {
   };
 }
 
-export function computeCustomersCrm(db, { maskPii = false } = {}) {
-  const orders = parseOrders(db);
-  const notes = new Map(db.prepare('SELECT * FROM customer_notes').all().map(n => [n.phone, n]));
-  const loyaltyCfg = getStoreSetting(db, 'loyalty', { enabled: true, earnPerAmount: 10000, tiers: [] });
-  const ledgerRows = db.prepare('SELECT phone, SUM(points_delta) AS pts FROM loyalty_ledger GROUP BY phone').all();
+export async function computeCustomersCrm(db, { maskPii = false } = {}) {
+  const [orders, noteRows, loyaltyCfg, ledgerRows] = await Promise.all([
+    parseOrders(db),
+    db.all('SELECT * FROM customer_notes'),
+    getStoreSetting(db, 'loyalty', { enabled: true, earnPerAmount: 10000, tiers: [] }),
+    db.all('SELECT phone, SUM(points_delta) AS pts FROM loyalty_ledger GROUP BY phone'),
+  ]);
+  const notes = new Map(noteRows.map(n => [n.phone, n]));
   const manualPoints = new Map(ledgerRows.map(r => [r.phone, r.pts || 0]));
 
   const map = new Map();
@@ -501,16 +524,31 @@ export function computeCustomersCrm(db, { maskPii = false } = {}) {
   }).sort((a, b) => b.totalSpent - a.totalSpent);
 }
 
-export function computeReportsAndIncidents(db) {
-  const orders = parseOrders(db);
-  const products = listProducts(db);
-  const categories = listCategories(db, true);
-  const promotions = listPromotions(db, true);
+export async function computeReportsAndIncidents(db) {
+  const [
+    orders,
+    products,
+    categories,
+    promotions,
+    movements,
+    returns,
+    searchRows,
+    zeroSearches,
+    stocktakeRow,
+    dbHealth,
+  ] = await Promise.all([
+    parseOrders(db),
+    listProducts(db),
+    listCategories(db, true),
+    listPromotions(db, true),
+    db.all('SELECT * FROM stock_movements ORDER BY id DESC LIMIT 500'),
+    db.all('SELECT * FROM order_returns'),
+    db.all('SELECT MIN(query) AS query, COUNT(*) AS hits, MIN(result_count) AS "minResults", MAX(created_at) AS "lastAt" FROM search_events GROUP BY LOWER(query) ORDER BY hits DESC LIMIT 30'),
+    db.all('SELECT MIN(query) AS query, COUNT(*) AS hits, MAX(created_at) AS "lastAt" FROM search_events WHERE result_count = 0 GROUP BY LOWER(query) ORDER BY hits DESC LIMIT 20'),
+    db.get("SELECT COUNT(*) AS count FROM stocktakes WHERE status = 'draft'"),
+    db.healthLabel(),
+  ]);
   const prodMap = new Map(products.map(p => [p.id, p]));
-  const movements = db.prepare('SELECT * FROM stock_movements ORDER BY id DESC LIMIT 500').all();
-  const returns = db.prepare('SELECT * FROM order_returns').all();
-  const searchRows = db.prepare('SELECT query, COUNT(*) AS hits, MIN(result_count) AS minResults, MAX(created_at) AS lastAt FROM search_events GROUP BY LOWER(query) ORDER BY hits DESC LIMIT 30').all();
-  const zeroSearches = db.prepare('SELECT query, COUNT(*) AS hits, MAX(created_at) AS lastAt FROM search_events WHERE result_count = 0 GROUP BY LOWER(query) ORDER BY hits DESC LIMIT 20').all();
 
   let completedGross = 0;
   let estimatedCogs = 0;
@@ -566,7 +604,7 @@ export function computeReportsAndIncidents(db) {
       incidents.push({ id: `cat-${p.id}`, severity: 'high', area: 'Danh mục', title: `${p.name} trỏ tới danh mục không tồn tại (${p.categoryId})`, target: p.id });
     }
   }
-  const draftStocktakes = db.prepare("SELECT COUNT(*) AS count FROM stocktakes WHERE status = 'draft'").get().count;
+  const draftStocktakes = stocktakeRow.count;
   if (draftStocktakes > 0) {
     incidents.push({ id: 'draft-stocktakes', severity: 'low', area: 'Kho vận', title: `${draftStocktakes} phiếu kiểm kê chưa hoàn tất`, target: 'stocktakes' });
   }
@@ -591,7 +629,7 @@ export function computeReportsAndIncidents(db) {
     },
     incidents,
     health: {
-      sqliteWal: db.prepare('PRAGMA journal_mode').get()?.journal_mode || 'unknown',
+      sqliteWal: dbHealth,
       totalOrders: orders.length,
       totalProducts: products.length,
       totalMovements: movements.length,

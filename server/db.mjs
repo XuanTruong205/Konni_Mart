@@ -1,12 +1,309 @@
 import { DatabaseSync } from 'node:sqlite';
 import { mkdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
+import pg from 'pg';
 import { categories as defaultCategories, products as defaultProducts, promotions as defaultPromotions } from './catalog.mjs';
 
-function ensureColumns(db, table, columns) {
-  const existing = new Set(db.prepare(`PRAGMA table_info(${table})`).all().map(c => c.name));
+const { Pool, types } = pg;
+// Parse Postgres int8 (COUNT(*), SUM(...), epoch-ms timestamps) and numeric cleanly into JS Numbers.
+types.setTypeParser(20, val => (val === null ? null : Number(val)));
+types.setTypeParser(1700, val => (val === null ? null : Number(val)));
+
+export function toPgSql(sql) {
+  let out = '';
+  let idx = 1;
+  let inSingle = false;
+  for (let i = 0; i < sql.length; i++) {
+    const ch = sql[i];
+    if (inSingle) {
+      out += ch;
+      if (ch === "'" && sql[i + 1] === "'") {
+        out += sql[++i];
+      } else if (ch === "'") {
+        inSingle = false;
+      }
+      continue;
+    }
+    if (ch === "'") {
+      inSingle = true;
+      out += ch;
+    } else if (ch === '?') {
+      out += `$${idx++}`;
+    } else {
+      out += ch;
+    }
+  }
+  return out;
+}
+
+const SQLITE_SCHEMA = `PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000;
+  CREATE TABLE IF NOT EXISTS products (id TEXT PRIMARY KEY, data TEXT NOT NULL, stock INTEGER NOT NULL CHECK(stock >= 0));
+  CREATE TABLE IF NOT EXISTS sessions (token_hash TEXT PRIMARY KEY, created_at INTEGER NOT NULL);
+  CREATE TABLE IF NOT EXISTS orders (id TEXT PRIMARY KEY, session_hash TEXT NOT NULL REFERENCES sessions(token_hash), request_key TEXT NOT NULL, data TEXT NOT NULL, created_at TEXT NOT NULL, UNIQUE(session_hash, request_key));
+  CREATE TABLE IF NOT EXISTS audit_log (id INTEGER PRIMARY KEY, actor TEXT NOT NULL, action TEXT NOT NULL, target TEXT NOT NULL, detail TEXT NOT NULL, created_at TEXT NOT NULL);
+  CREATE TABLE IF NOT EXISTS admin_users (email TEXT PRIMARY KEY, password_hash TEXT NOT NULL, salt TEXT NOT NULL);
+  CREATE TABLE IF NOT EXISTS admin_sessions (token_hash TEXT PRIMARY KEY, email TEXT NOT NULL REFERENCES admin_users(email), expires_at INTEGER NOT NULL);
+  CREATE TABLE IF NOT EXISTS admin_revoked_tokens (token_hash TEXT PRIMARY KEY, expires_at INTEGER NOT NULL);
+
+  CREATE TABLE IF NOT EXISTS categories (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    subtitle TEXT NOT NULL,
+    image TEXT NOT NULL,
+    sort_order INTEGER NOT NULL DEFAULT 0,
+    active INTEGER NOT NULL DEFAULT 1
+  );
+  CREATE TABLE IF NOT EXISTS promotions (
+    code TEXT PRIMARY KEY,
+    title TEXT NOT NULL,
+    type TEXT NOT NULL DEFAULT 'percent',
+    percent INTEGER NOT NULL DEFAULT 0,
+    fixed_amount INTEGER NOT NULL DEFAULT 0,
+    minimum INTEGER NOT NULL DEFAULT 0,
+    maximum INTEGER NOT NULL DEFAULT 0,
+    starts_at TEXT DEFAULT '',
+    expires_at TEXT DEFAULT '',
+    max_uses INTEGER NOT NULL DEFAULT 0,
+    max_per_phone INTEGER NOT NULL DEFAULT 0,
+    category_ids TEXT NOT NULL DEFAULT '[]',
+    active INTEGER NOT NULL DEFAULT 1,
+    created_at TEXT NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS store_settings (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS branches (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    address TEXT NOT NULL,
+    phone TEXT NOT NULL DEFAULT '',
+    areas TEXT NOT NULL DEFAULT '[]',
+    is_default INTEGER NOT NULL DEFAULT 0,
+    active INTEGER NOT NULL DEFAULT 1
+  );
+  CREATE TABLE IF NOT EXISTS branch_inventory (
+    branch_id TEXT NOT NULL REFERENCES branches(id),
+    product_id TEXT NOT NULL REFERENCES products(id),
+    stock INTEGER NOT NULL DEFAULT 0 CHECK(stock >= 0),
+    PRIMARY KEY (branch_id, product_id)
+  );
+  CREATE TABLE IF NOT EXISTS stock_movements (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    product_id TEXT NOT NULL,
+    branch_id TEXT NOT NULL DEFAULT 'main',
+    type TEXT NOT NULL,
+    delta INTEGER NOT NULL,
+    before_stock INTEGER NOT NULL,
+    after_stock INTEGER NOT NULL,
+    unit_cost INTEGER NOT NULL DEFAULT 0,
+    reference_type TEXT NOT NULL DEFAULT '',
+    reference_id TEXT NOT NULL DEFAULT '',
+    reason TEXT NOT NULL DEFAULT '',
+    actor TEXT NOT NULL,
+    created_at TEXT NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS inventory_batches (
+    id TEXT PRIMARY KEY,
+    product_id TEXT NOT NULL,
+    branch_id TEXT NOT NULL DEFAULT 'main',
+    batch_code TEXT NOT NULL,
+    storage_mode TEXT NOT NULL DEFAULT 'chilled',
+    received_at TEXT NOT NULL,
+    expires_at TEXT NOT NULL,
+    initial_qty INTEGER NOT NULL,
+    remaining_qty INTEGER NOT NULL CHECK(remaining_qty >= 0),
+    cost_price INTEGER NOT NULL DEFAULT 0,
+    supplier_id TEXT NOT NULL DEFAULT '',
+    note TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS stocktakes (
+    id TEXT PRIMARY KEY,
+    branch_id TEXT NOT NULL DEFAULT 'main',
+    title TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'draft',
+    items TEXT NOT NULL,
+    total_variance INTEGER NOT NULL DEFAULT 0,
+    variance_value INTEGER NOT NULL DEFAULT 0,
+    note TEXT NOT NULL DEFAULT '',
+    created_by TEXT NOT NULL,
+    approved_by TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL,
+    finalized_at TEXT DEFAULT ''
+  );
+  CREATE TABLE IF NOT EXISTS stock_transfers (
+    id TEXT PRIMARY KEY,
+    from_branch TEXT NOT NULL,
+    to_branch TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'pending',
+    items TEXT NOT NULL,
+    note TEXT NOT NULL DEFAULT '',
+    created_by TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    completed_at TEXT DEFAULT ''
+  );
+  CREATE TABLE IF NOT EXISTS suppliers (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    contact_name TEXT NOT NULL DEFAULT '',
+    phone TEXT NOT NULL DEFAULT '',
+    email TEXT NOT NULL DEFAULT '',
+    address TEXT NOT NULL DEFAULT '',
+    payment_terms TEXT NOT NULL DEFAULT 'COD',
+    rating REAL NOT NULL DEFAULT 5,
+    active INTEGER NOT NULL DEFAULT 1,
+    note TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS purchase_orders (
+    id TEXT PRIMARY KEY,
+    supplier_id TEXT NOT NULL,
+    branch_id TEXT NOT NULL DEFAULT 'main',
+    status TEXT NOT NULL DEFAULT 'draft',
+    items TEXT NOT NULL,
+    total_cost INTEGER NOT NULL DEFAULT 0,
+    paid_amount INTEGER NOT NULL DEFAULT 0,
+    note TEXT NOT NULL DEFAULT '',
+    created_by TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    received_at TEXT DEFAULT ''
+  );
+  CREATE TABLE IF NOT EXISTS order_returns (
+    id TEXT PRIMARY KEY,
+    order_id TEXT NOT NULL,
+    type TEXT NOT NULL DEFAULT 'refund',
+    items TEXT NOT NULL,
+    refund_amount INTEGER NOT NULL DEFAULT 0,
+    restock INTEGER NOT NULL DEFAULT 0,
+    reason TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'pending',
+    created_by TEXT NOT NULL,
+    resolved_by TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL,
+    resolved_at TEXT DEFAULT ''
+  );
+  CREATE TABLE IF NOT EXISTS cod_reconciliations (
+    id TEXT PRIMARY KEY,
+    shipper_name TEXT NOT NULL DEFAULT '',
+    order_ids TEXT NOT NULL,
+    expected_amount INTEGER NOT NULL,
+    actual_amount INTEGER NOT NULL,
+    variance INTEGER NOT NULL DEFAULT 0,
+    note TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'closed',
+    actor TEXT NOT NULL,
+    created_at TEXT NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS customer_notes (
+    phone TEXT PRIMARY KEY,
+    tags TEXT NOT NULL DEFAULT '[]',
+    note TEXT NOT NULL DEFAULT '',
+    risk_override TEXT NOT NULL DEFAULT '',
+    updated_by TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS support_tickets (
+    id TEXT PRIMARY KEY,
+    order_id TEXT NOT NULL DEFAULT '',
+    customer_phone TEXT NOT NULL DEFAULT '',
+    customer_name TEXT NOT NULL DEFAULT '',
+    category TEXT NOT NULL DEFAULT 'quality',
+    priority TEXT NOT NULL DEFAULT 'normal',
+    status TEXT NOT NULL DEFAULT 'open',
+    subject TEXT NOT NULL,
+    description TEXT NOT NULL DEFAULT '',
+    assignee TEXT NOT NULL DEFAULT '',
+    resolution TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS product_reviews (
+    id TEXT PRIMARY KEY,
+    product_id TEXT NOT NULL,
+    customer_name TEXT NOT NULL,
+    rating INTEGER NOT NULL,
+    comment TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'approved',
+    reply TEXT NOT NULL DEFAULT '',
+    replied_by TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS loyalty_ledger (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    phone TEXT NOT NULL,
+    points_delta INTEGER NOT NULL,
+    reason TEXT NOT NULL,
+    reference_id TEXT NOT NULL DEFAULT '',
+    actor TEXT NOT NULL,
+    created_at TEXT NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS approvals (
+    id TEXT PRIMARY KEY,
+    action_type TEXT NOT NULL,
+    title TEXT NOT NULL,
+    payload TEXT NOT NULL,
+    impact_amount INTEGER NOT NULL DEFAULT 0,
+    status TEXT NOT NULL DEFAULT 'pending',
+    requested_by TEXT NOT NULL,
+    reviewed_by TEXT NOT NULL DEFAULT '',
+    review_note TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL,
+    reviewed_at TEXT DEFAULT ''
+  );
+  CREATE TABLE IF NOT EXISTS search_events (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    query TEXT NOT NULL,
+    result_count INTEGER NOT NULL DEFAULT 0,
+    source TEXT NOT NULL DEFAULT 'storefront',
+    created_at TEXT NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS zalo_message_logs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    order_id TEXT NOT NULL DEFAULT '',
+    phone TEXT NOT NULL DEFAULT '',
+    template_key TEXT NOT NULL,
+    content TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'queued',
+    actor TEXT NOT NULL,
+    created_at TEXT NOT NULL
+  );`;
+
+const PG_SCHEMA = `
+  CREATE TABLE IF NOT EXISTS public.products (id TEXT PRIMARY KEY, data TEXT NOT NULL, stock INTEGER NOT NULL CHECK (stock >= 0));
+  CREATE TABLE IF NOT EXISTS public.sessions (token_hash TEXT PRIMARY KEY, created_at BIGINT NOT NULL);
+  CREATE TABLE IF NOT EXISTS public.orders (id TEXT PRIMARY KEY, session_hash TEXT NOT NULL REFERENCES public.sessions(token_hash), request_key TEXT NOT NULL, data TEXT NOT NULL, created_at TEXT NOT NULL, UNIQUE (session_hash, request_key));
+  CREATE TABLE IF NOT EXISTS public.audit_log (id BIGINT GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY, actor TEXT NOT NULL, action TEXT NOT NULL, target TEXT NOT NULL, detail TEXT NOT NULL, created_at TEXT NOT NULL);
+  CREATE TABLE IF NOT EXISTS public.admin_users (email TEXT PRIMARY KEY, password_hash TEXT NOT NULL, salt TEXT NOT NULL, name TEXT NOT NULL DEFAULT 'Quản trị viên', role TEXT NOT NULL DEFAULT 'owner', active INTEGER NOT NULL DEFAULT 1, created_at TEXT NOT NULL DEFAULT '', sessions_valid_after BIGINT NOT NULL DEFAULT 0);
+  CREATE TABLE IF NOT EXISTS public.admin_sessions (token_hash TEXT PRIMARY KEY, email TEXT NOT NULL REFERENCES public.admin_users(email), expires_at BIGINT NOT NULL, created_at BIGINT NOT NULL DEFAULT 0, user_agent TEXT NOT NULL DEFAULT '');
+  CREATE TABLE IF NOT EXISTS public.admin_revoked_tokens (token_hash TEXT PRIMARY KEY, expires_at BIGINT NOT NULL);
+  CREATE TABLE IF NOT EXISTS public.categories (id TEXT PRIMARY KEY, name TEXT NOT NULL, subtitle TEXT NOT NULL, image TEXT NOT NULL, sort_order INTEGER NOT NULL DEFAULT 0, active INTEGER NOT NULL DEFAULT 1);
+  CREATE TABLE IF NOT EXISTS public.promotions (code TEXT PRIMARY KEY, title TEXT NOT NULL, type TEXT NOT NULL DEFAULT 'percent', percent INTEGER NOT NULL DEFAULT 0, fixed_amount INTEGER NOT NULL DEFAULT 0, minimum INTEGER NOT NULL DEFAULT 0, maximum INTEGER NOT NULL DEFAULT 0, starts_at TEXT DEFAULT '', expires_at TEXT DEFAULT '', max_uses INTEGER NOT NULL DEFAULT 0, max_per_phone INTEGER NOT NULL DEFAULT 0, category_ids TEXT NOT NULL DEFAULT '[]', active INTEGER NOT NULL DEFAULT 1, created_at TEXT NOT NULL);
+  CREATE TABLE IF NOT EXISTS public.store_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at TEXT NOT NULL);
+  CREATE TABLE IF NOT EXISTS public.branches (id TEXT PRIMARY KEY, name TEXT NOT NULL, address TEXT NOT NULL, phone TEXT NOT NULL DEFAULT '', areas TEXT NOT NULL DEFAULT '[]', is_default INTEGER NOT NULL DEFAULT 0, active INTEGER NOT NULL DEFAULT 1);
+  CREATE TABLE IF NOT EXISTS public.branch_inventory (branch_id TEXT NOT NULL REFERENCES public.branches(id), product_id TEXT NOT NULL REFERENCES public.products(id), stock INTEGER NOT NULL DEFAULT 0 CHECK (stock >= 0), PRIMARY KEY (branch_id, product_id));
+  CREATE TABLE IF NOT EXISTS public.stock_movements (id BIGINT GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY, product_id TEXT NOT NULL, branch_id TEXT NOT NULL DEFAULT 'main', type TEXT NOT NULL, delta INTEGER NOT NULL, before_stock INTEGER NOT NULL, after_stock INTEGER NOT NULL, unit_cost INTEGER NOT NULL DEFAULT 0, reference_type TEXT NOT NULL DEFAULT '', reference_id TEXT NOT NULL DEFAULT '', reason TEXT NOT NULL DEFAULT '', actor TEXT NOT NULL, created_at TEXT NOT NULL);
+  CREATE TABLE IF NOT EXISTS public.inventory_batches (id TEXT PRIMARY KEY, product_id TEXT NOT NULL, branch_id TEXT NOT NULL DEFAULT 'main', batch_code TEXT NOT NULL, storage_mode TEXT NOT NULL DEFAULT 'chilled', received_at TEXT NOT NULL, expires_at TEXT NOT NULL, initial_qty INTEGER NOT NULL, remaining_qty INTEGER NOT NULL CHECK (remaining_qty >= 0), cost_price INTEGER NOT NULL DEFAULT 0, supplier_id TEXT NOT NULL DEFAULT '', note TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL);
+  CREATE TABLE IF NOT EXISTS public.stocktakes (id TEXT PRIMARY KEY, branch_id TEXT NOT NULL DEFAULT 'main', title TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'draft', items TEXT NOT NULL, total_variance INTEGER NOT NULL DEFAULT 0, variance_value INTEGER NOT NULL DEFAULT 0, note TEXT NOT NULL DEFAULT '', created_by TEXT NOT NULL, approved_by TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL, finalized_at TEXT DEFAULT '');
+  CREATE TABLE IF NOT EXISTS public.stock_transfers (id TEXT PRIMARY KEY, from_branch TEXT NOT NULL, to_branch TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'pending', items TEXT NOT NULL, note TEXT NOT NULL DEFAULT '', created_by TEXT NOT NULL, created_at TEXT NOT NULL, completed_at TEXT DEFAULT '');
+  CREATE TABLE IF NOT EXISTS public.suppliers (id TEXT PRIMARY KEY, name TEXT NOT NULL, contact_name TEXT NOT NULL DEFAULT '', phone TEXT NOT NULL DEFAULT '', email TEXT NOT NULL DEFAULT '', address TEXT NOT NULL DEFAULT '', payment_terms TEXT NOT NULL DEFAULT 'COD', rating DOUBLE PRECISION NOT NULL DEFAULT 5, active INTEGER NOT NULL DEFAULT 1, note TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL);
+  CREATE TABLE IF NOT EXISTS public.purchase_orders (id TEXT PRIMARY KEY, supplier_id TEXT NOT NULL, branch_id TEXT NOT NULL DEFAULT 'main', status TEXT NOT NULL DEFAULT 'draft', items TEXT NOT NULL, total_cost INTEGER NOT NULL DEFAULT 0, paid_amount INTEGER NOT NULL DEFAULT 0, note TEXT NOT NULL DEFAULT '', created_by TEXT NOT NULL, created_at TEXT NOT NULL, received_at TEXT DEFAULT '');
+  CREATE TABLE IF NOT EXISTS public.order_returns (id TEXT PRIMARY KEY, order_id TEXT NOT NULL, type TEXT NOT NULL DEFAULT 'refund', items TEXT NOT NULL, refund_amount INTEGER NOT NULL DEFAULT 0, restock INTEGER NOT NULL DEFAULT 0, reason TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'pending', created_by TEXT NOT NULL, resolved_by TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL, resolved_at TEXT DEFAULT '');
+  CREATE TABLE IF NOT EXISTS public.cod_reconciliations (id TEXT PRIMARY KEY, shipper_name TEXT NOT NULL DEFAULT '', order_ids TEXT NOT NULL, expected_amount INTEGER NOT NULL, actual_amount INTEGER NOT NULL, variance INTEGER NOT NULL DEFAULT 0, note TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'closed', actor TEXT NOT NULL, created_at TEXT NOT NULL);
+  CREATE TABLE IF NOT EXISTS public.customer_notes (phone TEXT PRIMARY KEY, tags TEXT NOT NULL DEFAULT '[]', note TEXT NOT NULL DEFAULT '', risk_override TEXT NOT NULL DEFAULT '', updated_by TEXT NOT NULL, updated_at TEXT NOT NULL);
+  CREATE TABLE IF NOT EXISTS public.support_tickets (id TEXT PRIMARY KEY, order_id TEXT NOT NULL DEFAULT '', customer_phone TEXT NOT NULL DEFAULT '', customer_name TEXT NOT NULL DEFAULT '', category TEXT NOT NULL DEFAULT 'quality', priority TEXT NOT NULL DEFAULT 'normal', status TEXT NOT NULL DEFAULT 'open', subject TEXT NOT NULL, description TEXT NOT NULL DEFAULT '', assignee TEXT NOT NULL DEFAULT '', resolution TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+  CREATE TABLE IF NOT EXISTS public.product_reviews (id TEXT PRIMARY KEY, product_id TEXT NOT NULL, customer_name TEXT NOT NULL, rating INTEGER NOT NULL, comment TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'approved', reply TEXT NOT NULL DEFAULT '', replied_by TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL);
+  CREATE TABLE IF NOT EXISTS public.loyalty_ledger (id BIGINT GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY, phone TEXT NOT NULL, points_delta INTEGER NOT NULL, reason TEXT NOT NULL, reference_id TEXT NOT NULL DEFAULT '', actor TEXT NOT NULL, created_at TEXT NOT NULL);
+  CREATE TABLE IF NOT EXISTS public.approvals (id TEXT PRIMARY KEY, action_type TEXT NOT NULL, title TEXT NOT NULL, payload TEXT NOT NULL, impact_amount INTEGER NOT NULL DEFAULT 0, status TEXT NOT NULL DEFAULT 'pending', requested_by TEXT NOT NULL, reviewed_by TEXT NOT NULL DEFAULT '', review_note TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL, reviewed_at TEXT DEFAULT '');
+  CREATE TABLE IF NOT EXISTS public.search_events (id BIGINT GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY, query TEXT NOT NULL, result_count INTEGER NOT NULL DEFAULT 0, source TEXT NOT NULL DEFAULT 'storefront', created_at TEXT NOT NULL);
+  CREATE TABLE IF NOT EXISTS public.zalo_message_logs (id BIGINT GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY, order_id TEXT NOT NULL DEFAULT '', phone TEXT NOT NULL DEFAULT '', template_key TEXT NOT NULL, content TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'queued', actor TEXT NOT NULL, created_at TEXT NOT NULL);
+`;
+
+function ensureSqliteColumns(raw, table, columns) {
+  const existing = new Set(raw.prepare(`PRAGMA table_info(${table})`).all().map(c => c.name));
   for (const [name, ddl] of columns) {
-    if (!existing.has(name)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${name} ${ddl}`);
+    if (!existing.has(name)) raw.exec(`ALTER TABLE ${table} ADD COLUMN ${name} ${ddl}`);
   }
 }
 
@@ -66,291 +363,213 @@ export const defaultStoreSettings = {
   ],
 };
 
-export function openDatabase(path = './data/store.sqlite') {
-  if (path !== ':memory:') mkdirSync(dirname(resolve(path)), { recursive: true });
-  const db = new DatabaseSync(path);
-  db.exec(`PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000;
-    CREATE TABLE IF NOT EXISTS products (id TEXT PRIMARY KEY, data TEXT NOT NULL, stock INTEGER NOT NULL CHECK(stock >= 0));
-    CREATE TABLE IF NOT EXISTS sessions (token_hash TEXT PRIMARY KEY, created_at INTEGER NOT NULL);
-    CREATE TABLE IF NOT EXISTS orders (id TEXT PRIMARY KEY, session_hash TEXT NOT NULL REFERENCES sessions(token_hash), request_key TEXT NOT NULL, data TEXT NOT NULL, created_at TEXT NOT NULL, UNIQUE(session_hash, request_key));
-    CREATE TABLE IF NOT EXISTS audit_log (id INTEGER PRIMARY KEY, actor TEXT NOT NULL, action TEXT NOT NULL, target TEXT NOT NULL, detail TEXT NOT NULL, created_at TEXT NOT NULL);
-    CREATE TABLE IF NOT EXISTS admin_users (email TEXT PRIMARY KEY, password_hash TEXT NOT NULL, salt TEXT NOT NULL);
-    CREATE TABLE IF NOT EXISTS admin_sessions (token_hash TEXT PRIMARY KEY, email TEXT NOT NULL REFERENCES admin_users(email), expires_at INTEGER NOT NULL);
-    CREATE TABLE IF NOT EXISTS admin_revoked_tokens (token_hash TEXT PRIMARY KEY, expires_at INTEGER NOT NULL);
+function createSqliteAdapter(raw) {
+  let txQueue = Promise.resolve();
+  const baseOps = {
+    dialect: 'sqlite',
+    async get(sql, ...params) {
+      return raw.prepare(sql).get(...params);
+    },
+    async all(sql, ...params) {
+      return raw.prepare(sql).all(...params);
+    },
+    async run(sql, ...params) {
+      const res = raw.prepare(sql).run(...params);
+      return { changes: Number(res.changes ?? 0) };
+    },
+    async exec(sql) {
+      raw.exec(sql);
+    },
+  };
+  return {
+    ...baseOps,
+    transaction(fn) {
+      const next = txQueue.then(async () => {
+        raw.exec('BEGIN IMMEDIATE');
+        try {
+          const out = await fn(baseOps);
+          raw.exec('COMMIT');
+          return out;
+        } catch (err) {
+          raw.exec('ROLLBACK');
+          throw err;
+        }
+      });
+      txQueue = next.catch(() => {});
+      return next;
+    },
+    async healthLabel() {
+      return raw.prepare('PRAGMA journal_mode').get()?.journal_mode || 'sqlite';
+    },
+    async close() {
+      raw.close();
+    },
+  };
+}
 
-    CREATE TABLE IF NOT EXISTS categories (
-      id TEXT PRIMARY KEY,
-      name TEXT NOT NULL,
-      subtitle TEXT NOT NULL,
-      image TEXT NOT NULL,
-      sort_order INTEGER NOT NULL DEFAULT 0,
-      active INTEGER NOT NULL DEFAULT 1
-    );
-    CREATE TABLE IF NOT EXISTS promotions (
-      code TEXT PRIMARY KEY,
-      title TEXT NOT NULL,
-      type TEXT NOT NULL DEFAULT 'percent',
-      percent INTEGER NOT NULL DEFAULT 0,
-      fixed_amount INTEGER NOT NULL DEFAULT 0,
-      minimum INTEGER NOT NULL DEFAULT 0,
-      maximum INTEGER NOT NULL DEFAULT 0,
-      starts_at TEXT DEFAULT '',
-      expires_at TEXT DEFAULT '',
-      max_uses INTEGER NOT NULL DEFAULT 0,
-      max_per_phone INTEGER NOT NULL DEFAULT 0,
-      category_ids TEXT NOT NULL DEFAULT '[]',
-      active INTEGER NOT NULL DEFAULT 1,
-      created_at TEXT NOT NULL
-    );
-    CREATE TABLE IF NOT EXISTS store_settings (
-      key TEXT PRIMARY KEY,
-      value TEXT NOT NULL,
-      updated_at TEXT NOT NULL
-    );
-    CREATE TABLE IF NOT EXISTS branches (
-      id TEXT PRIMARY KEY,
-      name TEXT NOT NULL,
-      address TEXT NOT NULL,
-      phone TEXT NOT NULL DEFAULT '',
-      areas TEXT NOT NULL DEFAULT '[]',
-      is_default INTEGER NOT NULL DEFAULT 0,
-      active INTEGER NOT NULL DEFAULT 1
-    );
-    CREATE TABLE IF NOT EXISTS branch_inventory (
-      branch_id TEXT NOT NULL REFERENCES branches(id),
-      product_id TEXT NOT NULL REFERENCES products(id),
-      stock INTEGER NOT NULL DEFAULT 0 CHECK(stock >= 0),
-      PRIMARY KEY (branch_id, product_id)
-    );
-    CREATE TABLE IF NOT EXISTS stock_movements (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      product_id TEXT NOT NULL,
-      branch_id TEXT NOT NULL DEFAULT 'main',
-      type TEXT NOT NULL,
-      delta INTEGER NOT NULL,
-      before_stock INTEGER NOT NULL,
-      after_stock INTEGER NOT NULL,
-      unit_cost INTEGER NOT NULL DEFAULT 0,
-      reference_type TEXT NOT NULL DEFAULT '',
-      reference_id TEXT NOT NULL DEFAULT '',
-      reason TEXT NOT NULL DEFAULT '',
-      actor TEXT NOT NULL,
-      created_at TEXT NOT NULL
-    );
-    CREATE TABLE IF NOT EXISTS inventory_batches (
-      id TEXT PRIMARY KEY,
-      product_id TEXT NOT NULL,
-      branch_id TEXT NOT NULL DEFAULT 'main',
-      batch_code TEXT NOT NULL,
-      storage_mode TEXT NOT NULL DEFAULT 'chilled',
-      received_at TEXT NOT NULL,
-      expires_at TEXT NOT NULL,
-      initial_qty INTEGER NOT NULL,
-      remaining_qty INTEGER NOT NULL CHECK(remaining_qty >= 0),
-      cost_price INTEGER NOT NULL DEFAULT 0,
-      supplier_id TEXT NOT NULL DEFAULT '',
-      note TEXT NOT NULL DEFAULT '',
-      created_at TEXT NOT NULL
-    );
-    CREATE TABLE IF NOT EXISTS stocktakes (
-      id TEXT PRIMARY KEY,
-      branch_id TEXT NOT NULL DEFAULT 'main',
-      title TEXT NOT NULL,
-      status TEXT NOT NULL DEFAULT 'draft',
-      items TEXT NOT NULL,
-      total_variance INTEGER NOT NULL DEFAULT 0,
-      variance_value INTEGER NOT NULL DEFAULT 0,
-      note TEXT NOT NULL DEFAULT '',
-      created_by TEXT NOT NULL,
-      approved_by TEXT NOT NULL DEFAULT '',
-      created_at TEXT NOT NULL,
-      finalized_at TEXT DEFAULT ''
-    );
-    CREATE TABLE IF NOT EXISTS stock_transfers (
-      id TEXT PRIMARY KEY,
-      from_branch TEXT NOT NULL,
-      to_branch TEXT NOT NULL,
-      status TEXT NOT NULL DEFAULT 'pending',
-      items TEXT NOT NULL,
-      note TEXT NOT NULL DEFAULT '',
-      created_by TEXT NOT NULL,
-      created_at TEXT NOT NULL,
-      completed_at TEXT DEFAULT ''
-    );
-    CREATE TABLE IF NOT EXISTS suppliers (
-      id TEXT PRIMARY KEY,
-      name TEXT NOT NULL,
-      contact_name TEXT NOT NULL DEFAULT '',
-      phone TEXT NOT NULL DEFAULT '',
-      email TEXT NOT NULL DEFAULT '',
-      address TEXT NOT NULL DEFAULT '',
-      payment_terms TEXT NOT NULL DEFAULT 'COD',
-      rating REAL NOT NULL DEFAULT 5,
-      active INTEGER NOT NULL DEFAULT 1,
-      note TEXT NOT NULL DEFAULT '',
-      created_at TEXT NOT NULL
-    );
-    CREATE TABLE IF NOT EXISTS purchase_orders (
-      id TEXT PRIMARY KEY,
-      supplier_id TEXT NOT NULL,
-      branch_id TEXT NOT NULL DEFAULT 'main',
-      status TEXT NOT NULL DEFAULT 'draft',
-      items TEXT NOT NULL,
-      total_cost INTEGER NOT NULL DEFAULT 0,
-      paid_amount INTEGER NOT NULL DEFAULT 0,
-      note TEXT NOT NULL DEFAULT '',
-      created_by TEXT NOT NULL,
-      created_at TEXT NOT NULL,
-      received_at TEXT DEFAULT ''
-    );
-    CREATE TABLE IF NOT EXISTS order_returns (
-      id TEXT PRIMARY KEY,
-      order_id TEXT NOT NULL,
-      type TEXT NOT NULL DEFAULT 'refund',
-      items TEXT NOT NULL,
-      refund_amount INTEGER NOT NULL DEFAULT 0,
-      restock INTEGER NOT NULL DEFAULT 0,
-      reason TEXT NOT NULL,
-      status TEXT NOT NULL DEFAULT 'pending',
-      created_by TEXT NOT NULL,
-      resolved_by TEXT NOT NULL DEFAULT '',
-      created_at TEXT NOT NULL,
-      resolved_at TEXT DEFAULT ''
-    );
-    CREATE TABLE IF NOT EXISTS cod_reconciliations (
-      id TEXT PRIMARY KEY,
-      shipper_name TEXT NOT NULL DEFAULT '',
-      order_ids TEXT NOT NULL,
-      expected_amount INTEGER NOT NULL,
-      actual_amount INTEGER NOT NULL,
-      variance INTEGER NOT NULL DEFAULT 0,
-      note TEXT NOT NULL DEFAULT '',
-      status TEXT NOT NULL DEFAULT 'closed',
-      actor TEXT NOT NULL,
-      created_at TEXT NOT NULL
-    );
-    CREATE TABLE IF NOT EXISTS customer_notes (
-      phone TEXT PRIMARY KEY,
-      tags TEXT NOT NULL DEFAULT '[]',
-      note TEXT NOT NULL DEFAULT '',
-      risk_override TEXT NOT NULL DEFAULT '',
-      updated_by TEXT NOT NULL,
-      updated_at TEXT NOT NULL
-    );
-    CREATE TABLE IF NOT EXISTS support_tickets (
-      id TEXT PRIMARY KEY,
-      order_id TEXT NOT NULL DEFAULT '',
-      customer_phone TEXT NOT NULL DEFAULT '',
-      customer_name TEXT NOT NULL DEFAULT '',
-      category TEXT NOT NULL DEFAULT 'quality',
-      priority TEXT NOT NULL DEFAULT 'normal',
-      status TEXT NOT NULL DEFAULT 'open',
-      subject TEXT NOT NULL,
-      description TEXT NOT NULL DEFAULT '',
-      assignee TEXT NOT NULL DEFAULT '',
-      resolution TEXT NOT NULL DEFAULT '',
-      created_at TEXT NOT NULL,
-      updated_at TEXT NOT NULL
-    );
-    CREATE TABLE IF NOT EXISTS product_reviews (
-      id TEXT PRIMARY KEY,
-      product_id TEXT NOT NULL,
-      customer_name TEXT NOT NULL,
-      rating INTEGER NOT NULL,
-      comment TEXT NOT NULL,
-      status TEXT NOT NULL DEFAULT 'approved',
-      reply TEXT NOT NULL DEFAULT '',
-      replied_by TEXT NOT NULL DEFAULT '',
-      created_at TEXT NOT NULL
-    );
-    CREATE TABLE IF NOT EXISTS loyalty_ledger (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      phone TEXT NOT NULL,
-      points_delta INTEGER NOT NULL,
-      reason TEXT NOT NULL,
-      reference_id TEXT NOT NULL DEFAULT '',
-      actor TEXT NOT NULL,
-      created_at TEXT NOT NULL
-    );
-    CREATE TABLE IF NOT EXISTS approvals (
-      id TEXT PRIMARY KEY,
-      action_type TEXT NOT NULL,
-      title TEXT NOT NULL,
-      payload TEXT NOT NULL,
-      impact_amount INTEGER NOT NULL DEFAULT 0,
-      status TEXT NOT NULL DEFAULT 'pending',
-      requested_by TEXT NOT NULL,
-      reviewed_by TEXT NOT NULL DEFAULT '',
-      review_note TEXT NOT NULL DEFAULT '',
-      created_at TEXT NOT NULL,
-      reviewed_at TEXT DEFAULT ''
-    );
-    CREATE TABLE IF NOT EXISTS search_events (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      query TEXT NOT NULL,
-      result_count INTEGER NOT NULL DEFAULT 0,
-      source TEXT NOT NULL DEFAULT 'storefront',
-      created_at TEXT NOT NULL
-    );
-    CREATE TABLE IF NOT EXISTS zalo_message_logs (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      order_id TEXT NOT NULL DEFAULT '',
-      phone TEXT NOT NULL DEFAULT '',
-      template_key TEXT NOT NULL,
-      content TEXT NOT NULL,
-      status TEXT NOT NULL DEFAULT 'queued',
-      actor TEXT NOT NULL,
-      created_at TEXT NOT NULL
-    );
-  `);
+function createPgAdapter(pool) {
+  const wrapRunner = (runner) => ({
+    dialect: 'postgres',
+    async get(sql, ...params) {
+      const r = await runner.query(toPgSql(sql), params);
+      return r.rows[0];
+    },
+    async all(sql, ...params) {
+      const r = await runner.query(toPgSql(sql), params);
+      return r.rows;
+    },
+    async run(sql, ...params) {
+      const r = await runner.query(toPgSql(sql), params);
+      return { changes: r.rowCount ?? 0 };
+    },
+    async exec(sql) {
+      await runner.query(sql);
+    },
+  });
+  const baseOps = wrapRunner(pool);
+  return {
+    ...baseOps,
+    async transaction(fn) {
+      const client = await pool.connect();
+      const tx = wrapRunner(client);
+      try {
+        await client.query('BEGIN');
+        const out = await fn(tx);
+        await client.query('COMMIT');
+        return out;
+      } catch (err) {
+        await client.query('ROLLBACK').catch(() => {});
+        throw err;
+      } finally {
+        client.release();
+      }
+    },
+    async healthLabel() {
+      await pool.query('SELECT 1');
+      return 'supabase-postgres';
+    },
+    async close() {
+      await pool.end();
+    },
+  };
+}
 
-  ensureColumns(db, 'admin_users', [
+async function seedDatabaseIfEmpty(db) {
+  const row = await db.get('SELECT COUNT(*) AS count FROM store_settings');
+  if (Number(row?.count || 0) > 0) return;
+
+  const now = new Date().toISOString();
+  await db.transaction(async (tx) => {
+    const again = await tx.get('SELECT COUNT(*) AS count FROM store_settings');
+    if (Number(again?.count || 0) > 0) return;
+
+    for (const p of defaultProducts) {
+      await tx.run('INSERT INTO products (id, data, stock) VALUES (?, ?, ?) ON CONFLICT DO NOTHING', p.id, JSON.stringify(p), p.stock);
+    }
+    for (let idx = 0; idx < defaultCategories.length; idx++) {
+      const c = defaultCategories[idx];
+      await tx.run(
+        'INSERT INTO categories (id, name, subtitle, image, sort_order, active) VALUES (?, ?, ?, ?, ?, 1) ON CONFLICT DO NOTHING',
+        c.id, c.name, c.subtitle, c.image, idx,
+      );
+    }
+    for (const promo of defaultPromotions) {
+      await tx.run(
+        `INSERT INTO promotions (code, title, type, percent, fixed_amount, minimum, maximum, starts_at, expires_at, max_uses, max_per_phone, category_ids, active, created_at)
+         VALUES (?, ?, 'percent', ?, 0, ?, ?, '', '', 0, 0, '[]', 1, ?) ON CONFLICT DO NOTHING`,
+        promo.code, promo.title, promo.percent, promo.minimum, promo.maximum, now,
+      );
+    }
+    await tx.run(
+      `INSERT INTO branches (id, name, address, phone, areas, is_default, active)
+       VALUES ('main', 'Kho Trung Tâm KONNI MART', '12 Nguyễn Huệ, Quận 1, TP. Hồ Chí Minh', '1900 6868', '[]', 1, 1) ON CONFLICT DO NOTHING`,
+    );
+    for (const [k, v] of Object.entries(defaultStoreSettings)) {
+      await tx.run(
+        'INSERT INTO store_settings (key, value, updated_at) VALUES (?, ?, ?) ON CONFLICT DO NOTHING',
+        k, JSON.stringify(v), now,
+      );
+    }
+  });
+}
+
+export function resolveDatabaseTarget(env = process.env, fallback = './data/store.sqlite') {
+  return (
+    env.DATABASE_URL ||
+    env.POSTGRES_URL ||
+    env.POSTGRES_PRISMA_URL ||
+    env.SUPABASE_DB_URL ||
+    env.POSTGRES_URL_NON_POOLING ||
+    env.DATABASE_PATH ||
+    fallback
+  );
+}
+
+export function buildPgPoolConfig(rawUrl) {
+  const trimmed = String(rawUrl || '').trim();
+  const parsed = new URL(trimmed);
+  const sslDisabled = parsed.searchParams.get('sslmode') === 'disable' || /localhost|127\.0\.0\.1/i.test(parsed.hostname);
+  parsed.searchParams.delete('sslmode');
+  return {
+    connectionString: parsed.toString(),
+    max: 5,
+    idleTimeoutMillis: 20000,
+    connectionTimeoutMillis: 10000,
+    ...(!sslDisabled ? { ssl: { rejectUnauthorized: false } } : {}),
+  };
+}
+
+export async function openDatabase(target = resolveDatabaseTarget()) {
+  const str = String(target || './data/store.sqlite').trim();
+  if (/^postgres(ql)?:\/\//i.test(str)) {
+    const pool = new Pool(buildPgPoolConfig(str));
+    const db = createPgAdapter(pool);
+    const reg = await db.get("SELECT to_regclass('public.store_settings') AS tbl");
+    if (!reg?.tbl) {
+      await db.exec(PG_SCHEMA);
+    }
+    await seedDatabaseIfEmpty(db);
+    return db;
+  }
+
+  if (str !== ':memory:') mkdirSync(dirname(resolve(str)), { recursive: true });
+  const raw = new DatabaseSync(str);
+  raw.exec(SQLITE_SCHEMA);
+  ensureSqliteColumns(raw, 'admin_users', [
     ['name', "TEXT NOT NULL DEFAULT 'Quản trị viên'"],
     ['role', "TEXT NOT NULL DEFAULT 'owner'"],
     ['active', 'INTEGER NOT NULL DEFAULT 1'],
     ['created_at', "TEXT NOT NULL DEFAULT ''"],
     ['sessions_valid_after', 'INTEGER NOT NULL DEFAULT 0'],
   ]);
-  ensureColumns(db, 'admin_sessions', [
+  ensureSqliteColumns(raw, 'admin_sessions', [
     ['created_at', 'INTEGER NOT NULL DEFAULT 0'],
     ['user_agent', "TEXT NOT NULL DEFAULT ''"],
   ]);
-
-  const now = new Date().toISOString();
-  const insertProduct = db.prepare('INSERT OR IGNORE INTO products (id, data, stock) VALUES (?, ?, ?)');
-  for (const p of defaultProducts) insertProduct.run(p.id, JSON.stringify(p), p.stock);
-
-  const insertCat = db.prepare('INSERT OR IGNORE INTO categories (id, name, subtitle, image, sort_order, active) VALUES (?, ?, ?, ?, ?, 1)');
-  defaultCategories.forEach((c, idx) => insertCat.run(c.id, c.name, c.subtitle, c.image, idx));
-
-  const insertPromo = db.prepare(`INSERT OR IGNORE INTO promotions (code, title, type, percent, fixed_amount, minimum, maximum, starts_at, expires_at, max_uses, max_per_phone, category_ids, active, created_at)
-    VALUES (?, ?, 'percent', ?, 0, ?, ?, '', '', 0, 0, '[]', 1, ?)`);
-  for (const promo of defaultPromotions) insertPromo.run(promo.code, promo.title, promo.percent, promo.minimum, promo.maximum, now);
-
-  db.prepare(`INSERT OR IGNORE INTO branches (id, name, address, phone, areas, is_default, active) VALUES ('main', 'Kho Trung Tâm KONNI MART', '12 Nguyễn Huệ, Quận 1, TP. Hồ Chí Minh', '1900 6868', '[]', 1, 1)`).run();
-
-  const insertSetting = db.prepare('INSERT OR IGNORE INTO store_settings (key, value, updated_at) VALUES (?, ?, ?)');
-  for (const [k, v] of Object.entries(defaultStoreSettings)) insertSetting.run(k, JSON.stringify(v), now);
-
+  const db = createSqliteAdapter(raw);
+  await seedDatabaseIfEmpty(db);
   return db;
 }
 
-export function listProducts(db) {
-  return db.prepare('SELECT data, stock FROM products').all().map(row => ({ ...JSON.parse(row.data), stock: row.stock }));
+export async function listProducts(db) {
+  const rows = await db.all('SELECT data, stock FROM products');
+  return rows.map(row => ({ ...JSON.parse(row.data), stock: row.stock }));
 }
 
-export function listCategories(db, includeInactive = false) {
+export async function listCategories(db, includeInactive = false) {
   const sql = includeInactive
-    ? 'SELECT id, name, subtitle, image, sort_order AS sortOrder, active FROM categories ORDER BY sort_order ASC, name ASC'
-    : 'SELECT id, name, subtitle, image, sort_order AS sortOrder, active FROM categories WHERE active = 1 ORDER BY sort_order ASC, name ASC';
-  return db.prepare(sql).all().map(c => ({ ...c, active: Boolean(c.active) }));
+    ? 'SELECT id, name, subtitle, image, sort_order AS "sortOrder", active FROM categories ORDER BY sort_order ASC, name ASC'
+    : 'SELECT id, name, subtitle, image, sort_order AS "sortOrder", active FROM categories WHERE active = 1 ORDER BY sort_order ASC, name ASC';
+  const rows = await db.all(sql);
+  return rows.map(c => ({ ...c, active: Boolean(c.active) }));
 }
 
-export function listPromotions(db, includeInactive = false) {
+export async function listPromotions(db, includeInactive = false) {
   const sql = includeInactive
     ? 'SELECT * FROM promotions ORDER BY created_at DESC, code ASC'
     : 'SELECT * FROM promotions WHERE active = 1 ORDER BY created_at DESC, code ASC';
-  return db.prepare(sql).all().map(p => ({
+  const rows = await db.all(sql);
+  return rows.map(p => ({
     code: p.code,
     title: p.title,
     type: p.type,
@@ -368,20 +587,22 @@ export function listPromotions(db, includeInactive = false) {
   }));
 }
 
-export function getStoreSetting(db, key, fallback = null) {
-  const row = db.prepare('SELECT value FROM store_settings WHERE key = ?').get(key);
+export async function getStoreSetting(db, key, fallback = null) {
+  const row = await db.get('SELECT value FROM store_settings WHERE key = ?', key);
   if (!row) return fallback;
   try { return JSON.parse(row.value); } catch { return fallback; }
 }
 
-export function setStoreSetting(db, key, value) {
+export async function setStoreSetting(db, key, value) {
   const now = new Date().toISOString();
-  db.prepare('INSERT INTO store_settings (key, value, updated_at) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at')
-    .run(key, JSON.stringify(value), now);
+  await db.run(
+    'INSERT INTO store_settings (key, value, updated_at) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at',
+    key, JSON.stringify(value), now,
+  );
   return value;
 }
 
-export function recordStockMovement(db, {
+export async function recordStockMovement(db, {
   productId,
   branchId = 'main',
   type,
@@ -394,7 +615,9 @@ export function recordStockMovement(db, {
   reason = '',
   actor,
 }) {
-  db.prepare(`INSERT INTO stock_movements (product_id, branch_id, type, delta, before_stock, after_stock, unit_cost, reference_type, reference_id, reason, actor, created_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-    .run(productId, branchId, type, delta, beforeStock, afterStock, unitCost, referenceType, referenceId, reason, actor, new Date().toISOString());
+  await db.run(
+    `INSERT INTO stock_movements (product_id, branch_id, type, delta, before_stock, after_stock, unit_cost, reference_type, reference_id, reason, actor, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    productId, branchId, type, delta, beforeStock, afterStock, unitCost, referenceType, referenceId, reason, actor, new Date().toISOString(),
+  );
 }

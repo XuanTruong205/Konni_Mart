@@ -5,7 +5,7 @@ import { createApp } from './app.mjs';
 import { openDatabase, listProducts } from './db.mjs';
 import { setAdmin } from './admin-auth.mjs';
 
-const db = openDatabase(':memory:');
+const db = await openDatabase(':memory:');
 const server = createApp({ db, limits: false }).listen(0, '127.0.0.1');
 let base, ownerToken, warehouseToken, ordersToken, guestToken, orderId;
 
@@ -53,7 +53,7 @@ before(async () => {
 
 after(async () => {
   await new Promise(resolve => server.close(resolve));
-  db.close();
+  await db.close();
 });
 
 test('RBAC blocks unauthorized endpoints and masks PII for warehouse staff', async () => {
@@ -73,7 +73,7 @@ test('RBAC blocks unauthorized endpoints and masks PII for warehouse staff', asy
 });
 
 test('maker-checker approval is required for large warehouse adjustments and executes on owner approval', async () => {
-  const before = listProducts(db).find(p => p.id === 'carrot').stock;
+  const before = (await listProducts(db)).find(p => p.id === 'carrot').stock;
   const reqRes = await call('/admin/inventory/adjust', {
     method: 'POST',
     auth: warehouseToken,
@@ -81,7 +81,7 @@ test('maker-checker approval is required for large warehouse adjustments and exe
   });
   assert.equal(reqRes.status, 202);
   assert.equal(reqRes.data.approvalRequired, true);
-  assert.equal(listProducts(db).find(p => p.id === 'carrot').stock, before);
+  assert.equal((await listProducts(db)).find(p => p.id === 'carrot').stock, before);
 
   // Warehouse staff cannot approve
   assert.equal((await call(`/admin/approvals/${reqRes.data.approvalId}/review`, {
@@ -97,7 +97,7 @@ test('maker-checker approval is required for large warehouse adjustments and exe
     body: { decision: 'approved', note: 'Đã kiểm tra phiếu nhập' },
   });
   assert.equal(aprRes.status, 200);
-  assert.equal(listProducts(db).find(p => p.id === 'carrot').stock, before + 40);
+  assert.equal((await listProducts(db)).find(p => p.id === 'carrot').stock, before + 40);
 
   const movements = await call('/admin/inventory/movements?productId=carrot');
   assert.ok(movements.data.some(m => m.reference_id === reqRes.data.approvalId && m.delta === 40));
@@ -152,14 +152,14 @@ test('suppliers, purchase order receiving, batches, markdown, stocktake and cate
   });
   assert.equal(po.status, 201);
 
-  const stockBefore = listProducts(db).find(p => p.id === 'broccoli').stock;
+  const stockBefore = (await listProducts(db)).find(p => p.id === 'broccoli').stock;
   const recv = await call(`/admin/purchase-orders/${po.data.id}/receive`, {
     method: 'POST',
     body: { receivedItems: [{ productId: 'broccoli', qty: 15, expiresAt: '2026-12-03' }] },
   });
   assert.equal(recv.status, 200);
   assert.equal(recv.data.status, 'received');
-  assert.equal(listProducts(db).find(p => p.id === 'broccoli').stock, stockBefore + 15);
+  assert.equal((await listProducts(db)).find(p => p.id === 'broccoli').stock, stockBefore + 15);
 
   const batches = await call('/admin/batches');
   const lot = batches.data.find(b => b.product_id === 'broccoli');
@@ -173,7 +173,7 @@ test('suppliers, purchase order receiving, batches, markdown, stocktake and cate
   });
   assert.equal(st.status, 201);
   assert.equal((await call(`/admin/stocktakes/${st.data.id}/finalize`, { method: 'POST' })).status, 200);
-  assert.equal(listProducts(db).find(p => p.id === 'apple').stock, 25);
+  assert.equal((await listProducts(db)).find(p => p.id === 'apple').stock, 25);
 });
 
 test('promotions simulator, CRM, overview financials, reports and CSV export', async () => {
@@ -211,7 +211,7 @@ test('promotions simulator, CRM, overview financials, reports and CSV export', a
   assert.match(csvText, /Mã đơn/);
 
   // Returns create + bulk approve with restock
-  const retStockBefore = listProducts(db).find(p => p.id === 'tomato').stock;
+  const retStockBefore = (await listProducts(db)).find(p => p.id === 'tomato').stock;
   const ret = await call('/admin/returns', {
     method: 'POST',
     auth: ordersToken,
@@ -226,5 +226,5 @@ test('promotions simulator, CRM, overview financials, reports and CSV export', a
   });
   assert.equal(bulk.status, 200);
   assert.deepEqual(bulk.data.updated, [ret.data.id]);
-  assert.equal(listProducts(db).find(p => p.id === 'tomato').stock, retStockBefore + 1);
+  assert.equal((await listProducts(db)).find(p => p.id === 'tomato').stock, retStockBefore + 1);
 });
