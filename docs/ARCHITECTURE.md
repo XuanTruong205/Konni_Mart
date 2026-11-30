@@ -83,6 +83,8 @@ Quote có fingerprint SHA-256 của dòng hàng/giá/phí/giảm giá. Client g�
 Client lưu tạm request key và payload trước khi gửi đơn. Khi mất phản hồi hoặc tải lại, tra `order-requests/:key` theo đúng token phiên. Nếu đơn tồn tại thì khôi phục kết quả; nếu chưa thấy thì cho gửi lại cùng key. Không tạo token mới hoặc xóa giỏ khi kết quả chưa rõ. Payload tạm chứa thông tin người nhận, được giữ đến khi xác định kết quả; bản nháp checkout thường chỉ nằm trong session storage. Nếu mất/hết hạn token trong lúc chưa rõ kết quả, cần cửa hàng đối soát qua mã yêu cầu; không tự tạo đơn mới.
 
 Ngừng bán là cờ `active=false`, không xóa sản phẩm hay dữ liệu snapshot trong đơn. Nhật ký trạng thái nằm trong snapshot đơn và bảng audit. Mua lại kiểm tra catalogue hiện tại, báo món hết/ngừng bán hoặc giá khác, không dùng giá đơn cũ.
+
+Người mua có thể chủ động chọn lưu người nhận cho lần sau. Chỉ sau khi đặt thành công, tên/điện thoại/địa chỉ và tên vùng được lưu cục bộ tối đa 30 ngày; không lưu ghi chú, mã xác minh hoặc khung giờ. Khi đọc lại, client kiểm tra hạn/kiểu dữ liệu và bỏ bản ghi không hợp lệ/hết hạn. Thông tin này không dùng làm danh tính hoặc quyền truy cập đơn. Có thể sửa/xóa ở checkout, bỏ chọn lưu cũng xóa bản ghi đã nhớ. Bản nháp 2 giờ vẫn tách riêng; đơn thành công xóa bản nháp, kể cả khi người nhận đã được nhớ. Khi mở lại checkout, ưu tiên bản nháp đang nhập rồi mới dùng người nhận đã lưu. Địa chỉ v1 vẫn cần xác minh và chọn khung giờ mới; không dùng lại kết quả xác minh cũ.
 - Chưa có dịch vụ gửi thông báo, tích hợp đơn vị vận chuyển hoặc cổng thanh toán; chỉ COD.
 
 ## Kiểm thử

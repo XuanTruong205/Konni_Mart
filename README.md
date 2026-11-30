@@ -35,6 +35,7 @@ Kiểm thử trình duyệt cần `npx playwright install chromium` một lần.
 - Chi tiết: ảnh, xuất xứ, quy cách, tồn kho, yêu thích, thêm giỏ.
 - Giỏ: thêm/bớt/xóa, lưu trên thiết bị, mã VUON10, phí giao hàng tính từ máy chủ.
 - Checkout: kiểm tra thông tin nhận hàng, đặt COD, thông báo kết quả.
+- Checkout nhanh: ba ô chính, ghi chú mở khi cần; tùy chọn nhớ người nhận trên thiết bị 30 ngày sau đơn thành công. Lần sau hiện thẻ người nhận có sửa/xóa, không dùng lại ghi chú hoặc xác minh giao hàng cũ.
 - Đơn hàng: lịch sử theo phiên và trạng thái giao hàng.
 - Giao hàng v1 (mặc định tắt): API vùng/phí, danh sách địa chỉ cửa hàng xác nhận, khung giờ có sức chứa và báo giá có hạn. Xem `docs/STOREFRONT_DELIVERY_API.md` để cấu hình bằng API Admin và bật sau kiểm thử; không phải xác minh GPS.
 - Tài khoản: lấy tên/ảnh Zalo theo yêu cầu; không giả lập đăng nhập Zalo.

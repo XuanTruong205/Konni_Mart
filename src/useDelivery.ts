@@ -2,7 +2,7 @@ import {useCallback,useEffect,useRef,useState} from 'react';
 import {deliveryApi,deliveryDate,deliveryMode,type DeliveryArea,type DeliverySelection,type DeliverySlot,type Verification,type VerifiedAddress} from './services/delivery';
 import type {Catalog} from './types';
 
-export default function useDelivery(catalog:Catalog|null,address:string,open:boolean,online:boolean){
+export default function useDelivery(catalog:Catalog|null,address:string,open:boolean,online:boolean,preferredArea=''){
   const mode=deliveryMode(catalog);
   const [areas,setAreas]=useState<DeliveryArea[]>([]);
   const [areaId,setArea]=useState('');
@@ -25,9 +25,9 @@ export default function useDelivery(catalog:Catalog|null,address:string,open:boo
   useEffect(()=>{
     if(!open||mode!=='v1')return;
     let active=true;setAreasLoading(true);
-    deliveryApi.areas().then(data=>{if(active){setAreas(data.areas.filter(a=>a.active));setError('');}}).catch(e=>{if(active){setAreas([]);setError(e.message);}}).finally(()=>{if(active)setAreasLoading(false);});
+    deliveryApi.areas().then(data=>{if(active){setAreas(data.areas.filter(a=>a.active));setArea(current=>current||data.areas.find(a=>a.active&&a.name===preferredArea)?.id||'');setError('');}}).catch(e=>{if(active){setAreas([]);setError(e.message);}}).finally(()=>{if(active)setAreasLoading(false);});
     return()=>{active=false;};
-  },[mode,open,tick,online]);
+  },[mode,open,tick,online,preferredArea]);
   const verified=accepted?.key===key&&Date.parse(accepted.value.expiresAt)>now&&accepted.value.areaId===areaId?accepted.value:null;
   const area=areas.find(a=>a.id===areaId);
   const verifiedId=verified?.verificationId;
