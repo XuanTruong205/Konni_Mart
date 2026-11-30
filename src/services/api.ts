@@ -87,5 +87,14 @@ export const api = {
   productReviews: (id: string) => request<PublicReview[]>(`/products/${encodeURIComponent(id)}/reviews`, {}, false),
   submitReview: (id: string, body: { customerName: string; rating: number; comment: string }) => request<PublicReview>(`/products/${encodeURIComponent(id)}/reviews`, { method: 'POST', body: JSON.stringify(body) }),
 };
-export const adminRequest = <T,>(key: string, path: string, options: RequestInit = {}) => request<T>(`/admin${path}`, { ...options, headers: { Authorization: `Bearer ${key}` } }, false);
+export const adminRequest = async <T,>(key: string, path: string, options: RequestInit = {}) => {
+  try {
+    return await request<T>(`/admin${path}`, { ...options, headers: { Authorization: `Bearer ${key}` } }, false);
+  } catch (e) {
+    if (e instanceof ApiError && e.status === 401 && path !== '/login' && path !== '/change-password') {
+      window.dispatchEvent(new CustomEvent('km-admin-session-expired', { detail: e.message }));
+    }
+    throw e;
+  }
+};
 export const adminLogin = (email:string,password:string) => request<{token:string;email:string;expiresAt:number}>('/admin/login',{method:'POST',body:JSON.stringify({email:email.trim(),password})},false);

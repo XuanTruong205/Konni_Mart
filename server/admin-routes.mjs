@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import {
   ADMIN_ROLES,
+  buildAdminProofCookie,
   hasPermission,
   listAdminSessions,
   listAdminUsers,
@@ -99,6 +100,8 @@ export function mountAdminRoutes(app, { db, audit, changeStatus, quote, emitZalo
     await setAdmin(db, req.adminEmail, newPassword, { role: req.adminRole, name: req.adminName });
     const fresh = await loginAdmin(db, req.adminEmail, newPassword, req.get('user-agent') || '');
     audit(req.adminEmail, 'admin.password_changed', req.adminEmail);
+    const proofCookie = buildAdminProofCookie(req, fresh);
+    if (proofCookie) res.setHeader('Set-Cookie', proofCookie);
     res.json(fresh);
   });
 

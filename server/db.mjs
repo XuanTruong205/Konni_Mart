@@ -76,6 +76,7 @@ export function openDatabase(path = './data/store.sqlite') {
     CREATE TABLE IF NOT EXISTS audit_log (id INTEGER PRIMARY KEY, actor TEXT NOT NULL, action TEXT NOT NULL, target TEXT NOT NULL, detail TEXT NOT NULL, created_at TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS admin_users (email TEXT PRIMARY KEY, password_hash TEXT NOT NULL, salt TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS admin_sessions (token_hash TEXT PRIMARY KEY, email TEXT NOT NULL REFERENCES admin_users(email), expires_at INTEGER NOT NULL);
+    CREATE TABLE IF NOT EXISTS admin_revoked_tokens (token_hash TEXT PRIMARY KEY, expires_at INTEGER NOT NULL);
 
     CREATE TABLE IF NOT EXISTS categories (
       id TEXT PRIMARY KEY,
@@ -308,6 +309,7 @@ export function openDatabase(path = './data/store.sqlite') {
     ['role', "TEXT NOT NULL DEFAULT 'owner'"],
     ['active', 'INTEGER NOT NULL DEFAULT 1'],
     ['created_at', "TEXT NOT NULL DEFAULT ''"],
+    ['sessions_valid_after', 'INTEGER NOT NULL DEFAULT 0'],
   ]);
   ensureColumns(db, 'admin_sessions', [
     ['created_at', 'INTEGER NOT NULL DEFAULT 0'],

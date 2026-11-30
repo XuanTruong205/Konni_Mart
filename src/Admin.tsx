@@ -227,7 +227,11 @@ export default function Admin({ adminOnly = false }: { adminOnly?: boolean }) {
       setOverview(ov);
       setSettings(st);
     } catch (e) {
-      if ((e as { status?: number }).status === 401) clearSession();
+      if ((e as { status?: number }).status === 401) {
+        clearSession();
+        setLoginError((e as Error).message || 'Phiên quản trị không hợp lệ hoặc đã hết hạn. Vui lòng đăng nhập lại.');
+        return;
+      }
       notify((e as Error).message, true);
     }
   }, [days, granularity, clearSession, notify]);
@@ -236,6 +240,17 @@ export default function Admin({ adminOnly = false }: { adminOnly?: boolean }) {
     if (!session) return;
     loadCore(session.token, days, granularity);
   }, [session, days, granularity, loadCore]);
+
+  useEffect(() => {
+    if (!session) return;
+    const onExpired = (e: Event) => {
+      const msg = (e as CustomEvent<string>).detail || 'Phiên quản trị không hợp lệ hoặc đã hết hạn. Vui lòng đăng nhập lại.';
+      clearSession();
+      setLoginError(msg);
+    };
+    window.addEventListener('km-admin-session-expired', onExpired);
+    return () => window.removeEventListener('km-admin-session-expired', onExpired);
+  }, [session, clearSession]);
 
   useEffect(() => {
     if (!session) return;
@@ -274,6 +289,10 @@ export default function Admin({ adminOnly = false }: { adminOnly?: boolean }) {
       await adminApi.logout(session.token);
       clearSession();
     } catch (err) {
+      if ((err as { status?: number }).status === 401) {
+        clearSession();
+        return;
+      }
       notify((err as Error).message, true);
     } finally {
       setBusy(false);

@@ -96,6 +96,9 @@ export async function downloadAdminFile(token: string, path: string, filename: s
   });
   if (!res.ok) {
     const err = await res.json().catch(() => null);
+    if (res.status === 401) {
+      window.dispatchEvent(new CustomEvent('km-admin-session-expired', { detail: err?.error || 'Phiên quản trị không hợp lệ hoặc đã hết hạn. Vui lòng đăng nhập lại.' }));
+    }
     throw new Error(err?.error || 'Không thể tải tệp xuất dữ liệu.');
   }
   const blob = await res.blob();

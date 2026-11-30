@@ -12,7 +12,14 @@ import {
   listPromotions,
   recordStockMovement,
 } from './db.mjs';
-import { findAdminSession, hasPermission, loginAdmin, revokeAdminSession } from './admin-auth.mjs';
+import {
+  buildAdminProofCookie,
+  buildClearAdminProofCookie,
+  findAdminSession,
+  hasPermission,
+  loginAdmin,
+  revokeAdminSession,
+} from './admin-auth.mjs';
 import { mountAdminRoutes } from './admin-routes.mjs';
 
 const hash = value => createHash('sha256').update(value).digest('hex');
@@ -203,7 +210,7 @@ export function createApp({ db, origins = ['http://localhost:5173', 'http://127.
 
   const admin = (req, res, next) => {
     const provided = req.get('Authorization')?.replace(/^Bearer /, '') || '';
-    const account = findAdminSession(db, provided);
+    const account = findAdminSession(db, provided, req.get('cookie') || '');
     if (!account) return res.status(401).json({ error: 'Phiên quản trị không hợp lệ hoặc đã hết hạn. Vui lòng đăng nhập lại.' });
     req.adminEmail = account.email;
     req.adminName = account.name;
@@ -488,11 +495,18 @@ export function createApp({ db, origins = ['http://localhost:5173', 'http://127.
     const result = await loginAdmin(db, email, password, req.get('user-agent') || '');
     if (!result) return res.status(401).json({ error: 'Email hoặc mật khẩu không đúng.' });
     audit(result.email, 'admin.login', result.email, { role: result.role });
+    const proofCookie = buildAdminProofCookie(req, result);
+    if (proofCookie) res.setHeader('Set-Cookie', proofCookie);
     res.json(result);
   });
 
   app.use('/api/admin', admin);
-  app.post('/api/admin/logout', (req, res) => { revokeAdminSession(db, req.adminToken); audit(req.adminEmail, 'admin.logout', req.adminEmail); res.json({ success: true }); });
+  app.post('/api/admin/logout', (req, res) => {
+    revokeAdminSession(db, req.adminToken);
+    audit(req.adminEmail, 'admin.logout', req.adminEmail);
+    res.setHeader('Set-Cookie', buildClearAdminProofCookie(req));
+    res.json({ success: true });
+  });
   app.get('/api/admin/orders', (req, res) => {
     if (!hasPermission(req.adminRole, 'orders.read')) return res.status(403).json({ error: 'Không có quyền xem đơn hàng.' });
     res.json(db.prepare('SELECT data FROM orders ORDER BY created_at DESC LIMIT 200').all().map(r => JSON.parse(r.data)));
