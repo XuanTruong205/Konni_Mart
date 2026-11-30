@@ -178,7 +178,7 @@ export function createApp({ db, origins = ['http://localhost:5173', 'http://127.
       order.history = [...(order.history || [{ status: 'pending', at: order.createdAt }]), { status, at: time, actor: customerOnly ? 'customer' : 'store', ...(reason ? { reason } : {}) }];
       order.status = status;
       order.updatedAt = time;
-      if (status === 'confirmed' && !order.fulfillmentStage) order.fulfillmentStage = 'picking';
+      if (status === 'confirmed' && (!order.fulfillmentStage || order.fulfillmentStage === 'waiting_confirm')) order.fulfillmentStage = 'picking';
       if (status === 'shipping') order.fulfillmentStage = 'out_for_delivery';
       db.prepare('UPDATE orders SET data = ? WHERE id = ?').run(JSON.stringify(order), id);
       audit(actor, 'order.status', id, { status, reason });

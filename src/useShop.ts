@@ -32,7 +32,19 @@ export default function useShop(){
   const [orders,setOrders]=useState<Order[]>([]);const [ordersLoading,setOrdersLoading]=useState(false);const [ordersError,setOrdersError]=useState('');const [orderId,setOrderId]=useState<string|null>(()=>sessionRead<string|null>('vn-cancel-pending',null));
   const [ordersUpdatedAt,setOrdersUpdatedAt]=useState<number|null>(null);const ordersRequest=useRef(0);
   const [reorderOrder,setReorderOrder]=useState<Order|null>(null);
-  const [success,setSuccess]=useState<Order|null>(null);const [submitError,setSubmitError]=useState('');const [fieldErrors,setFieldErrors]=useState<Record<string,string>>({});
+  type Receipt=Pick<Order,'id'|'total'>;
+  const [success,setReceipt]=useState<Receipt|null>(()=>route()==='orders'?sessionRead<Receipt|null>('vn-order-receipt',null):null);
+  function setSuccess(value:Receipt|null){
+    const receipt=value?{id:value.id,total:value.total}:null;
+    try{if(receipt)sessionStorage.setItem('vn-order-receipt',JSON.stringify(receipt));else sessionStorage.removeItem('vn-order-receipt');}catch{}
+    setReceipt(receipt);
+  }
+  useEffect(()=>{
+    const clearIfLeaving=()=>{if(route()!=='orders')setSuccess(null);};
+    clearIfLeaving();window.addEventListener('hashchange',clearIfLeaving);
+    return ()=>window.removeEventListener('hashchange',clearIfLeaving);
+  },[]);
+  const [submitError,setSubmitError]=useState('');const [fieldErrors,setFieldErrors]=useState<Record<string,string>>({});
   const [toast,setToastState]=useState('');const [toastAction,setToastAction]=useState<{label:string;run:()=>void}|null>(null);const [toastPaused,setToastPaused]=useState(false);
   const [policy,setPolicy]=useState<'delivery'|'privacy'|null>(null);const [profile,setProfile]=useState<{name:string;avatar?:string}|null>(null);
   const [online,setOnline]=useState(navigator.onLine);const [clearConfirm,setClearConfirm]=useState(false);const [cartRefreshing,setCartRefreshing]=useState(false);
@@ -98,7 +110,7 @@ export default function useShop(){
     setCart(items=>items.flatMap(i=>{const n=i.quantity-(intent.items.find(l=>l.productId===i.productId)?.quantity||0);return n>0?[{...i,quantity:n}]:[];}));
     let saved=readSavedRecipient();if(rememberRecipient){saved=saveRecipient(order.customer,order.deliveryArea||deliveryArea);setSavedRecipient(saved);if(!saved)setToast('Đã đặt đơn. Thiết bị chưa cho phép lưu người nhận cho lần sau.');}
     const nextCustomer=saved?.customer||emptyRecipient();draftCustomer.current=nextCustomer;
-    setSuccess(order);setCheckout(false);setCoupon('');setCouponDraft('');clearLocal('vn-saved-coupon');setCustomer(nextCustomer);try{sessionStorage.removeItem('vn-checkout-draft');}catch{}
+    setSuccess(order);setOrders(current=>[order,...current.filter(o=>o.id!==order.id)]);setCheckout(false);setCoupon('');setCouponDraft('');clearLocal('vn-saved-coupon');setCustomer(nextCustomer);try{sessionStorage.removeItem('vn-checkout-draft');}catch{}
     void loadCatalog();go('orders');void loadOrders();
   },onError:e=>{setSubmitError(e.message);setCheckout(true);setFieldErrors(Object.fromEntries(e.details.map(d=>[d.field.replace('customer.',''),d.message])));if(delivery.mode!=='legacy'){delivery.invalidate(e.code);if(e.code==='QUOTE_CHANGED')setDeliveryReview('Báo giá vừa thay đổi. Kiểm tra phí giao và tổng thanh toán mới rồi chấp nhận trước khi đặt lại.');setQuote(null);setQuoteTick(n=>n+1);void loadCatalog();}else if(e.latestQuote){setQuote(e.latestQuote);setQuotedRevision(purchaseRevision.current);}else{setQuoteTick(n=>n+1);void loadCatalog();}}});
   const changeQuantity=(p:Product,n:number)=>{

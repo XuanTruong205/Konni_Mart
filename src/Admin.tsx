@@ -1,4 +1,5 @@
-import { useState, type FormEvent } from 'react';
+import {useVisibleRefresh} from './useVisibleRefresh';
+import { useCallback, useState, type FormEvent } from 'react';
 import { ArrowRight, Eye, EyeSlash, LockKey } from '@phosphor-icons/react';
 import { adminRequest, adminLogin, ApiError, api } from './services/api';
 import { money, Image, Modal } from './components';
@@ -24,6 +25,15 @@ export default function Admin() {
       setOrders(results[0]); setCatalog(results[1]); setAudit(results[2]); setKey(secret);
     } catch(e) { handleError(e); } finally { setBusy(false); }
   }
+  const refreshOrders=useCallback(async(signal:AbortSignal)=>{
+    try{
+      const rows=await adminRequest<Order[]>(key,'/orders',{signal});
+      if(!signal.aborted)setOrders(rows);
+    }catch(e){
+      if(!signal.aborted&&e instanceof ApiError&&e.status===401)handleError(e);
+    }
+  },[key]);
+  useVisibleRefresh(Boolean(key)&&tab==='orders'&&!busy,refreshOrders);
   async function changeStatus() {
     if(!transition || busy) return; setBusy(true); setError('');
     try { await adminRequest(key,`/orders/${transition.order.id}/status`,{method:'PATCH',body:JSON.stringify({status:transition.status,reason})}); setTransition(null); setReason(''); setNotice('Đã cập nhật trạng thái đơn.'); await load(); }

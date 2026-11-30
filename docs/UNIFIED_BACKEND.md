@@ -11,6 +11,17 @@ Backend trên `codex` hợp nhất API quản trị đã commit ở `antigravity
 - `scripts/unify-store.mjs` từ chối ghi đè file đích và từ chối tự hợp nhất nếu nguồn phụ có đơn, vì cần đối soát tồn kho/trạng thái trước. Backup SQLite qua API backup bao gồm dữ liệu WAL; không dùng copy file đang có transaction làm bản sao lưu.
 - Chạy một backend hợp nhất; không khởi động lại backend riêng trong worktree Admin trên cổng 3003. Mã Admin mới cần được commit/review và hợp nhất vào backend chuẩn trước khi chạy.
 
+## Tra đơn từ iPhone trên Admin
+
+| Môi trường | Storefront trên Wi-Fi | Admin trên máy tính | Dữ liệu |
+|---|---|---|---|
+| Cửa hàng chính trên máy | 5173 | 5174 | File SQLite được chỉ định trong `data/runtime.json` |
+| Nghiệm thu qua Expo Go | 5182 | 5183 | `data/order-care-pilot.sqlite` |
+
+Trên máy tính, mở `/#/admin` đúng cổng rồi chọn **Đơn hàng**. Cả hai đầu phải cùng môi trường. Với portal ở worktree bên cạnh, chạy `node scripts/preview-order-admin.mjs` cho pilot hoặc thêm `--primary` cho cửa hàng chính. Launcher dùng giao diện portal hiện có và trang danh sách đơn của codex. Máy chủ API tương ứng cần đang chạy.
+
+Khi backend chấp nhận đơn, một giao dịch SQLite ghi đơn vào `orders`, trừ tồn, ghi sổ kho và đặt chỗ giao nếu áp dụng. Khóa duy nhất `(session_hash, request_key)` cho phép gửi lại cùng yêu cầu an toàn. Khách thấy mã đơn và tổng COD sau xác nhận của máy chủ. Khi tải lại trang Đơn hàng trong cùng phiên, biên nhận chưa đóng sẽ hiện lại. Danh sách Admin đang mở kiểm tra đơn mỗi 5 giây và khi quay lại cửa sổ, theo bộ lọc hiện tại. Xác nhận đơn chuyển bước soạn từ chờ xác nhận sang lấy hàng; các bước tiếp theo là giao, hoàn tất hoặc hủy theo trạng thái được phép.
+
 ## CMS và cập nhật app
 
 `GET /api/catalog` công bố danh mục, sản phẩm, ưu đãi còn trong thời gian áp dụng, phí/ngưỡng giao và các trường CMS public. Không công bố toàn bộ cấu hình Admin, template Zalo, loyalty hoặc trường CMS không được cho phép.
