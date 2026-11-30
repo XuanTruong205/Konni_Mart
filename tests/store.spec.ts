@@ -1,0 +1,58 @@
+import { test, expect } from '@playwright/test';
+import { mkdir } from 'node:fs/promises';
+
+test('desktop: home, search without accents, favorite and modal keyboard access', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  const errors: string[] = []; page.on('pageerror', e => errors.push(e.message));
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: /Mang cả khu vườn/ })).toBeVisible();
+  await page.locator('.hero-main img').waitFor();
+  await page.evaluate(async () => { await document.fonts.ready; await Promise.all([...document.querySelectorAll<HTMLImageElement>('.hero-grid img')].map(i => i.decode().catch(() => {}))); });
+  await mkdir('docs/screenshots', { recursive: true });
+  await page.screenshot({ path: 'docs/screenshots/desktop.png', fullPage: true });
+  await page.getByRole('combobox', { name: 'Tìm sản phẩm' }).fill('ca chua');
+  await page.getByRole('combobox', { name: 'Tìm sản phẩm' }).press('Enter');
+  await expect(page.locator('.product-card')).toHaveCount(1);
+  await page.getByRole('button', { name: 'Thêm yêu thích Cà chua Đà Lạt' }).click();
+  await expect(page.getByRole('button', { name: 'Bỏ yêu thích Cà chua Đà Lạt' })).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('button', { name: 'Xem Cà chua Đà Lạt', exact: true }).click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+test('mobile: catalogue, persistent cart, coupon and real COD order', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const errors: string[] = []; page.on('pageerror', e => errors.push(e.message));
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: /Mang cả khu vườn/ })).toBeVisible();
+  await page.evaluate(async () => { await document.fonts.ready; await Promise.all([...document.querySelectorAll<HTMLImageElement>('.hero-grid img')].map(i => i.decode().catch(() => {}))); });
+  await mkdir('docs/screenshots', { recursive: true });
+  await page.screenshot({ path: 'docs/screenshots/mobile.png', fullPage: true });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.locator('.bottom-nav').getByRole('button', { name: 'Danh mục' }).click();
+  await page.getByRole('combobox', { name: 'Tìm sản phẩm' }).fill('ca chua');
+  await page.getByRole('button', { name: 'Thêm Cà chua Đà Lạt vào giỏ' }).click();
+  for (let i = 1; i < 6; i++) await page.getByRole('button', { name: 'Thêm Cà chua Đà Lạt', exact: true }).click();
+  await page.reload();
+  await page.locator('.bottom-nav').getByRole('button', { name: /Giỏ hàng/ }).click();
+  await expect(page.locator('.quantity')).toContainText('6');
+  await page.getByRole('textbox', { name: 'Mã ưu đãi' }).fill('VUON10');
+  await page.getByRole('button', { name: 'Áp dụng', exact: true }).click();
+  await expect(page.locator('.summary-total')).toContainText('176.200');
+  await page.getByRole('button', { name: 'Tiến hành đặt hàng' }).click();
+  await page.getByLabel('Họ và tên', { exact: true }).fill('Khách kiểm thử');
+  await page.getByLabel('Số điện thoại', { exact: true }).fill('0912345678');
+  await page.getByLabel('Địa chỉ nhận hàng', { exact: true }).fill('12 Nguyễn Huệ, Phường Sài Gòn, TP Hồ Chí Minh');
+  await page.getByRole('button', { name: 'Xác nhận đặt hàng' }).click();
+  await expect(page.getByRole('heading', { name: 'Đã nhận đơn hàng', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Xem đơn hàng', exact: true }).click();
+  await expect(page.locator('.order-card')).toHaveCount(1);
+  await expect(page.locator('.order-card')).toContainText('176.200');
+  await expect(page.locator('.status')).toHaveText('Chờ xác nhận');
+  await page.screenshot({ path: 'docs/screenshots/order-mobile.png', fullPage: true });
+  await page.reload();
+  await expect(page.locator('.order-card')).toHaveCount(1);
+  expect(errors).toEqual([]);
+});

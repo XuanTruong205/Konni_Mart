@@ -1,0 +1,16 @@
+{
+  "app": {
+    "title": "KONNI MART",
+    "headerColor": "#c8102e",
+    "textColor": "white",
+    "statusBar": "normal",
+    "actionBarHidden": false,
+    "hideAndroidBottomNavigationBar": false,
+    "hideIOSSafeAreaBottom": false
+  },
+  "debug": false,
+  "pages": [],
+  "listSyncJS": [],
+  "listAsyncJS": [],
+  "listCSS": []
+}
