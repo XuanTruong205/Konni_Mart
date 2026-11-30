@@ -17,7 +17,7 @@ export function StaffLogin({onLogin}:{onLogin:(token:string)=>void}) {
       onLogin(data.token);
     } catch(error){setMessage(error instanceof Error?error.message:'Đăng nhập thất bại.');}
     finally{setBusy(false);}
-  }}><h1>Quản trị Konni Mart</h1><label>Email nhân viên<input name="email" type="email" autoComplete="username" required/></label><label>Mật khẩu<input name="password" type="password" autoComplete="current-password" required/></label><button disabled={busy}>Đăng nhập</button>{message&&<p role="alert">{message}</p>}</form></main>;
+  }}><div className="login-brand"><img src="/konni-mart-logo.jpg" width="44" height="44" alt=""/><h1>Quản trị Konni Mart</h1></div><label>Email nhân viên<input name="email" type="email" autoComplete="username" required/></label><label>Mật khẩu<input name="password" type="password" autoComplete="current-password" required/></label><button disabled={busy}>Đăng nhập</button>{message&&<p role="alert">{message}</p>}</form></main>;
 }
 
 export function AdminList({page,token,branch,onExpired}:{page:string;token:string;branch:string;onExpired:()=>void}) {
@@ -42,3 +42,4 @@ export function AdminList({page,token,branch,onExpired}:{page:string;token:strin
     {error?<p role="alert">{error}</p>:!result?<p>Đang tải…</p>:!result.items.length?<p>Chưa có bản ghi.</p>:<table><thead><tr>{Object.keys(result.items[0]).map(k=><th key={k}>{labels[k]||k}</th>)}</tr></thead><tbody>{result.items.map((row,i)=><tr key={i}>{Object.entries(row).map(([k,v])=><td key={k}>{v??'—'}</td>)}</tr>)}</tbody></table>}
     <div className="row">{offset>0&&<button onClick={()=>setOffset(offset-50)}>Trang trước</button>}{result?.nextOffset!=null&&<button onClick={()=>setOffset(result.nextOffset!)}>Trang sau</button>}</div></section>;
 }
+
