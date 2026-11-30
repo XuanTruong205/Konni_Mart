@@ -31,3 +31,50 @@ body:has(.retail-overview) nav button[aria-current]{background:#f8e8eb;color:#c8
 .overview-footer{display:flex;justify-content:space-between;gap:12px;color:#786c70;padding:28px 0 6px;font-size:12px}
 @media(max-width:1000px){.retail-overview .columns{grid-template-columns:1fr}.retail-overview .scoreboard{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:600px){.retail-overview .scoreboard,.retail-overview .tasks{grid-template-columns:1fr}.retail-overview .card{padding:16px}.overview-footer{flex-direction:column}}
+/* Reference layout proportions and typography, with Konni brand accents. */
+body:has(.retail-overview){background:#fcf7f5;font-family:"Segoe UI",Arial,sans-serif;font-size:13px;color:#322a2c}
+.shell:has(.retail-overview)>aside{width:224px;padding:13px 11px;border-right:4px solid #eddddf}
+.shell:has(.retail-overview) .brand{height:56px;border:1px solid #e5ced2;border-radius:15px;padding:7px 10px;justify-content:center;font-size:19px;letter-spacing:-.7px;color:#ad122c;gap:7px}
+.nav-caption{font-size:10px;letter-spacing:.04em;color:#938488;margin:24px 4px 10px}
+.shell:has(.retail-overview) nav details{margin:14px 0}
+.shell:has(.retail-overview) nav summary{list-style:none;font-size:10px;letter-spacing:.055em;color:#95878a;padding:5px 5px;text-transform:uppercase}
+.shell:has(.retail-overview) nav details:not(:first-child)>button{margin-left:13px;width:calc(100% - 13px);border-left:1px solid #f0e2e5;border-radius:0;padding:8px 12px;font-size:12px}
+.shell:has(.retail-overview) nav button[aria-current]{border:0;border-radius:10px;background:#f7e4e8;color:#a1112d;font-size:13px;font-weight:600}
+.workspace:has(.retail-overview)>header{height:64px;min-height:64px;padding:12px 24px;background:#fff;border-bottom:1px solid #efdee1;font-size:12px}
+.workspace:has(.retail-overview)>header input{font-size:12px;border-radius:10px;padding:7px 11px}
+.workspace:has(.retail-overview)>main{max-width:1398px;margin:0 auto;padding:28px 24px 48px}
+.workspace:has(.retail-overview) h1{font-size:26px;font-weight:650;letter-spacing:-.65px;line-height:1.3}
+.heading-subtitle{font-size:12px;color:#88777d;margin:4px 0 0}
+.workspace:has(.retail-overview) .heading{margin-bottom:19px}
+.retail-overview .report-tools{border-radius:15px;padding:10px 12px;margin-bottom:18px;min-height:56px;font-size:12px}
+.retail-overview .report-tools>span{flex:1}
+.retail-overview .report-tools select{font-size:12px}
+.retail-overview .overview-section-title h2{font-size:14px;font-weight:650}
+.retail-overview .overview-section-title p{font-size:11px}
+.retail-overview .tasks{gap:12px;margin-bottom:16px}
+.retail-overview .tasks button{min-height:73px;padding:13px 17px;border-radius:15px;font-size:12px;font-weight:600}
+.retail-overview .tasks small{font-size:11px;color:#8d7e83}
+.retail-overview .scoreboard{gap:14px}
+.retail-overview .score{min-height:140px;display:flex;flex-direction:column;padding:18px 20px;gap:8px}
+.retail-overview .score>span{font-size:13px;color:#77666c}
+.retail-overview .score>strong{font-size:27px;font-weight:650;letter-spacing:-.7px;line-height:1.15}
+.retail-overview .score-footer{margin-top:auto;padding-top:10px;min-height:29px}
+.retail-overview .score-footer small{font-size:11px;color:#89787f}
+.retail-overview .score-footer button{font-size:11px;white-space:nowrap}
+.retail-overview .card{border-color:#efdee1;border-radius:16px}
+.retail-overview .columns{gap:16px;margin:16px 0;grid-template-columns:minmax(0,2fr) minmax(0,1fr)}
+.retail-overview .chart{min-height:380px;padding:22px 20px}
+.retail-overview .chart svg{height:260px;margin:22px 0 10px}
+.retail-overview .legend{margin:10px 0;border-bottom:1px solid #f0e2e6;padding-bottom:12px;font-size:11px}
+.retail-overview .legend span{padding:4px 9px;border-radius:12px;background:#fbf1f3}
+.retail-overview .card h2{font-size:14px;font-weight:650;margin-bottom:6px}
+.retail-overview .queue{font-size:12px;border:1px solid #f0e2e6;border-radius:10px;background:#fdf9fa;padding:11px;margin-top:9px}
+.retail-overview th{font-size:11px;font-weight:600;padding:12px;background:#f8ecef}
+.retail-overview td{font-size:12px;padding:14px 12px}
+.retail-overview .overview-empty{padding:65px 12px;font-size:12px}
+.retail-overview .card>p{font-size:12px;padding:25px 0;color:#8b7b81}
+@media(min-width:1550px){.workspace:has(.retail-overview)>main{padding-top:30px;padding-left:24px;padding-right:24px}}
+@media(max-width:1000px){.retail-overview .columns{grid-template-columns:1fr}.retail-overview .scoreboard{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:850px){.shell:has(.retail-overview)>aside{left:-240px}.shell:has(.retail-overview)>aside.shown{left:0}}
+@media(max-width:600px){.workspace:has(.retail-overview)>main{padding:18px 12px}.retail-overview .scoreboard{grid-template-columns:1fr}.retail-overview .chart{min-height:280px}.retail-overview .chart svg{height:auto}}
+.business.retail-overview .score-footer button{border:0;padding:0;background:none;border-radius:0;font-size:11px}.business.retail-overview .columns{align-items:start}.business.retail-overview th{background:#faf0f2}.business.retail-overview .tasks button{border-color:#efdee1;border-radius:15px}
