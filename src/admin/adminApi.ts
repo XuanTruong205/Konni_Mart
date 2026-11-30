@@ -110,6 +110,8 @@ export const adminApi = {
     adminRequest<{ updated: string[]; failed: { id: string; error: string }[] }>(t, '/orders/bulk-status', { method: 'POST', body: JSON.stringify({ orderIds, status, reason }) }),
   returns: (t: string) => adminRequest<ReturnItem[]>(t, '/returns'),
   createReturn: (t: string, body: Record<string, unknown>) => adminRequest<{ id: string; status: string; needsApproval: boolean }>(t, '/returns', { method: 'POST', body: JSON.stringify(body) }),
+  reviewReturnsBulk: (t: string, returnIds: string[], decision: 'approved' | 'rejected') =>
+    adminRequest<{ updated: string[] }>(t, '/returns/bulk-review', { method: 'POST', body: JSON.stringify({ returnIds, decision }) }),
 
   // Products, Categories, Inventory, Batches, Stocktakes, Branches
   saveProduct: (t: string, p: AdminProduct) => adminRequest<AdminProduct>(t, `/products/${encodeURIComponent(p.id)}`, { method: 'PUT', body: JSON.stringify(p) }),

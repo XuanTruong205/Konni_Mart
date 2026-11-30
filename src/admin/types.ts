@@ -87,7 +87,7 @@ export interface ReturnItem {
   order_id: string;
   customer_name?: string;
   customer_phone?: string;
-  type: 'refund' | 'exchange' | 'partial_refund';
+  type: 'refund' | 'exchange' | 'partial_refund' | 'return_goods' | 'compensate';
   items: { productId: string; name: string; quantity: number }[];
   refund_amount: number;
   restock: boolean;

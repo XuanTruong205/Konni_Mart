@@ -209,4 +209,22 @@ test('promotions simulator, CRM, overview financials, reports and CSV export', a
   assert.deepEqual([...csvBytes.slice(0, 3)], [0xef, 0xbb, 0xbf]);
   const csvText = new TextDecoder().decode(csvBytes);
   assert.match(csvText, /Mã đơn/);
+
+  // Returns create + bulk approve with restock
+  const retStockBefore = listProducts(db).find(p => p.id === 'tomato').stock;
+  const ret = await call('/admin/returns', {
+    method: 'POST',
+    auth: ordersToken,
+    body: { orderId, type: 'exchange', items: [{ productId: 'tomato', name: 'Cà chua Đà Lạt', quantity: 1 }], refundAmount: 0, restock: true, reason: 'Đổi bó rau tươi hơn' },
+  });
+  assert.equal(ret.status, 201);
+  assert.equal(ret.data.status, 'pending');
+  const bulk = await call('/admin/returns/bulk-review', {
+    method: 'POST',
+    auth: ownerToken,
+    body: { returnIds: [ret.data.id], decision: 'approved' },
+  });
+  assert.equal(bulk.status, 200);
+  assert.deepEqual(bulk.data.updated, [ret.data.id]);
+  assert.equal(listProducts(db).find(p => p.id === 'tomato').stock, retStockBefore + 1);
 });

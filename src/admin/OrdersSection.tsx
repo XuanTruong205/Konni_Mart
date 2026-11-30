@@ -89,13 +89,18 @@ export function OrdersSection({ token, role, mode, initialStatus = 'all', areas,
 
   // Returns state
   const [returnsList, setReturnsList] = useState<ReturnItem[]>([]);
-  const [retTab, setRetTab] = useState<'all' | 'pending' | 'approved' | 'rejected'>('all');
+  const [retTab, setRetTab] = useState<'all' | 'exchange' | 'return_goods' | 'refund' | 'compensate'>('all');
+  const [retStatusFilter, setRetStatusFilter] = useState<'all' | 'pending' | 'approved' | 'rejected'>('all');
   const [retTypeFilter, setRetTypeFilter] = useState('all');
+  const [retFrom, setRetFrom] = useState('');
+  const [retTo, setRetTo] = useState('');
   const [retQuery, setRetQuery] = useState('');
+  const [retSelectedIds, setRetSelectedIds] = useState<string[]>([]);
+  const [retPage, setRetPage] = useState(1);
   const [retModalOpen, setRetModalOpen] = useState(false);
   const [returnModalOrder, setReturnModalOrder] = useState<AdminOrder | null>(null);
   const [pickedReturnOrderId, setPickedReturnOrderId] = useState('');
-  const [returnType, setReturnType] = useState<'refund' | 'exchange' | 'partial_refund'>('exchange');
+  const [returnType, setReturnType] = useState<'refund' | 'exchange' | 'partial_refund' | 'return_goods' | 'compensate'>('exchange');
   const [returnAmount, setReturnAmount] = useState(0);
   const [returnRestock, setReturnRestock] = useState(false);
   const [returnReason, setReturnReason] = useState('');
@@ -296,13 +301,41 @@ export function OrdersSection({ token, role, mode, initialStatus = 'all', areas,
     const pendingRet = returnsList.filter(r => r.status === 'pending').length;
     const approvedRet = returnsList.filter(r => r.status === 'approved').length;
     const rejectedRet = returnsList.filter(r => r.status === 'rejected').length;
+    const typeCounts: Record<string, number> = { all: returnsList.length, exchange: 0, return_goods: 0, refund: 0, compensate: 0 };
+    for (const r of returnsList) {
+      const key = r.type === 'partial_refund' ? 'return_goods' : r.type;
+      typeCounts[key] = (typeCounts[key] || 0) + 1;
+    }
 
     const filteredReturns = returnsList.filter(r => {
-      if (retTab !== 'all' && r.status !== retTab) return false;
-      if (retTypeFilter !== 'all' && r.type !== retTypeFilter) return false;
-      if (retQuery && !`${r.id} ${r.order_id} ${r.customer_name || ''} ${r.reason}`.toLowerCase().includes(retQuery.toLowerCase())) return false;
+      const normalizedType = r.type === 'partial_refund' ? 'return_goods' : r.type;
+      if (retTab !== 'all' && normalizedType !== retTab) return false;
+      if (retStatusFilter !== 'all' && r.status !== retStatusFilter) return false;
+      if (retTypeFilter !== 'all' && normalizedType !== retTypeFilter) return false;
+      if (retFrom && (r.created_at || '') < retFrom) return false;
+      if (retTo && (r.created_at || '') > `${retTo}T23:59:59.999Z`) return false;
+      if (retQuery && !`${r.id} ${r.order_id} ${r.customer_name || ''} ${r.reason} ${r.created_by}`.toLowerCase().includes(retQuery.toLowerCase())) return false;
       return true;
     });
+
+    const retTotalPages = Math.max(1, Math.ceil(filteredReturns.length / 8));
+    const pagedReturns = filteredReturns.slice((retPage - 1) * 8, retPage * 8);
+
+    const typeLabel = (t: ReturnItem['type']) =>
+      t === 'exchange' ? 'Đổi hàng' : t === 'compensate' ? 'Bù hàng' : (t === 'return_goods' || t === 'partial_refund') ? 'Trả hàng' : 'Hoàn tiền';
+
+    async function reviewSelected(ids: string[], decision: 'approved' | 'rejected') {
+      if (!ids.length) return;
+      try {
+        const res = await adminApi.reviewReturnsBulk(token, ids, decision);
+        onNotify(`Đã ${decision === 'approved' ? 'duyệt' : 'từ chối'} ${res.updated.length} phiếu đổi trả.`);
+        setRetSelectedIds([]);
+        await loadReturns();
+        onRefreshOverview();
+      } catch (err) {
+        onNotify((err as Error).message, true);
+      }
+    }
 
     return (
       <>
@@ -321,7 +354,7 @@ export function OrdersSection({ token, role, mode, initialStatus = 'all', areas,
                 setReturnAmount(orders[0]?.total ? Math.min(orders[0].total, 30000) : 0);
                 setRetModalOpen(true);
               }}>
-                <Plus size={15} /> Tạo yêu cầu
+                <Plus size={15} /> Tạo phiếu đổi trả
               </button>
             )}
           </div>
@@ -330,91 +363,145 @@ export function OrdersSection({ token, role, mode, initialStatus = 'all', areas,
         <div className="ap-stat5-grid">
           <div className="ap-stat5">
             <span className="ap-stat5-icon rose"><ArrowsLeftRight size={18} /></span>
-            <div><small>Tổng yêu cầu</small><strong>{returnsList.length}</strong><span>200 gần nhất</span></div>
+            <div><small>Tổng phiếu đổi trả</small><strong>{returnsList.length}</strong><span>200 gần nhất</span></div>
           </div>
           <div className="ap-stat5">
             <span className="ap-stat5-icon neutral"><Clock size={18} /></span>
-            <div><small>Chờ xử lý</small><strong>{pendingRet}</strong></div>
+            <div><small>Chờ duyệt</small><strong>{pendingRet}</strong></div>
           </div>
           <div className="ap-stat5">
-            <span className="ap-stat5-icon blue"><CurrencyCircleDollar size={18} /></span>
-            <div><small>Tổng tiền hoàn</small><strong>{money(returnsList.filter(r => r.status === 'approved').reduce((s, r) => s + r.refund_amount, 0))}</strong></div>
+            <span className="ap-stat5-icon blue"><XCircle size={18} /></span>
+            <div><small>Đã từ chối</small><strong>{rejectedRet}</strong></div>
           </div>
           <div className="ap-stat5">
             <span className="ap-stat5-icon mint"><CheckCircle size={18} /></span>
             <div><small>Đã hoàn tất</small><strong>{approvedRet}</strong></div>
           </div>
           <div className="ap-stat5">
-            <span className="ap-stat5-icon neutral"><XCircle size={18} /></span>
-            <div><small>Đã từ chối</small><strong>{rejectedRet}</strong></div>
+            <span className="ap-stat5-icon rose"><CurrencyCircleDollar size={18} /></span>
+            <div><small>Tổng tiền hoàn</small><strong>{money(returnsList.filter(r => r.status === 'approved').reduce((s, r) => s + r.refund_amount, 0))}</strong></div>
           </div>
         </div>
 
         <div className="ap-panel">
           <div className="ap-underline-tabs">
             {([
-              ['all', `Tất cả (${returnsList.length})`],
-              ['pending', `Chờ xử lý (${pendingRet})`],
-              ['approved', `Đã hoàn tất (${approvedRet})`],
-              ['rejected', `Đã từ chối (${rejectedRet})`],
+              ['all', `Tất cả (${typeCounts.all})`],
+              ['exchange', `Đổi hàng (${typeCounts.exchange})`],
+              ['return_goods', `Trả hàng (${typeCounts.return_goods})`],
+              ['refund', `Hoàn tiền (${typeCounts.refund})`],
+              ['compensate', `Bù hàng (${typeCounts.compensate})`],
             ] as const).map(([id, label]) => (
-              <button key={id} type="button" className={retTab === id ? 'active' : ''} onClick={() => setRetTab(id)}>{label}</button>
+              <button key={id} type="button" className={retTab === id ? 'active' : ''} onClick={() => { setRetTab(id); setRetPage(1); }}>{label}</button>
             ))}
           </div>
 
           <div className="ap-toolbar">
             <div className="ap-search-wrap">
               <MagnifyingGlass size={16} />
-              <input className="ap-input" placeholder="Tìm mã phiếu, mã đơn, khách hàng…" value={retQuery} onChange={e => setRetQuery(e.target.value)} />
+              <input className="ap-input" placeholder="Tìm mã phiếu, mã đơn gốc, khách hàng…" value={retQuery} onChange={e => { setRetQuery(e.target.value); setRetPage(1); }} />
             </div>
-            <select className="ap-select" aria-label="Loại yêu cầu" value={retTypeFilter} onChange={e => setRetTypeFilter(e.target.value)}>
-              <option value="all">Loại yêu cầu: Tất cả</option>
+            <select className="ap-select" aria-label="Loại xử lý" value={retTypeFilter} onChange={e => { setRetTypeFilter(e.target.value); setRetPage(1); }}>
+              <option value="all">Loại xử lý: Tất cả</option>
               <option value="exchange">Đổi hàng</option>
-              <option value="partial_refund">Hoàn một phần</option>
-              <option value="refund">Hoàn toàn bộ</option>
+              <option value="return_goods">Trả hàng</option>
+              <option value="refund">Hoàn tiền</option>
+              <option value="compensate">Bù hàng</option>
             </select>
-            <button type="button" className="ap-btn sm" onClick={loadReturns}>Làm mới</button>
+            <select className="ap-select" aria-label="Trạng thái" value={retStatusFilter} onChange={e => { setRetStatusFilter(e.target.value as 'all' | 'pending' | 'approved' | 'rejected'); setRetPage(1); }}>
+              <option value="all">Trạng thái: Tất cả</option>
+              <option value="pending">Chờ duyệt</option>
+              <option value="approved">Đã hoàn tất</option>
+              <option value="rejected">Đã từ chối</option>
+            </select>
+            <input className="ap-input" type="date" aria-label="Từ ngày" value={retFrom} onChange={e => { setRetFrom(e.target.value); setRetPage(1); }} />
+            <input className="ap-input" type="date" aria-label="Đến ngày" value={retTo} onChange={e => { setRetTo(e.target.value); setRetPage(1); }} />
           </div>
 
-          {!filteredReturns.length ? (
+          {!pagedReturns.length ? (
             <div className="ap-empty-box">
               <Cube size={40} weight="duotone" />
-              <strong>Chưa có yêu cầu đổi trả nào</strong>
-              <p>Bạn có thể tạo phiếu đổi trả hoặc hoàn tiền từ chi tiết đơn hàng đã giao.</p>
+              <strong>Chưa có phiếu đổi trả nào</strong>
+              <p>Bạn có thể tạo phiếu đổi trả hoặc hoàn tiền cho các đơn hàng đã giao.</p>
             </div>
           ) : (
             <div className="ap-table-wrap">
               <table className="ap-table">
                 <thead>
-                  <tr><th>Mã phiếu</th><th>Đơn gốc</th><th>Khách hàng</th><th>Loại</th><th>Giá trị</th><th>Lý do</th><th>Trạng thái</th><th>Ngày tạo</th><th>Thao tác</th></tr>
+                  <tr>
+                    <th><input type="checkbox" aria-label="Chọn tất cả phiếu" checked={pagedReturns.length > 0 && retSelectedIds.length === pagedReturns.length} onChange={e => setRetSelectedIds(e.target.checked ? pagedReturns.map(r => r.id) : [])} /></th>
+                    <th>Mã phiếu</th>
+                    <th>Mã đơn</th>
+                    <th>Khách hàng</th>
+                    <th>Loại xử lý</th>
+                    <th>Số tiền hoàn</th>
+                    <th>Hoàn kho</th>
+                    <th>Lý do</th>
+                    <th>Người lập</th>
+                    <th>Trạng thái</th>
+                    <th>Thao tác</th>
+                  </tr>
                 </thead>
                 <tbody>
-                  {filteredReturns.map(r => (
+                  {pagedReturns.map(r => (
                     <tr key={r.id}>
+                      <td><input type="checkbox" aria-label={`Chọn phiếu ${r.id}`} checked={retSelectedIds.includes(r.id)} onChange={e => setRetSelectedIds(prev => e.target.checked ? [...prev, r.id] : prev.filter(x => x !== r.id))} /></td>
                       <td><strong>{r.id}</strong></td>
                       <td><button type="button" className="ap-link-btn" onClick={() => openDetail(r.order_id)}><strong>{r.order_id}</strong></button></td>
                       <td>{r.customer_name || 'Khách hàng'}</td>
                       <td>
                         <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                          {r.type === 'exchange' ? <ArrowsLeftRight size={14} /> : <CurrencyCircleDollar size={14} />}
-                          {r.type === 'exchange' ? 'Đổi hàng' : r.type === 'partial_refund' ? 'Hoàn một phần' : 'Hoàn tiền'}
+                          {r.type === 'refund' ? <CurrencyCircleDollar size={14} /> : <ArrowsLeftRight size={14} />}
+                          {typeLabel(r.type)}
                         </span>
                       </td>
                       <td><strong>{money(r.refund_amount)}</strong></td>
+                      <td>{r.restock ? 'Có' : 'Không'}</td>
                       <td>{r.reason}</td>
-                      <td><span className={`ap-badge ${r.status === 'approved' ? 'green' : r.status === 'rejected' ? 'red' : 'amber'}`}>{r.status === 'approved' ? 'Đã hoàn tất' : r.status === 'rejected' ? 'Đã từ chối' : 'Chờ xử lý'}</span></td>
-                      <td><small>{new Date(r.created_at).toLocaleString('vi-VN')}</small></td>
-                      <td><button type="button" className="ap-btn sm" aria-label={`Xem đơn ${r.order_id}`} onClick={() => openDetail(r.order_id)}><Eye size={14} /></button></td>
+                      <td><small>{r.created_by}</small></td>
+                      <td>
+                        <span className={`ap-badge ${r.status === 'approved' ? 'green' : r.status === 'rejected' ? 'neutral' : 'red'}`}>
+                          {r.status === 'approved' ? 'Đã hoàn tất' : r.status === 'rejected' ? 'Đã từ chối' : 'Chờ duyệt'}
+                        </span>
+                      </td>
+                      <td>
+                        <div className="ap-toolbar">
+                          <button type="button" className="ap-btn sm" aria-label={`Xem đơn ${r.order_id}`} onClick={() => openDetail(r.order_id)}><Eye size={14} /></button>
+                          {r.status === 'pending' && can(role, 'approvals.review') && (
+                            <button type="button" className="ap-btn sm primary" onClick={() => reviewSelected([r.id], 'approved')}>Duyệt</button>
+                          )}
+                        </div>
+                      </td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
           )}
+
+          <div className="ap-pagination">
+            <div className="ap-toolbar">
+              <span style={{ fontSize: 12 }}>Chọn {retSelectedIds.length} phiếu</span>
+              {can(role, 'approvals.review') && (
+                <>
+                  <button type="button" className="ap-btn sm" disabled={!retSelectedIds.length} onClick={() => reviewSelected(retSelectedIds, 'approved')}>✓ Duyệt</button>
+                  <button type="button" className="ap-btn sm danger" disabled={!retSelectedIds.length} onClick={() => reviewSelected(retSelectedIds, 'rejected')}>✕ Từ chối</button>
+                </>
+              )}
+            </div>
+            <div className="ap-toolbar">
+              <span>Hiển thị {pagedReturns.length} trên {filteredReturns.length} phiếu</span>
+              <div className="ap-page-nums">
+                <button type="button" disabled={retPage <= 1} aria-label="Trang trước" onClick={() => setRetPage(p => p - 1)}><CaretLeft size={14} /></button>
+                <button type="button" className="active">{retPage}</button>
+                <button type="button" disabled={retPage >= retTotalPages} aria-label="Trang sau" onClick={() => setRetPage(p => p + 1)}><CaretRight size={14} /></button>
+              </div>
+            </div>
+          </div>
         </div>
 
         {retModalOpen && (
-          <Modal title="Tạo yêu cầu đổi trả / hoàn tiền" onClose={() => setRetModalOpen(false)}>
+          <Modal title="Tạo phiếu đổi trả / hoàn tiền" onClose={() => setRetModalOpen(false)}>
             <form onSubmit={submitReturn} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
               <label className="ap-field">Chọn đơn hàng đã giao
                 <select className="ap-select" required value={pickedReturnOrderId} onChange={e => {
@@ -426,15 +513,16 @@ export function OrdersSection({ token, role, mode, initialStatus = 'all', areas,
                 </select>
               </label>
               <label className="ap-field">Loại xử lý
-                <select className="ap-select" value={returnType} onChange={e => setReturnType(e.target.value as 'refund' | 'exchange' | 'partial_refund')}>
-                  <option value="exchange">Đổi / bù sản phẩm tươi</option>
-                  <option value="partial_refund">Hoàn tiền một phần</option>
-                  <option value="refund">Hoàn toàn bộ</option>
+                <select className="ap-select" value={returnType} onChange={e => setReturnType(e.target.value as 'refund' | 'exchange' | 'partial_refund' | 'return_goods' | 'compensate')}>
+                  <option value="exchange">Đổi hàng</option>
+                  <option value="return_goods">Trả hàng</option>
+                  <option value="refund">Hoàn tiền</option>
+                  <option value="compensate">Bù hàng</option>
                 </select>
               </label>
-              <label className="ap-field">Giá trị hoàn (đ)<input className="ap-input" type="number" min={0} value={returnAmount} onChange={e => setReturnAmount(Number(e.target.value))} /></label>
+              <label className="ap-field">Số tiền hoàn (đ)<input className="ap-input" type="number" min={0} value={returnAmount} onChange={e => setReturnAmount(Number(e.target.value))} /></label>
               <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 13 }}>
-                <input type="checkbox" checked={returnRestock} onChange={e => setReturnRestock(e.target.checked)} /> Hoàn lại tồn kho
+                <input type="checkbox" checked={returnRestock} onChange={e => setReturnRestock(e.target.checked)} /> Hoàn kho lại sản phẩm
               </label>
               <label className="ap-field">Lý do<textarea className="ap-textarea" rows={3} required minLength={3} value={returnReason} onChange={e => setReturnReason(e.target.value)} /></label>
               <button className="ap-btn primary" disabled={!orders.length || returnReason.trim().length < 3}>Tạo phiếu đổi trả</button>

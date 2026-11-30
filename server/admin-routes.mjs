@@ -258,11 +258,12 @@ export function mountAdminRoutes(app, { db, audit, changeStatus, quote }) {
   app.post('/api/admin/returns', requirePerm('returns.write'), (req, res) => {
     const body = z.object({
       orderId: trim(1, 40),
-      type: z.enum(['refund', 'exchange', 'partial_refund']),
+      type: z.enum(['refund', 'exchange', 'partial_refund', 'return_goods', 'compensate']),
       items: z.array(z.object({ productId: trim(1, 80), name: trim(1, 120), quantity: z.number().int().min(1).max(99) }).strict()).min(1),
       refundAmount: z.number().int().min(0).max(100000000),
       restock: z.boolean().default(false),
       reason: trim(3, 300),
+      initialStatus: z.enum(['pending', 'approved']).optional(),
     }).strict().parse(req.body);
 
     const row = db.prepare('SELECT data FROM orders WHERE id = ?').get(body.orderId);
@@ -274,7 +275,7 @@ export function mountAdminRoutes(app, { db, audit, changeStatus, quote }) {
     const now = new Date().toISOString();
     const settings = getStoreSetting(db, 'store', defaultStoreSettings.store);
     const needsApproval = !['owner', 'manager'].includes(req.adminRole) && body.refundAmount >= (settings.approvalThresholdAmount || 500000);
-    const status = needsApproval ? 'pending' : 'approved';
+    const status = needsApproval ? 'pending' : (body.initialStatus || 'pending');
 
     db.exec('BEGIN IMMEDIATE');
     try {
@@ -300,6 +301,40 @@ export function mountAdminRoutes(app, { db, audit, changeStatus, quote }) {
       audit(req.adminEmail, 'order.return_created', body.orderId, { returnId: id, refundAmount: body.refundAmount, status });
       db.exec('COMMIT');
       res.status(201).json({ id, status, needsApproval });
+    } catch (e) { db.exec('ROLLBACK'); throw e; }
+  });
+
+  app.post('/api/admin/returns/bulk-review', requirePerm('approvals.review'), (req, res) => {
+    const body = z.object({
+      returnIds: z.array(trim(1, 40)).min(1).max(100),
+      decision: z.enum(['approved', 'rejected']),
+    }).strict().parse(req.body);
+    const now = new Date().toISOString();
+    const updated = [];
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      for (const id of body.returnIds) {
+        const ret = db.prepare('SELECT * FROM order_returns WHERE id = ?').get(id);
+        if (!ret || ret.status !== 'pending') continue;
+        db.prepare('UPDATE order_returns SET status = ?, resolved_by = ?, resolved_at = ? WHERE id = ?')
+          .run(body.decision, req.adminEmail, now, id);
+        if (body.decision === 'approved' && ret.restock) {
+          for (const item of JSON.parse(ret.items || '[]')) {
+            const pr = db.prepare('SELECT data, stock FROM products WHERE id = ?').get(item.productId);
+            if (pr) {
+              const p = JSON.parse(pr.data);
+              const nextStock = pr.stock + item.quantity;
+              p.stock = nextStock;
+              db.prepare('UPDATE products SET data = ?, stock = ? WHERE id = ?').run(JSON.stringify(p), nextStock, item.productId);
+              recordStockMovement(db, { productId: item.productId, type: 'return', delta: item.quantity, beforeStock: pr.stock, afterStock: nextStock, referenceType: 'return', referenceId: id, reason: `Duyệt đổi trả ${id}`, actor: req.adminEmail });
+            }
+          }
+        }
+        audit(req.adminEmail, `order.return_${body.decision}`, ret.order_id, { returnId: id });
+        updated.push(id);
+      }
+      db.exec('COMMIT');
+      res.json({ updated });
     } catch (e) { db.exec('ROLLBACK'); throw e; }
   });
 
