@@ -1,3 +1,4 @@
+import { mountOverview } from './overview.mjs';
 import { mountLists } from './admin-lists.mjs';
 import { randomBytes, createHash, scrypt, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
@@ -81,8 +82,10 @@ export function staffRouter(pool) {
     });
     res.json({items});
   }));
+  mountOverview(router,pool,requireBranch,handler);
   mountLists(router,pool,requireBranch,handler);
   return router;
 }
+
 
 

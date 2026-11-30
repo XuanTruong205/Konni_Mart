@@ -26,6 +26,12 @@ test('Staff authentication revokes stale sessions and records login/logout', asy
     };
     const first = await access();
     await pool.query('INSERT INTO public.staff_branch_roles(staff_id,branch_id,role) VALUES ($1,$2,$3)',[id,'konni-main','branch_manager']);
+    const overview = await fetch(url+'/overview?branch_id=konni-main&days=7',{headers:first});
+    assert.equal(overview.status,200);
+    const snapshot = await overview.json();
+    assert.equal(snapshot.daily.length,7);
+    assert.ok(snapshot.daily.every(day=>Number.isFinite(day.value)));
+    assert.equal((await fetch(url+'/overview?branch_id=outside-scope',{headers:first})).status,403);
     for (const resource of ['orders','shipments','tickets','staff','cms','promotions','reconciliations']) {
       const path=url+'/'+resource+'?branch_id=';
       assert.equal((await fetch(path+'konni-main')).status,401);
@@ -63,5 +69,6 @@ test('Staff authentication revokes stale sessions and records login/logout', asy
     await pool.query('DELETE FROM public.staff_users WHERE id=$1',[id]);
   }
 });
+
 
 
