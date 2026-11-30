@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import {
   ArrowClockwise,
   ArrowRight,
+  ArrowUpRight,
   Buildings,
   ChartLine,
   ChatCircleText,
@@ -33,6 +34,7 @@ import {
   X,
 } from '@phosphor-icons/react';
 import { Modal } from './components';
+import Brand from './Brand';
 import { adminApi, can, loginAdminPortal } from './admin/adminApi';
 import { CustomersSection } from './admin/CustomersSection';
 import { FinanceSystemSection } from './admin/FinanceSystemSection';
@@ -388,6 +390,9 @@ export default function Admin() {
   return (
     <div className="ap-portal">
       <aside className="ap-sidebar" aria-label="Menu quản trị">
+        <a className="ap-sidebar-brand brand" href="#/home" aria-label="KONNI MART — về cửa hàng">
+          <Brand />
+        </a>
         {renderNav()}
       </aside>
 
@@ -417,6 +422,9 @@ export default function Admin() {
             <button type="button" className="ap-btn sm" onClick={() => { loadCore(session.token, days, granularity); setRefreshTick(t => t + 1); }}>
               <ArrowClockwise size={15} /> Làm mới dữ liệu
             </button>
+            <a className="ap-btn sm" href="#/home" style={{ textDecoration: 'none' }}>
+              Về cửa hàng <ArrowUpRight size={14} />
+            </a>
             <button type="button" className="ap-btn sm danger" disabled={busy} onClick={handleLogout}>
               Đăng xuất
             </button>
