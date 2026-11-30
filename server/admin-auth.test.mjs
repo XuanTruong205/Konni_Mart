@@ -6,7 +6,7 @@ import { openDatabase, toPgSql, buildPgPoolConfig } from './db.mjs';
 import { setAdmin } from './admin-auth.mjs';
 const db = await openDatabase(':memory:');
 const server = createApp({ db, limits: false }).listen(0, '127.0.0.1'); let url;
-before(async()=>{await once(server,'listening');url=`http://127.0.0.1:${server.address().port}/api/admin`;await setAdmin(db,'admin@gmail.com','123456');});
+before(async()=>{if(!server.listening)await once(server,'listening');url=`http://127.0.0.1:${server.address().port}/api/admin`;await setAdmin(db,'admin@gmail.com','123456');});
 after(async()=>{await new Promise(resolve=>server.close(resolve));await db.close();});
 async function login(email='admin@gmail.com',password='123456'){return fetch(`${url}/login`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email,password})});}
 test('password is hashed and wrong email/password cannot login',async()=>{

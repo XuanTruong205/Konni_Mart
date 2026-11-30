@@ -12,8 +12,32 @@ export function maskAddress(addr = '') {
   return `*** ${s.slice(-14)}`;
 }
 
+const vnDateFmt = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'Asia/Ho_Chi_Minh',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+});
+
+/** Return YYYY-MM-DD in Asia/Ho_Chi_Minh (UTC+7) for consistent date filtering across timezones. */
+export function vnDateYmd(iso) {
+  const ts = Date.parse(String(iso || ''));
+  if (!Number.isFinite(ts)) return '';
+  return vnDateFmt.format(new Date(ts));
+}
+
+/** Check whether an ISO timestamp falls within optional YYYY-MM-DD bounds in Asia/Ho_Chi_Minh. */
+export function inVnDateRange(iso, from = '', to = '') {
+  if (!from && !to) return true;
+  const day = vnDateYmd(iso);
+  if (!day) return false;
+  if (from && day < from) return false;
+  if (to && day > to) return false;
+  return true;
+}
+
 export async function parseOrders(db) {
-  const rows = await db.all('SELECT data FROM orders ORDER BY created_at DESC');
+  const rows = await db.all('SELECT data FROM orders ORDER BY created_at DESC, id DESC');
   return rows.map(r => JSON.parse(r.data));
 }
 

@@ -6,16 +6,39 @@ export function readLocal<T>(key: string, fallback: T): T {
 export function saveLocal(key: string, value: unknown) { try { localStorage.setItem(key, JSON.stringify(value)); return true; } catch { return false; } }
 export function clearLocal(key: string) { try { localStorage.removeItem(key); } catch { /* Restricted webview. */ } }
 export class ApiError extends Error {
-  constructor(message: string, public status = 0, public code = '', public latestQuote?: Quote, public details: { field: string; message: string }[] = []) { super(message); }
+  constructor(
+    message: string,
+    public status = 0,
+    public code = '',
+    public latestQuote?: Quote,
+    public details: { field: string; message: string }[] = [],
+    public currentStatus = '',
+    public updatedBy = '',
+  ) { super(message); }
 }
 async function send<T>(path: string, options: RequestInit): Promise<T> {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(new DOMException('Timeout', 'TimeoutError')), 15000);
+  const callerSignal = options.signal;
+  const onCallerAbort = () => controller.abort(callerSignal?.reason);
+  if (callerSignal) {
+    if (callerSignal.aborted) controller.abort(callerSignal.reason);
+    else callerSignal.addEventListener('abort', onCallerAbort, { once: true });
+  }
   try {
-    const res = await fetch(`${base}/api${path}`, { ...options, signal: AbortSignal.timeout(15000) });
+    const res = await fetch(`${base}/api${path}`, { ...options, signal: controller.signal });
     const data = await res.json().catch(() => null);
-    if (!res.ok) throw new ApiError(data?.error || 'Máy chủ chưa phản hồi. Vui lòng thử lại.', res.status, data?.code, data?.latestQuote, data?.details);
+    if (!res.ok) throw new ApiError(data?.error || 'Máy chủ chưa phản hồi. Vui lòng thử lại.', res.status, data?.code, data?.latestQuote, data?.details, data?.currentStatus, data?.updatedBy);
     if (data === null) throw new ApiError('Chưa đọc được kết quả. Vui lòng kiểm tra lại.');
     return data;
-  } catch(e) { if (e instanceof ApiError) throw e; throw new ApiError('Kết nối bị gián đoạn. Dữ liệu của bạn vẫn được giữ lại.'); }
+  } catch (e) {
+    if (e instanceof ApiError) throw e;
+    if (callerSignal?.aborted) throw e;
+    throw new ApiError('Kết nối bị gián đoạn. Dữ liệu của bạn vẫn được giữ lại.');
+  } finally {
+    clearTimeout(timeout);
+    callerSignal?.removeEventListener('abort', onCallerAbort);
+  }
 }
 let token: string = readLocal('vn-session', '');
 let pending: Promise<string> | undefined;

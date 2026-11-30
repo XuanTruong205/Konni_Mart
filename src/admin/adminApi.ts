@@ -12,6 +12,8 @@ import type {
   BranchItem,
   CodReconciliation,
   CustomerCrm,
+  DeliveryV1SettingsPayload,
+  DeliveryV1SettingsResponse,
   InventoryBatch,
   LoyaltyConfig,
   OrderQueryResult,
@@ -120,9 +122,9 @@ export const adminApi = {
   overview: (t: string, days = 30, granularity = 'day') => adminRequest<OverviewData>(t, `/overview?days=${days}&granularity=${granularity}`),
 
   // Orders & Returns
-  queryOrders: (t: string, params: Record<string, string | number>) => {
+  queryOrders: (t: string, params: Record<string, string | number>, options?: { signal?: AbortSignal }) => {
     const qs = new URLSearchParams(Object.entries(params).map(([k, v]) => [k, String(v)])).toString();
-    return adminRequest<OrderQueryResult>(t, `/orders/query?${qs}`);
+    return adminRequest<OrderQueryResult>(t, `/orders/query?${qs}`, options?.signal ? { signal: options.signal } : {});
   },
   orderDetail: (t: string, id: string) => adminRequest<AdminOrder>(t, `/orders/${encodeURIComponent(id)}`),
   orderStatus: (t: string, id: string, status: string, reason: string) =>
@@ -137,7 +139,12 @@ export const adminApi = {
     adminRequest<{ updated: string[] }>(t, '/returns/bulk-review', { method: 'POST', body: JSON.stringify({ returnIds, decision }) }),
 
   // Products, Categories, Inventory, Batches, Stocktakes, Branches
-  saveProduct: (t: string, p: AdminProduct) => adminRequest<AdminProduct>(t, `/products/${encodeURIComponent(p.id)}`, { method: 'PUT', body: JSON.stringify(p) }),
+  saveProduct: (t: string, p: AdminProduct, expectedUpdatedAt = '') =>
+    mutateCatalog(adminRequest<AdminProduct>(t, `/products/${encodeURIComponent(p.id)}`, {
+      method: 'PUT',
+      ...(expectedUpdatedAt ? { headers: { 'X-Expected-Updated-At': expectedUpdatedAt } } : {}),
+      body: JSON.stringify(p),
+    })),
   adjustStock: (t: string, body: { productId: string; branchId?: string; type: string; delta: number; reason: string }) =>
     adminRequest<{ approvalRequired?: boolean; approvalId?: string; message?: string; product?: AdminProduct }>(t, '/inventory/adjust', { method: 'POST', body: JSON.stringify(body) }),
   movements: (t: string, productId = '', type = '') => {
@@ -145,8 +152,8 @@ export const adminApi = {
     return adminRequest<StockMovement[]>(t, `/inventory/movements${qs ? `?${qs}` : ''}`);
   },
   categories: (t: string) => adminRequest<AdminCategory[]>(t, '/categories'),
-  saveCategory: (t: string, c: AdminCategory) => adminRequest<AdminCategory>(t, `/categories/${encodeURIComponent(c.id)}`, { method: 'PUT', body: JSON.stringify(c) }),
-  deleteCategory: (t: string, id: string) => adminRequest(t, `/categories/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  saveCategory: (t: string, c: AdminCategory) => mutateCatalog(adminRequest<AdminCategory>(t, `/categories/${encodeURIComponent(c.id)}`, { method: 'PUT', body: JSON.stringify(c) })),
+  deleteCategory: (t: string, id: string) => mutateCatalog(adminRequest(t, `/categories/${encodeURIComponent(id)}`, { method: 'DELETE' })),
   batches: (t: string) => adminRequest<InventoryBatch[]>(t, '/batches'),
   createBatch: (t: string, body: Record<string, unknown>) => adminRequest<{ id: string }>(t, '/batches', { method: 'POST', body: JSON.stringify(body) }),
   disposeBatch: (t: string, id: string, reason: string) => adminRequest(t, `/batches/${encodeURIComponent(id)}/dispose`, { method: 'POST', body: JSON.stringify({ reason }) }),
@@ -189,11 +196,29 @@ export const adminApi = {
   promotions: (t: string) => adminRequest<PromotionAdmin[]>(t, '/promotions'),
   savePromotion: (t: string, p: PromotionAdmin) => mutateCatalog(adminRequest(t, `/promotions/${encodeURIComponent(p.code)}`, { method: 'PUT', body: JSON.stringify(p) })),
   deletePromotion: (t: string, code: string) => mutateCatalog(adminRequest(t, `/promotions/${encodeURIComponent(code)}`, { method: 'DELETE' })),
-  simulatePromo: (t: string, items: { productId: string; quantity: number }[], coupon: string) =>
-    adminRequest<PromoSimResult>(t, '/promotions/simulate', { method: 'POST', body: JSON.stringify({ items, coupon }) }),
+  simulatePromo: (t: string, items: { productId: string; quantity: number }[], coupon: string, customerPhone = '', redeemPoints = 0) =>
+    adminRequest<PromoSimResult>(t, '/promotions/simulate', {
+      method: 'POST',
+      body: JSON.stringify({
+        items,
+        coupon,
+        ...(customerPhone ? { customerPhone } : {}),
+        ...(redeemPoints > 0 ? { redeemPoints } : {}),
+      }),
+    }),
   settings: (t: string) => adminRequest<StoreSettingsAll>(t, '/settings'),
-  saveSetting: (t: string, key: 'store' | 'cms' | 'zalo_templates', value: unknown) =>
-    mutateCatalog(adminRequest(t, `/settings/${key}`, { method: 'PUT', body: JSON.stringify(value) })),
+  saveSetting: (t: string, key: 'store' | 'cms' | 'zalo_templates', value: unknown, expectedUpdatedAt = '') =>
+    mutateCatalog(adminRequest(t, `/settings/${key}`, {
+      method: 'PUT',
+      ...(expectedUpdatedAt ? { headers: { 'X-Expected-Updated-At': expectedUpdatedAt } } : {}),
+      body: JSON.stringify(value),
+    })),
+  deliverySettings: (t: string) => adminRequest<DeliveryV1SettingsResponse>(t, '/delivery/settings'),
+  saveDeliverySettings: (t: string, expectedRevision: string, settings: DeliveryV1SettingsPayload) =>
+    mutateCatalog(adminRequest<DeliveryV1SettingsResponse>(t, '/delivery/settings', {
+      method: 'PUT',
+      body: JSON.stringify({ expectedRevision, settings }),
+    })),
   zaloLogs: (t: string) => adminRequest<ZaloMessageLog[]>(t, '/zalo/logs'),
   sendZaloTest: (t: string, orderId: string, templateKey: string) =>
     adminRequest<{ content: string }>(t, '/zalo/send-test', { method: 'POST', body: JSON.stringify({ orderId, templateKey }) }),

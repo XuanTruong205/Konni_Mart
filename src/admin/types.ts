@@ -31,6 +31,7 @@ export interface AdminOrder extends Order {
   failedReason?: string;
   failedAttempts?: number;
   updatedAt?: string;
+  updatedBy?: string;
   codReconciled?: boolean;
   riskFlag?: string;
   internalNotes?: { at: string; by: string; note: string }[];
@@ -282,11 +283,51 @@ export interface PromoSimResult {
   items: { productId: string; name: string; quantity: number; price: number; total: number }[];
   subtotal: number;
   discount: number;
+  pointsRedeemed?: number;
+  pointsDiscount?: number;
   shipping: number;
   total: number;
   coupon: string;
   estimatedCost: number;
   netMargin: number;
+}
+
+export interface DeliveryAddressConfig {
+  id: string;
+  label: string;
+  aliases: string[];
+  active: boolean;
+}
+
+export interface DeliverySlotConfig {
+  id: string;
+  startsAt: string;
+  endsAt: string;
+  cutoffAt: string;
+  capacity: number;
+  surcharge: number;
+  active: boolean;
+}
+
+export interface DeliveryAreaConfig {
+  id: string;
+  name: string;
+  active: boolean;
+  fee: number;
+  freeAbove: number | null;
+  addresses: DeliveryAddressConfig[];
+  slots: DeliverySlotConfig[];
+}
+
+export interface DeliveryV1SettingsPayload {
+  enabled: boolean;
+  areas: DeliveryAreaConfig[];
+}
+
+export interface DeliveryV1SettingsResponse {
+  revision: string;
+  available: boolean;
+  settings: DeliveryV1SettingsPayload;
 }
 
 export interface StoreSettingsAll {
@@ -315,6 +356,7 @@ export interface StoreSettingsAll {
   };
   loyalty: LoyaltyConfig;
   zalo_templates: { key: string; name: string; template: string; active: boolean }[];
+  versions?: Record<string, string>;
 }
 
 export interface ZaloMessageLog {

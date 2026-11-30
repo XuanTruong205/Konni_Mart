@@ -1,4 +1,4 @@
-export interface Product { id: string; name: string; categoryId: string; price: number; originalPrice: number; unit: string; image: string; origin: string; tags: string[]; stock: number; rating: number; description: string; active?: boolean }
+export interface Product { id: string; name: string; categoryId: string; price: number; originalPrice: number; unit: string; image: string; origin: string; tags: string[]; stock: number; rating: number; description: string; active?: boolean; updatedAt?: string }
 export interface Category { id: string; name: string; subtitle: string; image: string }
 export interface Promotion { code: string; title: string; type?: 'percent' | 'fixed' | 'freeship'; percent: number; fixedAmount?: number; minimum: number; maximum: number }
 export interface StorefrontCms {
@@ -35,7 +35,7 @@ export interface Catalog {
   products: Product[];
   categories: Category[];
   promotions: Promotion[];
-  delivery?: { areas: string[]; supportPhone: string; shippingFee?: number; freeShipThreshold?: number; slots?: { id: string; label: string; capacity: number; active: boolean }[] };
+  delivery?: { contractVersion?: number; areas: string[]; supportPhone: string; shippingFee?: number; freeShipThreshold?: number; slots?: { id: string; label: string; capacity: number; active: boolean }[] };
   storefront?: StorefrontCms;
 }
 export interface CartItem { productId: string; quantity: number }
@@ -63,8 +63,9 @@ export interface Order extends Quote {
   pointsAwarded?: number;
   notifications?: { templateKey: string; content: string; at: string }[];
   createdAt: string;
+  updatedBy?: string;
   deliveryArea?: string;
-  history?: { status: Order['status']; at: string; actor?: string; reason?: string }[];
+  history?: { status: Order['status']; at: string; actor?: string; by?: string; reason?: string }[];
 }
 export interface OrderIntent {
   key: string;

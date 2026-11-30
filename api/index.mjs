@@ -40,6 +40,7 @@ async function getApp() {
         trustProxy: true,
         deliveryAreas: process.env.DELIVERY_AREAS?.split('|').map(s => s.trim()).filter(Boolean) || [],
         supportPhone: process.env.SUPPORT_PHONE || '',
+        deliveryEnabled: process.env.DELIVERY_V1_ENABLED === 'true',
       });
     })().catch((err) => {
       appPromise = null;

@@ -26,7 +26,23 @@ import {
 } from '@phosphor-icons/react';
 import { Modal, money } from '../components';
 import { adminApi, can } from './adminApi';
-import type { AdminProduct, AdminRole, PromoSimResult, PromotionAdmin, StoreSettingsAll, ZaloMessageLog } from './types';
+import type {
+  AdminCategory,
+  AdminProduct,
+  AdminRole,
+  DeliveryV1SettingsResponse,
+  PromoSimResult,
+  PromotionAdmin,
+  StoreSettingsAll,
+  ZaloMessageLog,
+} from './types';
+
+function localIsoPlusHours(hours: number) {
+  const d = new Date(Date.now() + hours * 3600000);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const vn = new Date(d.getTime() + 7 * 3600000);
+  return `${vn.getUTCFullYear()}-${pad(vn.getUTCMonth() + 1)}-${pad(vn.getUTCDate())}T${pad(vn.getUTCHours())}:${pad(vn.getUTCMinutes())}:00+07:00`;
+}
 
 interface Props {
   token: string;
@@ -78,7 +94,9 @@ function PaginationBar({
 export function GrowthCmsSection({ token, role, mode, onNotify, onSettingsUpdated }: Props) {
   const [promos, setPromos] = useState<PromotionAdmin[]>([]);
   const [products, setProducts] = useState<AdminProduct[]>([]);
+  const [categories, setCategories] = useState<AdminCategory[]>([]);
   const [settings, setSettings] = useState<StoreSettingsAll | null>(null);
+  const [deliveryV1, setDeliveryV1] = useState<DeliveryV1SettingsResponse | null>(null);
   const [zaloLogs, setZaloLogs] = useState<ZaloMessageLog[]>([]);
 
   const [promoTab, setPromoTab] = useState<'all' | 'percent' | 'fixed' | 'freeship' | 'active'>('all');
@@ -89,6 +107,8 @@ export function GrowthCmsSection({ token, role, mode, onNotify, onSettingsUpdate
 
   const [simItems, setSimItems] = useState<{ productId: string; quantity: number }[]>([]);
   const [simCoupon, setSimCoupon] = useState('VUON10');
+  const [simPhone, setSimPhone] = useState('');
+  const [simPoints, setSimPoints] = useState(0);
   const [simResult, setSimResult] = useState<PromoSimResult | null>(null);
 
   const [areasText, setAreasText] = useState('');
@@ -100,16 +120,24 @@ export function GrowthCmsSection({ token, role, mode, onNotify, onSettingsUpdate
       const [prList, cat, st] = await Promise.all([adminApi.promotions(token), adminApi.catalog(), adminApi.settings(token)]);
       setPromos(prList);
       setProducts(cat.products as AdminProduct[]);
+      setCategories(cat.categories as AdminCategory[]);
       setSettings(st);
       setAreasText((st.store.deliveryAreas || []).join(' | '));
       if (!simItems.length && cat.products.length) {
         setSimItems([{ productId: cat.products[0].id, quantity: 3 }]);
       }
-      if (mode === 'settings') setZaloLogs(await adminApi.zaloLogs(token));
+      if (mode === 'settings') {
+        const [logs, delCfg] = await Promise.all([
+          adminApi.zaloLogs(token),
+          can(role, 'cms.write') ? adminApi.deliverySettings(token).catch(() => null) : Promise.resolve(null),
+        ]);
+        setZaloLogs(logs);
+        if (delCfg) setDeliveryV1(delCfg);
+      }
     } catch (e) {
       onNotify((e as Error).message, true);
     }
-  }, [token, mode, onNotify, simItems.length]);
+  }, [token, role, mode, onNotify, simItems.length]);
 
   useEffect(() => {
     load();
@@ -131,7 +159,7 @@ export function GrowthCmsSection({ token, role, mode, onNotify, onSettingsUpdate
   async function runSimulate(e: FormEvent) {
     e.preventDefault();
     try {
-      setSimResult(await adminApi.simulatePromo(token, simItems, simCoupon));
+      setSimResult(await adminApi.simulatePromo(token, simItems, simCoupon, simPhone.trim(), simPoints));
     } catch (err) {
       setSimResult(null);
       onNotify((err as Error).message, true);
@@ -142,10 +170,12 @@ export function GrowthCmsSection({ token, role, mode, onNotify, onSettingsUpdate
     e.preventDefault();
     if (!settings) return;
     try {
-      await adminApi.saveSetting(token, 'cms', settings.cms);
+      await adminApi.saveSetting(token, 'cms', settings.cms, settings.versions?.cms || '');
       onNotify('Đã xuất bản nội dung Mini App lên API cửa hàng.');
+      await load();
       onSettingsUpdated();
     } catch (err) {
+      if ((err as { status?: number }).status === 409) await load();
       onNotify((err as Error).message, true);
     }
   }
@@ -156,11 +186,29 @@ export function GrowthCmsSection({ token, role, mode, onNotify, onSettingsUpdate
     try {
       const deliveryAreas = areasText.split('|').map(v => v.trim()).filter(Boolean);
       const nextStore = { ...settings.store, deliveryAreas };
-      await adminApi.saveSetting(token, 'store', nextStore);
-      await adminApi.saveSetting(token, 'zalo_templates', settings.zalo_templates);
+      await adminApi.saveSetting(token, 'store', nextStore, settings.versions?.store || '');
+      await adminApi.saveSetting(token, 'zalo_templates', settings.zalo_templates, settings.versions?.zalo_templates || '');
       onNotify('Đã lưu cấu hình giao hàng, SLA & mẫu tin Zalo.');
+      await load();
       onSettingsUpdated();
     } catch (err) {
+      if ((err as { status?: number }).status === 409) await load();
+      onNotify((err as Error).message, true);
+    }
+  }
+
+  async function saveDeliveryV1Config() {
+    if (!deliveryV1) return;
+    try {
+      const saved = await adminApi.saveDeliverySettings(token, deliveryV1.revision, deliveryV1.settings);
+      setDeliveryV1(saved);
+      onNotify('Đã lưu cấu hình giao hàng V1 (vùng, địa chỉ & khung giờ).');
+      onSettingsUpdated();
+    } catch (err) {
+      if ((err as { status?: number }).status === 409) {
+        const fresh = await adminApi.deliverySettings(token).catch(() => null);
+        if (fresh) setDeliveryV1(fresh);
+      }
       onNotify((err as Error).message, true);
     }
   }
@@ -292,6 +340,17 @@ export function GrowthCmsSection({ token, role, mode, onNotify, onSettingsUpdate
                 <input id="sim-coupon" className="ap-input" value={simCoupon} onChange={e => setSimCoupon(e.target.value.toUpperCase())} placeholder="VD: VUON10" />
               </div>
 
+              <div className="ap-form-grid">
+                <div className="ap-field">
+                  <label htmlFor="sim-phone">SĐT khách (kiểm tra max/SĐT & điểm)</label>
+                  <input id="sim-phone" className="ap-input" value={simPhone} onChange={e => setSimPhone(e.target.value)} placeholder="0912345678" />
+                </div>
+                <div className="ap-field">
+                  <label htmlFor="sim-pts">Điểm đổi thử</label>
+                  <input id="sim-pts" className="ap-input" type="number" min={0} value={simPoints} onChange={e => setSimPoints(Number(e.target.value) || 0)} />
+                </div>
+              </div>
+
               {promos.length > 0 && (
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
                   {promos.slice(0, 6).map(p => (
@@ -346,6 +405,9 @@ export function GrowthCmsSection({ token, role, mode, onNotify, onSettingsUpdate
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 8, fontSize: 13.5, padding: '12px 14px', borderRadius: 10, background: '#f9fafb', border: '1px solid #eceef2' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between' }}><span>Tạm tính giỏ hàng</span><strong>{money(simResult.subtotal)}</strong></div>
                   <div style={{ display: 'flex', justifyContent: 'space-between' }}><span>Giảm giá ({simResult.coupon || 'không mã'})</span><strong style={{ color: '#b4232c' }}>−{money(simResult.discount)}</strong></div>
+                  {(simResult.pointsDiscount || 0) > 0 && (
+                    <div style={{ display: 'flex', justifyContent: 'space-between' }}><span>Đổi {simResult.pointsRedeemed} điểm thành viên</span><strong style={{ color: '#b4232c' }}>−{money(simResult.pointsDiscount || 0)}</strong></div>
+                  )}
                   <div style={{ display: 'flex', justifyContent: 'space-between' }}><span>Phí giao hàng</span><strong>{money(simResult.shipping)}</strong></div>
                   <div style={{ display: 'flex', justifyContent: 'space-between', borderTop: '1px solid #e5e7eb', paddingTop: 8, fontSize: 15 }}>
                     <strong>Tổng khách thanh toán</strong>
@@ -817,6 +879,315 @@ export function GrowthCmsSection({ token, role, mode, onNotify, onSettingsUpdate
             <PaginationBar page={zaloPage} total={filteredZaloLogs.length} label="tin nhắn" onChange={setZaloPage} />
           </div>
         </div>
+
+        {deliveryV1 && can(role, 'cms.write') && (
+          <div className="ap-panel" style={{ marginTop: 16 }}>
+            <div className="ap-panel-head">
+              <div>
+                <h3>Cấu hình Giao hàng Theo Vùng &amp; Khung giờ (V1)</h3>
+                <p>
+                  Quản lý <code>/api/admin/delivery/settings</code> (revision <code>{deliveryV1.revision.slice(0, 8)}</code>) · Cờ máy chủ{' '}
+                  <code>DELIVERY_V1_ENABLED</code>: <strong>{deliveryV1.available ? 'Đang bật' : 'Đang tắt'}</strong>.
+                </p>
+              </div>
+              <div className="ap-toolbar">
+                <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13 }}>
+                  <input
+                    type="checkbox"
+                    checked={deliveryV1.settings.enabled}
+                    onChange={e => setDeliveryV1({ ...deliveryV1, settings: { ...deliveryV1.settings, enabled: e.target.checked } })}
+                  />
+                  Kích hoạt giao theo khung giờ
+                </label>
+                <button
+                  type="button"
+                  className="ap-btn sm"
+                  onClick={() => {
+                    const idx = deliveryV1.settings.areas.length + 1;
+                    setDeliveryV1({
+                      ...deliveryV1,
+                      settings: {
+                        ...deliveryV1.settings,
+                        areas: [
+                          ...deliveryV1.settings.areas,
+                          {
+                            id: `area-${idx}`,
+                            name: `Khu vực ${idx}`,
+                            active: true,
+                            fee: 25000,
+                            freeAbove: 300000,
+                            addresses: [{ id: `addr-${idx}-1`, label: `12 Nguyễn Huệ, Khu vực ${idx}, TP Hồ Chí Minh`, aliases: [], active: true }],
+                            slots: [{
+                              id: `slot-${idx}-1`,
+                              startsAt: localIsoPlusHours(2),
+                              endsAt: localIsoPlusHours(4),
+                              cutoffAt: localIsoPlusHours(1),
+                              capacity: 20,
+                              surcharge: 0,
+                              active: true,
+                            }],
+                          },
+                        ],
+                      },
+                    });
+                  }}
+                >
+                  <Plus size={14} /> Thêm khu vực
+                </button>
+                <button type="button" className="ap-btn sm primary" onClick={saveDeliveryV1Config}>
+                  Lưu cấu hình V1
+                </button>
+              </div>
+            </div>
+
+            {!deliveryV1.settings.areas.length ? (
+              <div className="ap-empty-box">
+                <Globe size={36} weight="duotone" />
+                <strong>Chưa có khu vực giao hàng V1 nào</strong>
+                <p>Bấm “Thêm khu vực” để thiết lập vùng phục vụ, danh sách địa chỉ xác nhận và khung giờ giao hàng.</p>
+              </div>
+            ) : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+                {deliveryV1.settings.areas.map((ar, aIdx) => (
+                  <div key={ar.id + aIdx} className="ap-panel" style={{ padding: 12, background: '#f9fafb' }}>
+                    <div className="ap-form-grid">
+                      <div className="ap-field">
+                        <label>Mã khu vực</label>
+                        <input
+                          className="ap-input"
+                          value={ar.id}
+                          onChange={e => {
+                            const areas = deliveryV1.settings.areas.map((x, i) => (i === aIdx ? { ...x, id: e.target.value.replace(/[^a-zA-Z0-9-]/g, '') } : x));
+                            setDeliveryV1({ ...deliveryV1, settings: { ...deliveryV1.settings, areas } });
+                          }}
+                        />
+                      </div>
+                      <div className="ap-field">
+                        <label>Tên khu vực</label>
+                        <input
+                          className="ap-input"
+                          value={ar.name}
+                          onChange={e => {
+                            const areas = deliveryV1.settings.areas.map((x, i) => (i === aIdx ? { ...x, name: e.target.value } : x));
+                            setDeliveryV1({ ...deliveryV1, settings: { ...deliveryV1.settings, areas } });
+                          }}
+                        />
+                      </div>
+                      <div className="ap-field">
+                        <label>Phí vùng (đ)</label>
+                        <input
+                          className="ap-input"
+                          type="number"
+                          min={0}
+                          value={ar.fee}
+                          onChange={e => {
+                            const areas = deliveryV1.settings.areas.map((x, i) => (i === aIdx ? { ...x, fee: Number(e.target.value) || 0 } : x));
+                            setDeliveryV1({ ...deliveryV1, settings: { ...deliveryV1.settings, areas } });
+                          }}
+                        />
+                      </div>
+                      <div className="ap-field">
+                        <label>Ngưỡng miễn phí cơ bản (trống = tắt)</label>
+                        <input
+                          className="ap-input"
+                          type="number"
+                          min={0}
+                          value={ar.freeAbove ?? ''}
+                          onChange={e => {
+                            const val = e.target.value === '' ? null : Number(e.target.value);
+                            const areas = deliveryV1.settings.areas.map((x, i) => (i === aIdx ? { ...x, freeAbove: val } : x));
+                            setDeliveryV1({ ...deliveryV1, settings: { ...deliveryV1.settings, areas } });
+                          }}
+                        />
+                      </div>
+                    </div>
+                    <div className="ap-toolbar" style={{ marginTop: 8, justifyContent: 'space-between' }}>
+                      <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12.5 }}>
+                        <input
+                          type="checkbox"
+                          checked={ar.active}
+                          onChange={e => {
+                            const areas = deliveryV1.settings.areas.map((x, i) => (i === aIdx ? { ...x, active: e.target.checked } : x));
+                            setDeliveryV1({ ...deliveryV1, settings: { ...deliveryV1.settings, areas } });
+                          }}
+                        />
+                        Khu vực đang phục vụ
+                      </label>
+                      <button
+                        type="button"
+                        className="ap-btn sm danger"
+                        onClick={() => {
+                          const areas = deliveryV1.settings.areas.filter((_, i) => i !== aIdx);
+                          setDeliveryV1({ ...deliveryV1, settings: { ...deliveryV1.settings, areas } });
+                        }}
+                      >
+                        <Trash size={13} /> Xóa khu vực
+                      </button>
+                    </div>
+
+                    <div style={{ marginTop: 10 }}>
+                      <div className="ap-toolbar" style={{ justifyContent: 'space-between', marginBottom: 6 }}>
+                        <strong style={{ fontSize: 12.5 }}>Địa chỉ được xác nhận ({ar.addresses.length})</strong>
+                        <button
+                          type="button"
+                          className="ap-btn sm"
+                          onClick={() => {
+                            const nextId = `addr-${ar.id}-${ar.addresses.length + 1}`;
+                            const areas = deliveryV1.settings.areas.map((x, i) =>
+                              i === aIdx ? { ...x, addresses: [...x.addresses, { id: nextId, label: 'Số nhà / Đường mới dài >= 10 ký tự', aliases: [], active: true }] } : x,
+                            );
+                            setDeliveryV1({ ...deliveryV1, settings: { ...deliveryV1.settings, areas } });
+                          }}
+                        >
+                          + Thêm địa chỉ
+                        </button>
+                      </div>
+                      {ar.addresses.map((ad, adIdx) => (
+                        <div key={ad.id + adIdx} className="ap-toolbar" style={{ marginBottom: 6 }}>
+                          <input
+                            type="checkbox"
+                            checked={ad.active}
+                            title="Bật/tắt địa chỉ"
+                            onChange={e => {
+                              const areas = deliveryV1.settings.areas.map((x, i) =>
+                                i === aIdx ? { ...x, addresses: x.addresses.map((y, j) => (j === adIdx ? { ...y, active: e.target.checked } : y)) } : x,
+                              );
+                              setDeliveryV1({ ...deliveryV1, settings: { ...deliveryV1.settings, areas } });
+                            }}
+                          />
+                          <input
+                            className="ap-input"
+                            style={{ width: 120 }}
+                            value={ad.id}
+                            onChange={e => {
+                              const areas = deliveryV1.settings.areas.map((x, i) =>
+                                i === aIdx ? { ...x, addresses: x.addresses.map((y, j) => (j === adIdx ? { ...y, id: e.target.value.replace(/[^a-zA-Z0-9-]/g, '') } : y)) } : x,
+                              );
+                              setDeliveryV1({ ...deliveryV1, settings: { ...deliveryV1.settings, areas } });
+                            }}
+                          />
+                          <input
+                            className="ap-input"
+                            style={{ flex: 2 }}
+                            value={ad.label}
+                            placeholder="Địa chỉ đầy đủ (>=10 ký tự)"
+                            onChange={e => {
+                              const areas = deliveryV1.settings.areas.map((x, i) =>
+                                i === aIdx ? { ...x, addresses: x.addresses.map((y, j) => (j === adIdx ? { ...y, label: e.target.value } : y)) } : x,
+                              );
+                              setDeliveryV1({ ...deliveryV1, settings: { ...deliveryV1.settings, areas } });
+                            }}
+                          />
+                          <input
+                            className="ap-input"
+                            style={{ flex: 1 }}
+                            value={ad.aliases.join(' | ')}
+                            placeholder="Tên gọi khác (cách bởi |)"
+                            onChange={e => {
+                              const aliases = e.target.value.split('|').map(v => v.trim()).filter(Boolean);
+                              const areas = deliveryV1.settings.areas.map((x, i) =>
+                                i === aIdx ? { ...x, addresses: x.addresses.map((y, j) => (j === adIdx ? { ...y, aliases } : y)) } : x,
+                              );
+                              setDeliveryV1({ ...deliveryV1, settings: { ...deliveryV1.settings, areas } });
+                            }}
+                          />
+                        </div>
+                      ))}
+                    </div>
+
+                    <div style={{ marginTop: 10 }}>
+                      <div className="ap-toolbar" style={{ justifyContent: 'space-between', marginBottom: 6 }}>
+                        <strong style={{ fontSize: 12.5 }}>Khung giờ giao hàng ({ar.slots.length})</strong>
+                        <button
+                          type="button"
+                          className="ap-btn sm"
+                          onClick={() => {
+                            const nextId = `slot-${ar.id}-${ar.slots.length + 1}`;
+                            const areas = deliveryV1.settings.areas.map((x, i) =>
+                              i === aIdx
+                                ? {
+                                    ...x,
+                                    slots: [
+                                      ...x.slots,
+                                      {
+                                        id: nextId,
+                                        startsAt: localIsoPlusHours(3),
+                                        endsAt: localIsoPlusHours(5),
+                                        cutoffAt: localIsoPlusHours(2),
+                                        capacity: 20,
+                                        surcharge: 0,
+                                        active: true,
+                                      },
+                                    ],
+                                  }
+                                : x,
+                            );
+                            setDeliveryV1({ ...deliveryV1, settings: { ...deliveryV1.settings, areas } });
+                          }}
+                        >
+                          + Thêm khung giờ
+                        </button>
+                      </div>
+                      {ar.slots.map((sl, slIdx) => (
+                        <div key={sl.id + slIdx} className="ap-toolbar" style={{ marginBottom: 6, background: '#fff', padding: 6, borderRadius: 8, border: '1px solid #e5e7eb' }}>
+                          <label style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 12 }}>
+                            <input
+                              type="checkbox"
+                              checked={sl.active}
+                              onChange={e => {
+                                const areas = deliveryV1.settings.areas.map((x, i) =>
+                                  i === aIdx ? { ...x, slots: x.slots.map((y, j) => (j === slIdx ? { ...y, active: e.target.checked } : y)) } : x,
+                                );
+                                setDeliveryV1({ ...deliveryV1, settings: { ...deliveryV1.settings, areas } });
+                              }}
+                            />
+                            Mở
+                          </label>
+                          <input className="ap-input" style={{ width: 95 }} value={sl.id} title="Mã slot" onChange={e => {
+                            const areas = deliveryV1.settings.areas.map((x, i) =>
+                              i === aIdx ? { ...x, slots: x.slots.map((y, j) => (j === slIdx ? { ...y, id: e.target.value.replace(/[^a-zA-Z0-9-]/g, '') } : y)) } : x,
+                            );
+                            setDeliveryV1({ ...deliveryV1, settings: { ...deliveryV1.settings, areas } });
+                          }} />
+                          <input className="ap-input" style={{ flex: 1, minWidth: 165 }} value={sl.startsAt} title="Bắt đầu (ISO +07:00)" onChange={e => {
+                            const areas = deliveryV1.settings.areas.map((x, i) =>
+                              i === aIdx ? { ...x, slots: x.slots.map((y, j) => (j === slIdx ? { ...y, startsAt: e.target.value } : y)) } : x,
+                            );
+                            setDeliveryV1({ ...deliveryV1, settings: { ...deliveryV1.settings, areas } });
+                          }} />
+                          <input className="ap-input" style={{ flex: 1, minWidth: 165 }} value={sl.endsAt} title="Kết thúc (ISO +07:00)" onChange={e => {
+                            const areas = deliveryV1.settings.areas.map((x, i) =>
+                              i === aIdx ? { ...x, slots: x.slots.map((y, j) => (j === slIdx ? { ...y, endsAt: e.target.value } : y)) } : x,
+                            );
+                            setDeliveryV1({ ...deliveryV1, settings: { ...deliveryV1.settings, areas } });
+                          }} />
+                          <input className="ap-input" style={{ flex: 1, minWidth: 165 }} value={sl.cutoffAt} title="Giờ chốt (ISO +07:00)" onChange={e => {
+                            const areas = deliveryV1.settings.areas.map((x, i) =>
+                              i === aIdx ? { ...x, slots: x.slots.map((y, j) => (j === slIdx ? { ...y, cutoffAt: e.target.value } : y)) } : x,
+                            );
+                            setDeliveryV1({ ...deliveryV1, settings: { ...deliveryV1.settings, areas } });
+                          }} />
+                          <input className="ap-input" style={{ width: 65 }} type="number" min={0} value={sl.capacity} title="Sức chứa" onChange={e => {
+                            const areas = deliveryV1.settings.areas.map((x, i) =>
+                              i === aIdx ? { ...x, slots: x.slots.map((y, j) => (j === slIdx ? { ...y, capacity: Number(e.target.value) || 0 } : y)) } : x,
+                            );
+                            setDeliveryV1({ ...deliveryV1, settings: { ...deliveryV1.settings, areas } });
+                          }} />
+                          <input className="ap-input" style={{ width: 80 }} type="number" min={0} value={sl.surcharge} title="Phụ phí (đ)" onChange={e => {
+                            const areas = deliveryV1.settings.areas.map((x, i) =>
+                              i === aIdx ? { ...x, slots: x.slots.map((y, j) => (j === slIdx ? { ...y, surcharge: Number(e.target.value) || 0 } : y)) } : x,
+                            );
+                            setDeliveryV1({ ...deliveryV1, settings: { ...deliveryV1.settings, areas } });
+                          }} />
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
       </>
     );
   }
@@ -1039,6 +1410,38 @@ export function GrowthCmsSection({ token, role, mode, onNotify, onSettingsUpdate
               <label htmlFor="pr-phone">Lượt / SĐT (0 = vô hạn)</label>
               <input id="pr-phone" className="ap-input" type="number" min={0} value={editPromo.maxPerPhone} onChange={e => setEditPromo({ ...editPromo, maxPerPhone: Number(e.target.value) })} />
             </div>
+            <div className="ap-field">
+              <label htmlFor="pr-start">Bắt đầu áp dụng (ISO, trống = ngay)</label>
+              <input id="pr-start" className="ap-input" value={editPromo.startsAt} onChange={e => setEditPromo({ ...editPromo, startsAt: e.target.value })} placeholder="2026-12-01T00:00:00+07:00" />
+            </div>
+            <div className="ap-field">
+              <label htmlFor="pr-end">Kết thúc áp dụng (ISO, trống = vô hạn)</label>
+              <input id="pr-end" className="ap-input" value={editPromo.expiresAt} onChange={e => setEditPromo({ ...editPromo, expiresAt: e.target.value })} placeholder="2026-12-31T23:59:59+07:00" />
+            </div>
+            {categories.length > 0 && (
+              <div className="ap-field wide">
+                <label>Nhóm hàng áp dụng (không chọn = toàn cửa hàng)</label>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                  {categories.map(c => {
+                    const checked = (editPromo.categoryIds || []).includes(c.id);
+                    return (
+                      <button
+                        key={c.id}
+                        type="button"
+                        className={`ap-btn sm ${checked ? 'primary' : ''}`}
+                        onClick={() => {
+                          const cur = editPromo.categoryIds || [];
+                          const next = checked ? cur.filter(x => x !== c.id) : [...cur, c.id];
+                          setEditPromo({ ...editPromo, categoryIds: next });
+                        }}
+                      >
+                        {c.name}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
             <label className="ap-field wide" style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
               <input type="checkbox" checked={editPromo.active} onChange={e => setEditPromo({ ...editPromo, active: e.target.checked })} />
               Kích hoạt mã ưu đãi

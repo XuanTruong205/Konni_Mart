@@ -14,7 +14,7 @@ async function call(path, { method = 'GET', body, auth = token, key } = {}) {
   const r = await fetch(`${base}/api${path}`, { method, headers: { ...(body ? { 'Content-Type': 'application/json' } : {}), ...(auth ? { Authorization: `Bearer ${auth}` } : {}), ...(key ? { 'Idempotency-Key': key } : {}) }, body: body ? JSON.stringify(body) : undefined });
   return { status: r.status, data: await r.json(), headers: r.headers };
 }
-before(async () => { await once(server, 'listening'); base = `http://127.0.0.1:${server.address().port}`; token = (await call('/sessions', { method: 'POST' })).data.token; otherToken = (await call('/sessions', { method: 'POST' })).data.token;await setAdmin(db,'admin@gmail.com','123456');adminKey=(await call('/admin/login',{method:'POST',body:{email:'admin@gmail.com',password:'123456'}})).data.token; });
+before(async () => { if (!server.listening) await once(server, 'listening'); base = `http://127.0.0.1:${server.address().port}`; token = (await call('/sessions', { method: 'POST' })).data.token; otherToken = (await call('/sessions', { method: 'POST' })).data.token;await setAdmin(db,'admin@gmail.com','123456');adminKey=(await call('/admin/login',{method:'POST',body:{email:'admin@gmail.com',password:'123456'}})).data.token; });
 after(async () => { await new Promise(resolve => server.close(resolve)); await db.close(); });
 
 test('catalogue is public and API uses security headers', async () => {
@@ -281,4 +281,86 @@ test('FEFO batches, auto Zalo logs, loyalty earn/redeem, customer support/return
   const supView = await call(`/orders/${ordRes.data.id}/support`);
   assert.equal(supView.data.tickets[0].resolution, 'Shop đã gửi bù 1 phần táo mới cho anh!');
   assert.equal(supView.data.returns[0].id, ret.data.id);
+});
+
+test('D02 idempotency conflicts on mismatched payload and D06 returns current status and actor on status races', async () => {
+  const freshGuest = (await call('/sessions', { method: 'POST', auth: '' })).data.token;
+  const key = 'wave0-idem-conflict-01';
+  const baseBody = { items: [{ productId: 'bread', quantity: 1 }], customer, coupon: '', paymentMethod: 'cod' };
+  const created = await call('/orders', { method: 'POST', auth: freshGuest, key, body: baseBody });
+  assert.equal(created.status, 201);
+
+  const sameReplay = await call('/orders', { method: 'POST', auth: freshGuest, key, body: baseBody });
+  assert.equal(sameReplay.status, 200);
+  assert.equal(sameReplay.data.id, created.data.id);
+
+  const diffReplay = await call('/orders', {
+    method: 'POST',
+    auth: freshGuest,
+    key,
+    body: { ...baseBody, items: [{ productId: 'bread', quantity: 2 }] },
+  });
+  assert.equal(diffReplay.status, 409);
+  assert.equal(diffReplay.data.code, 'IDEMPOTENCY_CONFLICT');
+
+  const firstConfirm = await call(`/admin/orders/${created.data.id}/status`, {
+    method: 'PATCH',
+    auth: adminKey,
+    body: { status: 'confirmed', reason: 'Đã nhận đơn' },
+  });
+  assert.equal(firstConfirm.status, 200);
+  assert.equal(firstConfirm.data.updatedBy, 'admin@gmail.com');
+
+  const secondConfirm = await call(`/admin/orders/${created.data.id}/status`, {
+    method: 'PATCH',
+    auth: adminKey,
+    body: { status: 'confirmed' },
+  });
+  assert.equal(secondConfirm.status, 409);
+  assert.equal(secondConfirm.data.code, 'ORDER_STATUS_CHANGED');
+  assert.equal(secondConfirm.data.currentStatus, 'confirmed');
+  assert.equal(secondConfirm.data.updatedBy, 'admin@gmail.com');
+  assert.equal(secondConfirm.data.currentOrder.id, created.data.id);
+
+  const guestCancelRace = await call(`/orders/${created.data.id}/cancel`, {
+    method: 'POST',
+    auth: freshGuest,
+    body: { reason: 'Hủy trễ' },
+  });
+  assert.equal(guestCancelRace.status, 409);
+  assert.equal(guestCancelRace.data.code, 'ORDER_STATUS_CHANGED');
+  assert.equal(guestCancelRace.data.currentStatus, 'confirmed');
+  assert.equal(guestCancelRace.data.updatedBy, 'store');
+});
+
+test('D04 concurrent orders racing for the last stock unit succeed once and roll back cleanly', async () => {
+  const prod = (await listProducts(db)).find(p => p.id === 'salmon');
+  const restoreStock = prod.stock;
+  await call(`/admin/products/${prod.id}`, { method: 'PUT', auth: adminKey, body: { ...prod, stock: 1 } });
+
+  const g1 = (await call('/sessions', { method: 'POST', auth: '' })).data.token;
+  const g2 = (await call('/sessions', { method: 'POST', auth: '' })).data.token;
+  const [r1, r2] = await Promise.all([
+    call('/orders', {
+      method: 'POST',
+      auth: g1,
+      key: 'wave0-last-unit-race-1',
+      body: { items: [{ productId: 'salmon', quantity: 1 }], customer, coupon: '', paymentMethod: 'cod' },
+    }),
+    call('/orders', {
+      method: 'POST',
+      auth: g2,
+      key: 'wave0-last-unit-race-2',
+      body: { items: [{ productId: 'salmon', quantity: 1 }], customer, coupon: '', paymentMethod: 'cod' },
+    }),
+  ]);
+  const statuses = [r1.status, r2.status].sort((a, b) => a - b);
+  assert.deepEqual(statuses, [201, 409]);
+  assert.equal((await listProducts(db)).find(p => p.id === 'salmon').stock, 0);
+
+  const loserAuth = r1.status === 409 ? g1 : g2;
+  const loserKey = r1.status === 409 ? 'wave0-last-unit-race-1' : 'wave0-last-unit-race-2';
+  assert.equal((await call(`/order-requests/${loserKey}`, { auth: loserAuth })).data.order, null);
+
+  await call(`/admin/products/${prod.id}`, { method: 'PUT', auth: adminKey, body: { ...prod, stock: restoreStock } });
 });

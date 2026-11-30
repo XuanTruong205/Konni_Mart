@@ -13,6 +13,7 @@ import {
 import {
   defaultStoreSettings,
   getStoreSetting,
+  getStoreSettingMeta,
   listCategories,
   listProducts,
   listPromotions,
@@ -23,6 +24,7 @@ import {
   computeCustomersCrm,
   computeOverviewMetrics,
   computeReportsAndIncidents,
+  inVnDateRange,
   maskAddress,
   maskPhone,
   parseOrders,
@@ -41,7 +43,56 @@ function toCsv(headers, rows) {
   return `\uFEFF${lines.join('\r\n')}`;
 }
 
-export function mountAdminRoutes(app, { db, audit, changeStatus, quote, emitZaloStatusLog }) {
+const httpsImageUrl = z.url().refine(v => v.startsWith('https://'), 'URL ảnh phải dùng HTTPS.');
+const storeSettingsSchema = z.object({
+  storeName: trim(1, 100),
+  announcement: z.string().trim().max(300).default(''),
+  supportPhone: z.string().trim().max(40).default(''),
+  shippingFee: z.number().int().min(0).max(10000000),
+  freeShipThreshold: z.number().int().min(0).max(1000000000),
+  deliveryAreas: z.array(trim(1, 100)).max(100).default([]),
+  deliverySlots: z.array(z.object({
+    id: trim(1, 60),
+    label: trim(1, 100),
+    capacity: z.number().int().min(0).max(10000),
+    active: z.boolean(),
+  }).strict()).max(50).optional(),
+  slaPendingMinutes: z.number().int().min(1).max(1440).optional(),
+  slaDeliveryHours: z.number().int().min(1).max(168).optional(),
+  approvalThresholdAmount: z.number().int().min(0).max(1000000000).optional(),
+  approvalStockDelta: z.number().int().min(1).max(100000).optional(),
+}).passthrough();
+
+const cmsSettingsSchema = z.object({
+  heroEyebrow: z.string().trim().max(200).optional(),
+  heroTitle: trim(1, 200),
+  heroSubtitle: z.string().trim().max(500).optional(),
+  banners: z.array(z.object({
+    id: trim(1, 80),
+    title: z.string().trim().max(300),
+    image: httpsImageUrl,
+    target: z.string().trim().max(200),
+    active: z.boolean(),
+  })).max(30).optional(),
+  blocks: z.array(z.object({
+    id: trim(1, 80),
+    label: z.string().trim().max(200).optional(),
+    visible: z.boolean(),
+    order: z.number().int().min(1).max(50),
+  })).max(30).optional(),
+  featuredProductIds: z.array(trim(1, 80)).max(100).optional(),
+  deliveryPolicyNote: z.string().trim().max(2000).optional(),
+  privacyPolicyNote: z.string().trim().max(2000).optional(),
+}).passthrough();
+
+const zaloTemplatesSchema = z.array(z.object({
+  key: trim(1, 80),
+  name: trim(1, 120),
+  template: trim(3, 1000),
+  active: z.boolean().default(true),
+})).max(30);
+
+export function mountAdminRoutes(app, { db, audit, changeStatus, quote, emitZaloStatusLog, delivery }) {
   const requirePerm = (perm) => (req, res, next) => {
     if (!hasPermission(req.adminRole || 'owner', perm)) {
       return res.status(403).json({ error: 'Tài khoản không có quyền thực hiện thao tác này.' });
@@ -138,8 +189,7 @@ export function mountAdminRoutes(app, { db, audit, changeStatus, quote, emitZalo
       if (stage !== 'all' && (o.fulfillmentStage || 'waiting_confirm') !== stage) return false;
       if (area !== 'all' && (o.deliveryArea || '') !== area) return false;
       if (couponOnly && !o.coupon) return false;
-      if (from && (o.createdAt || '') < from) return false;
-      if (to && (o.createdAt || '') > `${to}T23:59:59.999Z`) return false;
+      if (!inVnDateRange(o.createdAt, from, to)) return false;
       if (q) {
         const hay = `${o.id} ${o.customer?.name || ''} ${o.customer?.phone || ''} ${o.deliveryArea || ''} ${o.shipperName || ''}`.toLowerCase();
         if (!hay.includes(q)) return false;
@@ -931,6 +981,11 @@ export function mountAdminRoutes(app, { db, audit, changeStatus, quote, emitZalo
       active: z.boolean().default(true),
     }).strict().parse(req.body);
     if (p.code !== req.params.code.toUpperCase()) return res.status(400).json({ error: 'Mã khuyến mãi không khớp.' });
+    if (p.startsAt && !Number.isFinite(Date.parse(p.startsAt))) return res.status(400).json({ error: 'Thời gian bắt đầu không hợp lệ.' });
+    if (p.expiresAt && !Number.isFinite(Date.parse(p.expiresAt))) return res.status(400).json({ error: 'Thời gian kết thúc không hợp lệ.' });
+    if (p.startsAt && p.expiresAt && Date.parse(p.startsAt) >= Date.parse(p.expiresAt)) {
+      return res.status(400).json({ error: 'Thời gian kết thúc phải sau thời gian bắt đầu.' });
+    }
     await db.run(
       `INSERT INTO promotions (code, title, type, percent, fixed_amount, minimum, maximum, starts_at, expires_at, max_uses, max_per_phone, category_ids, active, created_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -952,36 +1007,73 @@ export function mountAdminRoutes(app, { db, audit, changeStatus, quote, emitZalo
     const body = z.object({
       items: z.array(z.object({ productId: trim(1, 80), quantity: z.number().int().min(1).max(99) }).strict()).min(1),
       coupon: z.string().trim().max(30).default(''),
+      customerPhone: z.string().trim().max(20).optional(),
+      redeemPoints: z.number().int().min(0).max(1000000).optional(),
     }).strict().parse(req.body);
-    const [result, prods] = await Promise.all([quote(db, body.items, body.coupon), listProducts(db)]);
+    const [result, prods] = await Promise.all([
+      quote(db, body.items, body.coupon, body.customerPhone || '', body.redeemPoints || 0),
+      listProducts(db),
+    ]);
     const prodMap = new Map(prods.map(p => [p.id, p]));
     const estimatedCost = result.items.reduce((s, line) => {
       const p = prodMap.get(line.productId);
       return s + (p?.costPrice ? Number(p.costPrice) : Math.round(line.price * 0.68)) * line.quantity;
     }, 0);
-    const netMargin = (result.subtotal - result.discount) - estimatedCost;
+    const netMargin = (result.subtotal - result.discount - (result.pointsDiscount || 0)) - estimatedCost;
     res.json({ ...result, estimatedCost, netMargin });
   });
 
-  // --- 7. Mini App CMS, Store Settings & Zalo Templates ---
+  // --- 7. Mini App CMS, Store Settings, Delivery V1 & Zalo Templates ---
   app.get('/api/admin/settings', requirePerm('overview.read'), async (_req, res) => {
-    const [store, cms, loyalty, zalo_templates] = await Promise.all([
-      getStoreSetting(db, 'store', defaultStoreSettings.store),
-      getStoreSetting(db, 'cms', defaultStoreSettings.cms),
-      getStoreSetting(db, 'loyalty', defaultStoreSettings.loyalty),
-      getStoreSetting(db, 'zalo_templates', defaultStoreSettings.zalo_templates),
+    const [storeMeta, cmsMeta, loyaltyMeta, zaloMeta] = await Promise.all([
+      getStoreSettingMeta(db, 'store', defaultStoreSettings.store),
+      getStoreSettingMeta(db, 'cms', defaultStoreSettings.cms),
+      getStoreSettingMeta(db, 'loyalty', defaultStoreSettings.loyalty),
+      getStoreSettingMeta(db, 'zalo_templates', defaultStoreSettings.zalo_templates),
     ]);
-    res.json({ store, cms, loyalty, zalo_templates });
+    res.json({
+      store: storeMeta.value,
+      cms: cmsMeta.value,
+      loyalty: loyaltyMeta.value,
+      zalo_templates: zaloMeta.value,
+      versions: {
+        store: storeMeta.updatedAt,
+        cms: cmsMeta.updatedAt,
+        loyalty: loyaltyMeta.updatedAt,
+        zalo_templates: zaloMeta.updatedAt,
+      },
+    });
   });
 
   app.put('/api/admin/settings/:key', requirePerm('cms.write'), async (req, res) => {
     const key = req.params.key;
     if (!['store', 'cms', 'zalo_templates'].includes(key)) return res.status(400).json({ error: 'Nhóm cấu hình không hợp lệ.' });
-    const before = await getStoreSetting(db, key, defaultStoreSettings[key]);
-    await setStoreSetting(db, key, req.body);
-    await audit(req.adminEmail, `settings.${key}`, key, { before, after: req.body });
-    res.json(req.body);
+    const parsed = key === 'store'
+      ? storeSettingsSchema.parse(req.body)
+      : key === 'cms'
+        ? cmsSettingsSchema.parse(req.body)
+        : zaloTemplatesSchema.parse(req.body);
+    const expectedUpdatedAt = req.get('X-Expected-Updated-At') || '';
+    const beforeMeta = await getStoreSettingMeta(db, key, defaultStoreSettings[key]);
+    if (expectedUpdatedAt && beforeMeta.updatedAt && beforeMeta.updatedAt !== expectedUpdatedAt) {
+      return res.status(409).json({
+        error: 'Cấu hình vừa được người khác cập nhật. Vui lòng tải lại trước khi lưu.',
+        code: 'SETTINGS_CONFLICT',
+      });
+    }
+    await setStoreSetting(db, key, parsed);
+    await audit(req.adminEmail, `settings.${key}`, key, { before: beforeMeta.value, after: parsed });
+    res.json(parsed);
   });
+
+  if (delivery) {
+    app.get('/api/admin/delivery/settings', requirePerm('cms.write'), async (_req, res) => {
+      res.json(await delivery.settings());
+    });
+    app.put('/api/admin/delivery/settings', requirePerm('cms.write'), async (req, res) => {
+      res.json(await delivery.saveSettings(req.body, req.adminEmail, audit));
+    });
+  }
 
   app.get('/api/admin/zalo/logs', requirePerm('orders.read'), async (_req, res) => {
     res.json(await db.all('SELECT * FROM zalo_message_logs ORDER BY id DESC LIMIT 100'));

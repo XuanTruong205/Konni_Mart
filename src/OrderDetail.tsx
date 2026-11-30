@@ -134,12 +134,12 @@ export default function OrderDetail({ id, onChange, onReorder, supportPhone }: {
       <div className="notice-box" style={{ background: '#f4f9f5', borderColor: '#cde5d2' }}>
         <strong>Thông báo từ cửa hàng</strong>
         {order.notifications.map((n, idx) => (
-          <p key={idx}>{n.content} <small>({new Date(n.at).toLocaleTimeString('vi-VN')})</small></p>
+          <p key={idx}>{n.content} <small>({new Date(n.at).toLocaleTimeString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })})</small></p>
         ))}
       </div>
     )}
 
-    <ol className="order-timeline">{(order.history || [{ status: 'pending' as const, at: order.createdAt }]).map((h, i) => <li key={i}><strong>{statusLabels[h.status]}</strong><small>{new Date(h.at).toLocaleString('vi-VN')}{h.actor === 'customer' ? ' · Bạn' : h.actor === 'store' ? ' · Cửa hàng' : ''}</small>{h.reason && <p>{h.reason}</p>}</li>)}</ol>
+    <ol className="order-timeline">{(order.history || [{ status: 'pending' as const, at: order.createdAt }]).map((h, i) => <li key={i}><strong>{statusLabels[h.status]}</strong><small>{new Date(h.at).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}{h.actor === 'customer' ? ' · Bạn' : h.actor === 'store' ? ' · Cửa hàng' : ''}</small>{h.reason && <p>{h.reason}</p>}</li>)}</ol>
     {order.items.map(i => <div className="order-line" key={i.productId}><Image src={i.image} alt={i.name}/><span>{i.name}<small>{i.quantity} × {money(i.price)} · {i.unit}</small></span><strong>{money(i.total)}</strong></div>)}
     <div className="recipient"><h3>Thông tin nhận hàng</h3><p>{order.customer.name} · {order.customer.phone}</p><p>{order.customer.address}</p>{order.deliveryArea && <p>{order.deliveryArea}</p>}{order.customer.note && <p>Ghi chú: {order.customer.note}</p>}</div>
     <div className="summary-row"><span>Giao hàng</span><span>{money(order.shipping)}</span></div>

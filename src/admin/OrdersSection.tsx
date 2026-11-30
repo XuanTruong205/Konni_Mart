@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import {
   ArrowsLeftRight,
   CaretLeft,
@@ -18,8 +18,13 @@ import {
 } from '@phosphor-icons/react';
 import { Modal, money } from '../components';
 import { statusLabels } from '../OrderDetail';
+import { ApiError } from '../services/api';
+import { useVisibleRefresh } from '../useVisibleRefresh';
 import { adminApi, can, downloadAdminFile } from './adminApi';
 import type { AdminOrder, AdminProduct, AdminRole, ReturnItem } from './types';
+
+const formatVnDateTime = (iso: string | number) => new Date(iso).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' });
+const formatVnTime = (ts: number) => new Date(ts).toLocaleTimeString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hour12: false });
 
 const nextStatus: Record<AdminOrder['status'], AdminOrder['status'][]> = {
   pending: ['confirmed', 'cancelled'],
@@ -67,6 +72,10 @@ export function OrdersSection({ token, role, mode, initialStatus = 'all', areas,
   const [counts, setCounts] = useState<Record<string, number>>({});
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [products, setProducts] = useState<AdminProduct[]>([]);
+  const [lastSyncedAt, setLastSyncedAt] = useState<number | null>(null);
+  const [syncError, setSyncError] = useState('');
+  const [newOrdersNotice, setNewOrdersNotice] = useState<{ count: number; kind: 'pending' | 'filtered' | 'top' } | null>(null);
+  const seenCountsRef = useRef({ total: 0, pending: 0, initialized: false });
 
   const [detail, setDetail] = useState<AdminOrder | null>(null);
   const [transition, setTransition] = useState<{ order: AdminOrder; status: AdminOrder['status'] } | null>(null);
@@ -123,12 +132,65 @@ export function OrdersSection({ token, role, mode, initialStatus = 'all', areas,
       setCounts(res.statusCounts);
       setSelectedIds([]);
       setProducts(cat.products as AdminProduct[]);
+      setLastSyncedAt(Date.now());
+      setSyncError('');
+      setNewOrdersNotice(null);
+      seenCountsRef.current = {
+        total: res.total,
+        pending: res.statusCounts.pending ?? 0,
+        initialized: true,
+      };
     } catch (e) {
-      onNotify((e as Error).message, true);
+      const msg = (e as Error).message;
+      setSyncError(msg);
+      onNotify(msg, true);
     } finally {
       setLoading(false);
     }
   }, [token, page, status, stage, area, q, couponOnly, from, to, onNotify]);
+
+  const refreshOrders = useCallback(async (signal: AbortSignal) => {
+    try {
+      const res = await adminApi.queryOrders(
+        token,
+        { page, limit: 15, status, stage, area, q, coupon: couponOnly ? '1' : '0', from, to },
+        { signal },
+      );
+      if (signal.aborted) return;
+      setOrders(res.items);
+      setTotal(res.total);
+      setCounts(res.statusCounts);
+      setSelectedIds(ids => ids.filter(id => res.items.some(o => o.id === id)));
+      setLastSyncedAt(Date.now());
+      setSyncError('');
+      if (seenCountsRef.current.initialized) {
+        const nextPending = res.statusCounts.pending ?? 0;
+        const deltaPending = nextPending - seenCountsRef.current.pending;
+        const deltaFiltered = res.total - seenCountsRef.current.total;
+        const hasExtraFilters = Boolean(stage !== 'all' || area !== 'all' || q.trim() || couponOnly || from || to);
+        if (status !== 'all' && status !== 'pending' && deltaPending > 0) {
+          setNewOrdersNotice(prev => ({ kind: 'pending', count: (prev?.kind === 'pending' ? prev.count : 0) + deltaPending }));
+        } else if (deltaFiltered > 0 && page > 1) {
+          setNewOrdersNotice(prev => ({ kind: 'filtered', count: (prev?.kind === 'filtered' ? prev.count : 0) + deltaFiltered }));
+        } else if (deltaFiltered > 0 && typeof window !== 'undefined' && window.scrollY > 180) {
+          setNewOrdersNotice(prev => ({ kind: 'top', count: (prev?.kind === 'top' ? prev.count : 0) + deltaFiltered }));
+        } else if (hasExtraFilters && deltaPending > 0 && deltaFiltered === 0) {
+          setNewOrdersNotice(prev => ({ kind: 'pending', count: (prev?.kind === 'pending' ? prev.count : 0) + deltaPending }));
+        }
+      }
+      seenCountsRef.current = {
+        total: res.total,
+        pending: res.statusCounts.pending ?? 0,
+        initialized: true,
+      };
+    } catch (e) {
+      if (signal.aborted) return;
+      if (e instanceof ApiError && e.status === 401) return;
+      setSyncError((e as Error).message || 'Không thể làm mới danh sách.');
+    }
+  }, [token, page, status, stage, area, q, couponOnly, from, to]);
+
+  useVisibleRefresh(mode === 'orders' && !loading, refreshOrders);
 
   const loadReturns = useCallback(async () => {
     setLoading(true);
@@ -171,15 +233,23 @@ export function OrdersSection({ token, role, mode, initialStatus = 'all', areas,
 
   async function submitTransition() {
     if (!transition) return;
+    const ordId = transition.order.id;
     try {
-      await adminApi.orderStatus(token, transition.order.id, transition.status, reason);
-      onNotify(`Đã chuyển đơn ${transition.order.id} sang ${statusLabels[transition.status]}.`);
+      await adminApi.orderStatus(token, ordId, transition.status, reason);
+      onNotify(`Đã chuyển đơn ${ordId} sang ${statusLabels[transition.status]}.`);
       setTransition(null);
       setReason('');
       await loadOrders();
-      if (detail?.id === transition.order.id) await openDetail(transition.order.id);
+      if (detail?.id === ordId) await openDetail(ordId);
       onRefreshOverview();
     } catch (e) {
+      if (e instanceof ApiError && e.status === 409) {
+        setTransition(null);
+        setReason('');
+        await loadOrders();
+        if (detail?.id === ordId) await openDetail(ordId);
+        onRefreshOverview();
+      }
       onNotify((e as Error).message, true);
     }
   }
@@ -201,8 +271,10 @@ export function OrdersSection({ token, role, mode, initialStatus = 'all', areas,
     if (!selectedIds.length) return;
     try {
       const res = await adminApi.bulkOrderStatus(token, selectedIds, next, 'Xử lý hàng loạt');
-      onNotify(`Cập nhật thành công ${res.updated.length} đơn${res.failed.length ? `, bỏ qua ${res.failed.length} đơn không hợp lệ trạng thái` : ''}.`);
+      const failText = res.failed.length ? ` · Lỗi: ${res.failed.map(f => `${f.id} (${f.error})`).join('; ')}` : '';
+      onNotify(`Cập nhật thành công ${res.updated.length} đơn${failText}`, res.updated.length === 0 && res.failed.length > 0);
       await loadOrders();
+      if (detail && res.updated.includes(detail.id)) await openDetail(detail.id);
       onRefreshOverview();
     } catch (e) {
       onNotify((e as Error).message, true);
@@ -214,7 +286,9 @@ export function OrdersSection({ token, role, mode, initialStatus = 'all', areas,
     try {
       const base = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '');
       const sesRes = await fetch(`${base}/api/sessions`, { method: 'POST' });
-      const { token: guestTok } = await sesRes.json();
+      const sesData = await sesRes.json().catch(() => null);
+      if (!sesRes.ok || !sesData?.token) throw new Error(sesData?.error || 'Không thể khởi tạo phiên tạo đơn.');
+      const guestTok = sesData.token;
       const idem = `admin-pos-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
       const ordRes = await fetch(`${base}/api/orders`, {
         method: 'POST',
@@ -611,7 +685,51 @@ export function OrdersSection({ token, role, mode, initialStatus = 'all', areas,
             <input type="checkbox" checked={couponOnly} onChange={e => { setCouponOnly(e.target.checked); setPage(1); }} />
             Có mã ưu đãi
           </label>
+          <span style={{ marginLeft: 'auto', fontSize: 12, color: syncError ? '#b91c1c' : 'var(--text-secondary)', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+            {syncError
+              ? <>Lỗi đồng bộ: {syncError}{lastSyncedAt ? ` (lần cuối ${formatVnTime(lastSyncedAt)})` : ''}</>
+              : lastSyncedAt
+                ? <>Tự làm mới 5s · Cập nhật {formatVnTime(lastSyncedAt)}</>
+                : null}
+            <button type="button" className="ap-btn sm" disabled={loading} onClick={() => void loadOrders()}>Làm mới</button>
+          </span>
         </div>
+
+        {newOrdersNotice && (
+          <div className="ap-banner ok" role="status">
+            <span>
+              {newOrdersNotice.kind === 'pending'
+                ? <>Có <strong>{newOrdersNotice.count}</strong> đơn mới đang chờ xác nhận.</>
+                : <>Có <strong>{newOrdersNotice.count}</strong> đơn mới phù hợp với bộ lọc hiện tại.</>}
+            </span>
+            <div className="ap-toolbar">
+              <button
+                type="button"
+                className="ap-btn sm primary"
+                onClick={() => {
+                  if (newOrdersNotice.kind === 'pending') {
+                    setStatus('pending');
+                    setStage('all');
+                    setArea('all');
+                    setQ('');
+                    setCouponOnly(false);
+                    setFrom('');
+                    setTo('');
+                    setPage(1);
+                  } else if (newOrdersNotice.kind === 'filtered') {
+                    setPage(1);
+                  } else {
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                  }
+                  setNewOrdersNotice(null);
+                }}
+              >
+                {newOrdersNotice.kind === 'pending' ? 'Mở đơn chờ xác nhận' : newOrdersNotice.kind === 'filtered' ? 'Về trang 1' : 'Xem ngay'}
+              </button>
+              <button type="button" className="ap-btn sm" onClick={() => setNewOrdersNotice(null)}>Đóng</button>
+            </div>
+          </div>
+        )}
 
         {selectedIds.length > 0 && can(role, 'orders.write') && (
           <div className="ap-banner ok">
@@ -676,7 +794,7 @@ export function OrdersSection({ token, role, mode, initialStatus = 'all', areas,
                       {o.shipperName && <div><small><Truck size={12} /> {o.shipperName}</small></div>}
                     </td>
                     <td>{o.status === 'completed' ? <span className={`ap-badge ${o.codReconciled ? 'green' : 'amber'}`}>{o.codReconciled ? 'Đã đối soát' : 'Chưa đối soát'}</span> : '—'}</td>
-                    <td><small>{new Date(o.createdAt).toLocaleString('vi-VN')}</small></td>
+                    <td><small>{formatVnDateTime(o.createdAt)}</small></td>
                     <td>
                       <div className="ap-toolbar">
                         <button className="ap-btn sm" onClick={() => openDetail(o.id)}>Chi tiết</button>
@@ -823,7 +941,11 @@ export function OrdersSection({ token, role, mode, initialStatus = 'all', areas,
               <strong>Lịch sử trạng thái</strong>
               <ul style={{ margin: '6px 0 0', paddingLeft: 18, fontSize: 12 }}>
                 {(detail.history || []).map((h, idx) => (
-                  <li key={idx}>{statusLabels[h.status]} · {new Date(h.at).toLocaleString('vi-VN')}{h.reason ? ` (${h.reason})` : ''}</li>
+                  <li key={idx}>
+                    {statusLabels[h.status]} · {formatVnDateTime(h.at)}
+                    {h.by ? ` · ${h.by}` : h.actor === 'customer' ? ' · Khách hàng' : ''}
+                    {h.reason ? ` (${h.reason})` : ''}
+                  </li>
                 ))}
               </ul>
             </div>
@@ -872,7 +994,7 @@ export function OrdersSection({ token, role, mode, initialStatus = 'all', areas,
       {printOrder && (
         <div className="ap-print-slip">
           <h2>PHIẾU SOẠN &amp; GIAO HÀNG — KONNI MART</h2>
-          <p><strong>Mã đơn:</strong> {printOrder.id} · <strong>Ngày:</strong> {new Date(printOrder.createdAt).toLocaleString('vi-VN')}</p>
+          <p><strong>Mã đơn:</strong> {printOrder.id} · <strong>Ngày:</strong> {formatVnDateTime(printOrder.createdAt)}</p>
           <p><strong>Khách nhận:</strong> {printOrder.customer.name} — {printOrder.customer.phone}</p>
           <p><strong>Địa chỉ:</strong> {printOrder.customer.address}</p>
           {printOrder.deliverySlot && <p><strong>Khung giờ:</strong> {printOrder.deliverySlot}</p>}

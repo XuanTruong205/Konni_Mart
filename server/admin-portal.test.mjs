@@ -26,7 +26,7 @@ async function call(path, { method = 'GET', body, auth = ownerToken, key } = {})
 }
 
 before(async () => {
-  await once(server, 'listening');
+  if (!server.listening) await once(server, 'listening');
   base = `http://127.0.0.1:${server.address().port}`;
   await setAdmin(db, 'owner@konni.vn', 'owner123', { role: 'owner', name: 'Chủ Shop' });
   await setAdmin(db, 'kho@konni.vn', 'kho12345', { role: 'staff_warehouse', name: 'NV Kho' });
@@ -227,4 +227,138 @@ test('promotions simulator, CRM, overview financials, reports and CSV export', a
   assert.equal(bulk.status, 200);
   assert.deepEqual(bulk.data.updated, [ret.data.id]);
   assert.equal((await listProducts(db)).find(p => p.id === 'tomato').stock, retStockBefore + 1);
+});
+
+test('Wave 0 D01/D05: Vietnam timezone date filter and deterministic tie-break ordering', async () => {
+  const guest = (await call('/sessions', { method: 'POST', auth: '' })).data.token;
+  const cust = { name: 'Khách Wave 0', phone: '0911223344', address: '22 Hai Bà Trưng, Quận 1, TP Hồ Chí Minh', note: '' };
+  const o1 = await call('/orders', {
+    method: 'POST',
+    auth: guest,
+    key: 'wave0-tz-tie-order-01',
+    body: { items: [{ productId: 'tomato', quantity: 1 }], customer: cust, coupon: '', paymentMethod: 'cod' },
+  });
+  const o2 = await call('/orders', {
+    method: 'POST',
+    auth: guest,
+    key: 'wave0-tz-tie-order-02',
+    body: { items: [{ productId: 'tomato', quantity: 1 }], customer: cust, coupon: '', paymentMethod: 'cod' },
+  });
+  assert.equal(o1.status, 201);
+  assert.equal(o2.status, 201);
+
+  // 2026-11-30T19:30:00.000Z == 2026-12-01 02:30:00 Asia/Ho_Chi_Minh (UTC+7)
+  const vnEarlyMorningUtc = '2026-11-30T19:30:00.000Z';
+  for (const id of [o1.data.id, o2.data.id]) {
+    const row = await db.get('SELECT data FROM orders WHERE id = ?', id);
+    const parsed = JSON.parse(row.data);
+    parsed.createdAt = vnEarlyMorningUtc;
+    await db.run('UPDATE orders SET data = ?, created_at = ? WHERE id = ?', JSON.stringify(parsed), vnEarlyMorningUtc, id);
+  }
+
+  const wrongPrevDay = await call('/admin/orders/query?from=2026-11-30&to=2026-11-30&q=Khách%20Wave%200', { auth: ordersToken });
+  assert.equal(wrongPrevDay.status, 200);
+  assert.equal(wrongPrevDay.data.total, 0);
+
+  const page1 = await call('/admin/orders/query?from=2026-12-01&to=2026-12-01&q=Khách%20Wave%200&limit=1&page=1', { auth: ordersToken });
+  const page2 = await call('/admin/orders/query?from=2026-12-01&to=2026-12-01&q=Khách%20Wave%200&limit=1&page=2', { auth: ordersToken });
+  assert.equal(page1.status, 200);
+  assert.equal(page2.status, 200);
+  assert.equal(page1.data.total, 2);
+  assert.equal(page1.data.items.length, 1);
+  assert.equal(page2.data.items.length, 1);
+  assert.notEqual(page1.data.items[0].id, page2.data.items[0].id);
+
+  const expectedFirst = o1.data.id > o2.data.id ? o1.data.id : o2.data.id;
+  const expectedSecond = o1.data.id > o2.data.id ? o2.data.id : o1.data.id;
+  assert.equal(page1.data.items[0].id, expectedFirst);
+  assert.equal(page2.data.items[0].id, expectedSecond);
+
+  const detail = await call(`/admin/orders/${encodeURIComponent(expectedFirst)}`, { auth: ordersToken });
+  assert.equal(detail.status, 200);
+  assert.equal(detail.data.total, o1.data.total);
+  assert.equal(detail.data.status, 'pending');
+});
+
+test('Wave 1 G01/G04/C06: settings/CMS validation, concurrent edit guard, promo schedule/category filter and simulator parity', async () => {
+  const settingsRes = await call('/admin/settings');
+  assert.equal(settingsRes.status, 200);
+  const { store, cms, versions } = settingsRes.data;
+  assert.ok(versions?.store);
+
+  // Invalid negative shipping fee or non-HTTPS banner image is rejected cleanly
+  assert.equal((await call('/admin/settings/store', { method: 'PUT', body: { ...store, shippingFee: -1000 } })).status, 400);
+  assert.equal((await call('/admin/settings/cms', {
+    method: 'PUT',
+    body: { ...cms, banners: [{ id: 'bad', title: 'Bad', image: 'http://example.com/a.jpg', target: 'vegetables', active: true }] },
+  })).status, 400);
+
+  // Optimistic lock on settings (G01)
+  const freshSave = await fetch(`${base}/api/admin/settings/cms`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${ownerToken}`, 'X-Expected-Updated-At': versions.cms },
+    body: JSON.stringify({ ...cms, heroTitle: 'Rau tươi chuẩn Wave 1' }),
+  });
+  assert.equal(freshSave.status, 200);
+  const staleSave = await fetch(`${base}/api/admin/settings/cms`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${ownerToken}`, 'X-Expected-Updated-At': versions.cms },
+    body: JSON.stringify({ ...cms, heroTitle: 'Ghi đè cũ' }),
+  });
+  assert.equal(staleSave.status, 409);
+  assert.equal((await staleSave.json()).code, 'SETTINGS_CONFLICT');
+
+  // Product optimistic lock (G01) + hidden category blocks checkout
+  const prod = (await listProducts(db)).find(p => p.id === 'tomato');
+  const pSave1 = await call(`/admin/products/${prod.id}`, { method: 'PUT', body: { ...prod, price: prod.price + 500 } });
+  assert.equal(pSave1.status, 200);
+  assert.ok(pSave1.data.updatedAt);
+  const staleProd = await fetch(`${base}/api/admin/products/${prod.id}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${ownerToken}`, 'X-Expected-Updated-At': '1999-01-01T00:00:00.000Z' },
+    body: JSON.stringify({ ...pSave1.data, price: prod.price }),
+  });
+  assert.equal(staleProd.status, 409);
+  assert.equal((await staleProd.json()).code, 'PRODUCT_CONFLICT');
+
+  const cats = await call('/admin/categories');
+  const vegCat = cats.data.find(c => c.id === 'vegetables');
+  await call('/admin/categories/vegetables', { method: 'PUT', body: { ...vegCat, active: false } });
+  assert.equal((await call('/checkout/quote', { method: 'POST', auth: guestToken, body: { items: [{ productId: 'tomato', quantity: 1 }], coupon: '' } })).status, 409);
+  await call('/admin/categories/vegetables', { method: 'PUT', body: { ...vegCat, active: true } });
+
+  // Future promotion is hidden from public catalog and invalid date range rejected (G04)
+  assert.equal((await call('/admin/promotions/BADDATE', {
+    method: 'PUT',
+    body: { code: 'BADDATE', title: 'Sai ngày', type: 'fixed', fixedAmount: 5000, startsAt: '2026-12-10T00:00:00+07:00', expiresAt: '2026-12-01T00:00:00+07:00', active: true },
+  })).status, 400);
+
+  await call('/admin/promotions/FUTURE10', {
+    method: 'PUT',
+    body: { code: 'FUTURE10', title: 'Chưa mở', type: 'fixed', fixedAmount: 10000, startsAt: '2099-01-01T00:00:00+07:00', active: true },
+  });
+  const pubCat = await call('/catalog', { auth: '' });
+  assert.equal(pubCat.data.promotions.some(p => p.code === 'FUTURE10'), false);
+
+  // Simulator matches checkout quote and maxUses=1 enforces one winner on concurrent orders (G04 / C06)
+  await call('/admin/promotions/ONEUSE', {
+    method: 'PUT',
+    body: { code: 'ONEUSE', title: 'Giảm 10k duy nhất', type: 'fixed', fixedAmount: 10000, minimum: 20000, maxUses: 1, active: true },
+  });
+  const sim = await call('/admin/promotions/simulate', { method: 'POST', body: { items: [{ productId: 'tomato', quantity: 2 }], coupon: 'ONEUSE' } });
+  const q = await call('/checkout/quote', { method: 'POST', auth: guestToken, body: { items: [{ productId: 'tomato', quantity: 2 }], coupon: 'ONEUSE' } });
+  assert.equal(sim.status, 200);
+  assert.equal(sim.data.total, q.data.total);
+  assert.equal(sim.data.discount, q.data.discount);
+
+  const gA = (await call('/sessions', { method: 'POST', auth: '' })).data.token;
+  const gB = (await call('/sessions', { method: 'POST', auth: '' })).data.token;
+  const cust = { name: 'Khách Promo', phone: '0933445566', address: '99 Lê Thánh Tôn, Quận 1, TP Hồ Chí Minh', note: '' };
+  const [rA, rB] = await Promise.all([
+    call('/orders', { method: 'POST', auth: gA, key: 'wave1-promo-race-a1', body: { items: [{ productId: 'tomato', quantity: 1 }], customer: cust, coupon: 'ONEUSE', paymentMethod: 'cod' } }),
+    call('/orders', { method: 'POST', auth: gB, key: 'wave1-promo-race-b1', body: { items: [{ productId: 'tomato', quantity: 1 }], customer: cust, coupon: 'ONEUSE', paymentMethod: 'cod' } }),
+  ]);
+  assert.deepEqual([rA.status, rB.status].sort((a, b) => a - b), [201, 400]);
+
+  await call(`/admin/products/${prod.id}`, { method: 'PUT', body: { ...pSave1.data, price: prod.price } });
 });

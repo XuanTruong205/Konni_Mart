@@ -10,7 +10,7 @@ export function readDraft(): Customer {
 export default function Checkout({
   customer, onCustomer, quote, busy, online, error, fieldErrors, onSubmit, onZalo, onPrivacy,
   areas, area, onArea, slots = [], slot = '', onSlot, loyalty, redeemPoints = 0, onRedeemPoints,
-  reviewWarning, onReview,
+  reviewWarning, onReview, deliveryContractVersion,
 }: {
   customer: Customer; onCustomer: (c: Customer) => void; quote: Quote | null; busy: boolean; online: boolean; error: string;
   fieldErrors: Record<string, string>; onSubmit: (c: Customer) => void; onZalo: () => void; onPrivacy: () => void;
@@ -18,10 +18,12 @@ export default function Checkout({
   slots?: { id: string; label: string; capacity: number; active: boolean }[]; slot?: string; onSlot?: (v: string) => void;
   loyalty?: LoyaltyProfile | null; redeemPoints?: number; onRedeemPoints?: (n: number) => void;
   reviewWarning?: string; onReview?: () => void;
+  deliveryContractVersion?: number;
 }) {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const combined = { ...fieldErrors, ...errors };
   const activeSlots = slots.filter(sl => sl.active !== false);
+  const requiresV1Update = deliveryContractVersion !== undefined;
   const canRedeem = Boolean(loyalty?.enabled && loyalty.points > 0 && /^0[35789]\d{8}$/.test(customer.phone.trim()));
 
   function submit(e: FormEvent<HTMLFormElement>) {
@@ -79,10 +81,11 @@ export default function Checkout({
       {quote.discount > 0 && <div className="summary-row green"><span>Ưu đãi {quote.coupon}</span><span>−{money(quote.discount)}</span></div>}
       {(quote.pointsDiscount || 0) > 0 && <div className="summary-row green"><span>Đổi {quote.pointsRedeemed} điểm thành viên</span><span>−{money(quote.pointsDiscount || 0)}</span></div>}
     </>}
+    {requiresV1Update && <div className="notice-box" role="alert"><p>Cửa hàng đang áp dụng xác minh địa chỉ &amp; khung giờ giao hàng (phiên bản v{deliveryContractVersion}). Vui lòng cập nhật phiên bản ứng dụng mới nhất trước khi đặt hàng; tên và số điện thoại của bạn vẫn được giữ lại.</p></div>}
     {error && <p className="error" role="alert">{error}</p>}
     {reviewWarning && <div className="notice-box" role="alert"><p>{reviewWarning}</p><button type="button" className="primary-button" onClick={onReview}>Chấp nhận giá mới</button></div>}
     <div className="summary-total"><span>Tổng thanh toán</span><strong>{quote ? money(quote.total) : 'Đang tính…'}</strong></div>
     <p className="checkout-consent">Thông tin được dùng để xử lý và giao đơn. <button type="button" onClick={onPrivacy}>Xem quyền riêng tư</button></p>
-    <button disabled={busy || !quote || !online || !!reviewWarning} className="primary-button full-width" type="submit">{busy ? 'Đang xác nhận đơn hàng…' : !online ? 'Chờ kết nối mạng' : 'Xác nhận đặt hàng'}<ArrowRight size={18}/></button>
+    <button disabled={busy || !quote || !online || !!reviewWarning || requiresV1Update} className="primary-button full-width" type="submit">{busy ? 'Đang xác nhận đơn hàng…' : !online ? 'Chờ kết nối mạng' : requiresV1Update ? 'Cần cập nhật ứng dụng để chọn khung giờ' : 'Xác nhận đặt hàng'}<ArrowRight size={18}/></button>
   </form>;
 }

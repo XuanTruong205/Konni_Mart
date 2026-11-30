@@ -123,12 +123,16 @@ export function InventorySection({ token, role, mode, initialHint, onNotify, onR
     e.preventDefault();
     if (!editProd) return;
     try {
-      await adminApi.saveProduct(token, editProd);
+      await adminApi.saveProduct(token, editProd, isNewProd ? '' : (editProd.updatedAt || ''));
       onNotify('Đã lưu sản phẩm.');
       setEditProd(null);
       await loadAll();
       onRefreshOverview();
     } catch (err) {
+      if ((err as { status?: number }).status === 409) {
+        setEditProd(null);
+        await loadAll();
+      }
       onNotify((err as Error).message, true);
     }
   }

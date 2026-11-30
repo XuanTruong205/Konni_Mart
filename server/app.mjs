@@ -21,9 +21,22 @@ import {
   revokeAdminSession,
 } from './admin-auth.mjs';
 import { mountAdminRoutes } from './admin-routes.mjs';
+import { createDelivery, deliverySelectionSchema } from './delivery.mjs';
 
 const hash = value => createHash('sha256').update(value).digest('hex');
 const trim = (min, max) => z.string().trim().min(min).max(max);
+const statusLabelsVi = { pending: 'Chờ xác nhận', confirmed: 'Đã xác nhận', shipping: 'Đang giao hàng', completed: 'Đã giao hàng', cancelled: 'Đã hủy' };
+const isPromoLive = (p, nowMs = Date.now()) => (!p.startsAt || Date.parse(p.startsAt) <= nowMs) && (!p.expiresAt || Date.parse(p.expiresAt) > nowMs);
+const orderRequestDigest = (b) => hash(JSON.stringify({
+  items: (b.items || []).map(i => ({ productId: i.productId, quantity: i.quantity })),
+  customer: b.customer,
+  coupon: b.coupon || '',
+  deliveryArea: b.deliveryArea || '',
+  deliverySlot: b.deliverySlot || '',
+  delivery: b.delivery || null,
+  redeemPoints: b.redeemPoints || 0,
+  paymentMethod: b.paymentMethod || 'cod',
+}));
 const orderSchema = z.object({
   items: z.array(z.object({ productId: trim(1, 80), quantity: z.number().int().min(1).max(99) }).strict()).min(1).max(50),
   customer: z.object({ name: trim(2, 100), phone: z.string().regex(/^0[35789]\d{8}$/), address: trim(10, 300), note: z.string().trim().max(500).default('') }).strict(),
@@ -32,6 +45,7 @@ const orderSchema = z.object({
   expectedFingerprint: z.string().length(64).optional(),
   deliveryArea: z.string().max(100).optional(),
   deliverySlot: z.string().max(100).optional(),
+  delivery: deliverySelectionSchema.optional(),
   redeemPoints: z.number().int().min(0).max(1000000).optional(),
 }).strict();
 
@@ -130,20 +144,23 @@ function buildProductSchema(categoryIds) {
     rating: z.number().min(0).max(5),
     description: trim(10, 2000),
     active: z.boolean().default(true),
+    updatedAt: z.string().trim().max(40).optional(),
   }).strict().refine(p => p.originalPrice === 0 || p.originalPrice >= p.price, 'Giá gốc phải lớn hơn hoặc bằng giá bán');
 }
 
 export async function quote(db, items, coupon = '', customerPhone = '', redeemPoints = 0) {
   const quantities = new Map();
   for (const item of items) quantities.set(item.productId, (quantities.get(item.productId) || 0) + item.quantity);
-  const [catalogue, promos, storeCfg] = await Promise.all([
+  const [catalogue, activeCategories, promos, storeCfg] = await Promise.all([
     listProducts(db),
+    listCategories(db, false),
     listPromotions(db, false),
     getStoreSetting(db, 'store', defaultStoreSettings.store),
   ]);
+  const activeCatIds = new Set(activeCategories.map(c => c.id));
   const lines = [...quantities].map(([id, quantity]) => {
     const p = catalogue.find(p => p.id === id);
-    if (!p || p.active === false) throw Object.assign(new Error('Sản phẩm không còn bán. Vui lòng xóa khỏi giỏ.'), { status: 409 });
+    if (!p || p.active === false || !activeCatIds.has(p.categoryId)) throw Object.assign(new Error('Sản phẩm không còn bán. Vui lòng xóa khỏi giỏ.'), { status: 409 });
     if (quantity > p.stock || quantity > 99) throw Object.assign(new Error(`${p.name} chỉ còn ${p.stock} phần hoặc vượt giới hạn 99 phần.`), { status: 409 });
     return { productId: p.id, categoryId: p.categoryId, name: p.name, unit: p.unit, image: p.image, price: p.price, quantity, total: p.price * quantity };
   });
@@ -214,7 +231,16 @@ function isOriginAllowed(origin, origins) {
   return origins.some(rule => (rule instanceof RegExp ? rule.test(origin) : rule === origin));
 }
 
-export function createApp({ db, origins = ['http://localhost:5173', 'http://127.0.0.1:5173'], limits = true, deliveryAreas = [], supportPhone = '', trustProxy = false }) {
+export function createApp({ db, origins = ['http://localhost:5173', 'http://127.0.0.1:5173'], limits = true, deliveryAreas = [], supportPhone = '', trustProxy = false, deliveryEnabled = false, deliveryNow = Date.now }) {
+  const delivery = createDelivery(db, {
+    enabled: deliveryEnabled,
+    now: deliveryNow,
+    freeShipping: async (conn, code) => {
+      if (!code) return false;
+      const promos = await listPromotions(conn, false);
+      return promos.some(p => p.code === code.toUpperCase() && p.type === 'freeship' && isPromoLive(p, deliveryNow()));
+    },
+  });
   const app = express();
   app.disable('x-powered-by');
   if (trustProxy) app.set('trust proxy', 1);
@@ -270,7 +296,23 @@ export function createApp({ db, origins = ['http://localhost:5173', 'http://127.
       const order = JSON.parse(row.data);
       if (customerOnly && order.status === 'cancelled') return order;
       const transitions = { pending: ['confirmed', 'cancelled'], confirmed: ['shipping', 'cancelled'], shipping: ['completed'], completed: [], cancelled: [] };
-      if ((customerOnly && order.status !== 'pending') || !transitions[order.status].includes(status)) throw Object.assign(new Error('Trạng thái đơn đã thay đổi. Vui lòng tải lại đơn hàng.'), { status: 409 });
+      if ((customerOnly && order.status !== 'pending') || !transitions[order.status].includes(status)) {
+        const rawBy = order.updatedBy || '';
+        const maskedBy = customerOnly ? (rawBy.startsWith('guest:') ? 'customer' : 'store') : rawBy;
+        const byText = !customerOnly && rawBy ? ` (${rawBy})` : '';
+        throw Object.assign(
+          new Error(`Đơn hàng hiện đang ở trạng thái ${statusLabelsVi[order.status] || order.status}${byText}. Vui lòng tải lại đơn hàng.`),
+          {
+            status: 409,
+            code: 'ORDER_STATUS_CHANGED',
+            currentStatus: order.status,
+            updatedBy: maskedBy,
+            currentOrder: customerOnly
+              ? { id: order.id, status: order.status, fulfillmentStage: order.fulfillmentStage, updatedAt: order.updatedAt }
+              : order,
+          },
+        );
+      }
       if (status === 'cancelled') {
         for (const line of order.items) {
           const pr = await tx.get(`SELECT data, stock FROM products WHERE id = ?${lock}`, line.productId);
@@ -292,11 +334,16 @@ export function createApp({ db, origins = ['http://localhost:5173', 'http://127.
           );
           order.pointsRefunded = true;
         }
+        await delivery.release(tx, id);
       }
       const time = new Date().toISOString();
-      order.history = [...(order.history || [{ status: 'pending', at: order.createdAt }]), { status, at: time, actor: customerOnly ? 'customer' : 'store', ...(reason ? { reason } : {}) }];
+      order.history = [
+        ...(order.history || [{ status: 'pending', at: order.createdAt }]),
+        { status, at: time, actor: customerOnly ? 'customer' : 'store', ...(customerOnly ? {} : { by: actor }), ...(reason ? { reason } : {}) },
+      ];
       order.status = status;
       order.updatedAt = time;
+      order.updatedBy = actor;
       if (status === 'confirmed' && !order.fulfillmentStage) order.fulfillmentStage = 'picking';
       if (status === 'shipping') order.fulfillmentStage = 'out_for_delivery';
       if (status === 'completed' && !order.pointsAwarded && order.customer?.phone) {
@@ -322,20 +369,30 @@ export function createApp({ db, origins = ['http://localhost:5173', 'http://127.
   };
 
   app.get('/api/catalog', async (_req, res) => {
-    const [storeCfg, cmsCfg, categories, products, promotions] = await Promise.all([
+    const [storeCfg, cmsCfg, categories, products, promotions, v1Active] = await Promise.all([
       getStoreSetting(db, 'store', defaultStoreSettings.store),
       getStoreSetting(db, 'cms', defaultStoreSettings.cms),
       listCategories(db, false),
       listProducts(db),
       listPromotions(db, false),
+      delivery.isActive(),
     ]);
+    const nowMs = deliveryNow();
+    const livePromotions = promotions.filter(p => isPromoLive(p, nowMs));
     const activeAreas = deliveryAreas.length ? deliveryAreas : (storeCfg.deliveryAreas || []);
     const activePhone = supportPhone || storeCfg.supportPhone || '';
     res.json({
       categories,
       products,
-      promotions,
-      delivery: { areas: activeAreas, supportPhone: activePhone, shippingFee: storeCfg.shippingFee ?? 25000, freeShipThreshold: storeCfg.freeShipThreshold ?? 300000, slots: storeCfg.deliverySlots || [] },
+      promotions: livePromotions,
+      delivery: {
+        areas: activeAreas,
+        supportPhone: activePhone,
+        shippingFee: storeCfg.shippingFee ?? 25000,
+        freeShipThreshold: storeCfg.freeShipThreshold ?? 300000,
+        slots: storeCfg.deliverySlots || [],
+        ...(v1Active ? { contractVersion: 1 } : {}),
+      },
       storefront: {
         storeName: storeCfg.storeName || 'KONNI MART',
         announcement: storeCfg.announcement || '',
@@ -343,6 +400,10 @@ export function createApp({ db, origins = ['http://localhost:5173', 'http://127.
       },
     });
   });
+
+  app.get('/api/delivery/areas', session, async (_req, res) => res.json(await delivery.areas()));
+  app.post('/api/delivery/verify-address', session, async (req, res) => res.json(await delivery.verify(req.body, req.sessionHash)));
+  app.get('/api/delivery/slots', session, async (req, res) => res.json(await delivery.slots(req.query)));
 
   app.get('/api/products/:id/reviews', async (req, res) => {
     const rows = await db.all(
@@ -384,8 +445,13 @@ export function createApp({ db, origins = ['http://localhost:5173', 'http://127.
       coupon: z.string().trim().max(30).default(''),
       customerPhone: z.string().trim().max(20).optional(),
       redeemPoints: z.number().int().min(0).max(1000000).optional(),
+      delivery: deliverySelectionSchema.optional(),
     }).strict().parse(req.body);
-    res.json(await quote(db, body.items, body.coupon, body.customerPhone || '', body.redeemPoints || 0));
+    const base = await quote(db, body.items, body.coupon, body.customerPhone || '', body.redeemPoints || 0);
+    if (body.delivery) {
+      return res.json(await delivery.issueQuote(base, body.delivery, req.sessionHash));
+    }
+    res.json(base);
   });
 
   app.get('/api/loyalty', session, async (req, res) => {
@@ -402,16 +468,42 @@ export function createApp({ db, origins = ['http://localhost:5173', 'http://127.
     const key = req.get('Idempotency-Key');
     if (!key || !/^[a-zA-Z0-9-]{16,80}$/.test(key)) return res.status(400).json({ error: 'Thiếu mã chống tạo đơn trùng.' });
     const body = orderSchema.parse(req.body);
+    const requestDigest = orderRequestDigest(body);
     const storeCfg = await getStoreSetting(db, 'store', defaultStoreSettings.store);
     const activeAreas = deliveryAreas.length ? deliveryAreas : (storeCfg.deliveryAreas || []);
 
     const { status, payload } = await db.transaction(async (tx) => {
       const lock = tx.dialect === 'postgres' ? ' FOR UPDATE' : '';
-      const existing = await tx.get('SELECT data FROM orders WHERE session_hash = ? AND request_key = ?', req.sessionHash, key);
-      if (existing) return { status: 200, payload: JSON.parse(existing.data) };
-      if (activeAreas.length && !activeAreas.includes(body.deliveryArea)) throw Object.assign(new Error('Vui lòng chọn khu vực nằm trong phạm vi giao hàng.'), { status: 400 });
-      const totals = await quote(tx, body.items, body.coupon, body.customer.phone, body.redeemPoints || 0);
-      if (body.expectedFingerprint && body.expectedFingerprint !== totals.fingerprint) throw Object.assign(new Error('Giá hoặc thông tin đơn hàng đã thay đổi. Vui lòng kiểm tra và xác nhận lại.'), { status: 409, code: 'QUOTE_CHANGED', latestQuote: totals });
+      const existing = await tx.get(`SELECT data FROM orders WHERE session_hash = ? AND request_key = ?${lock}`, req.sessionHash, key);
+      if (existing) {
+        const existingOrder = JSON.parse(existing.data);
+        const existingDigest = existingOrder.requestDigest || orderRequestDigest(existingOrder);
+        if (existingDigest !== requestDigest) {
+          throw Object.assign(new Error('Mã yêu cầu đã được sử dụng cho một đơn hàng khác. Vui lòng tạo yêu cầu mới.'), {
+            status: 409,
+            code: 'IDEMPOTENCY_CONFLICT',
+          });
+        }
+        return { status: 200, payload: existingOrder };
+      }
+      if (body.coupon) {
+        await tx.get(`SELECT code FROM promotions WHERE code = ?${lock}`, body.coupon.toUpperCase());
+      }
+      const useV1Delivery = await delivery.isActive(tx);
+      if (!useV1Delivery && body.delivery) {
+        throw Object.assign(new Error('Dịch vụ giao theo khung giờ chưa được mở.'), { status: 409, code: 'DELIVERY_UNAVAILABLE' });
+      }
+      const baseTotals = await quote(tx, body.items, body.coupon, body.customer.phone, body.redeemPoints || 0);
+      let totals = baseTotals;
+      let deliverySnapshot = null;
+      if (useV1Delivery) {
+        const prepared = await delivery.prepareOrder(tx, baseTotals, body, req.sessionHash);
+        totals = prepared.totals;
+        deliverySnapshot = prepared.snapshot;
+      } else {
+        if (activeAreas.length && !activeAreas.includes(body.deliveryArea)) throw Object.assign(new Error('Vui lòng chọn khu vực nằm trong phạm vi giao hàng.'), { status: 400 });
+        if (body.expectedFingerprint && body.expectedFingerprint !== totals.fingerprint) throw Object.assign(new Error('Giá hoặc thông tin đơn hàng đã thay đổi. Vui lòng kiểm tra và xác nhận lại.'), { status: 409, code: 'QUOTE_CHANGED', latestQuote: totals });
+      }
       const now = new Date().toISOString();
       const todayIso = now.slice(0, 10);
 
@@ -426,8 +518,10 @@ export function createApp({ db, origins = ['http://localhost:5173', 'http://127.
       const isHighRisk = crmNote?.risk_override === 'high' || (crmNote?.risk_override !== 'low' && autoHighRisk);
 
       const enrichedItems = [];
+      const stockChanges = [];
       for (const line of totals.items) {
         const pr = await tx.get(`SELECT data, stock FROM products WHERE id = ?${lock}`, line.productId);
+        if (!pr) throw Object.assign(new Error(`${line.name} không còn tồn tại.`), { status: 409 });
         const nextStock = pr.stock - line.quantity;
         if (nextStock < 0) throw Object.assign(new Error(`${line.name} không đủ tồn kho.`), { status: 409 });
         const prod = JSON.parse(pr.data);
@@ -450,12 +544,12 @@ export function createApp({ db, origins = ['http://localhost:5173', 'http://127.
           need -= take;
         }
         enrichedItems.push(batchAllocations.length ? { ...line, batchAllocations } : line);
+        stockChanges.push({ productId: line.productId, quantity: line.quantity, beforeStock: pr.stock, afterStock: nextStock });
       }
 
       const orderId = `VN-${randomUUID().slice(0, 8).toUpperCase()}`;
-      for (const line of enrichedItems) {
-        const pr = await tx.get('SELECT stock FROM products WHERE id = ?', line.productId);
-        await recordStockMovement(tx, { productId: line.productId, type: 'sale', delta: -line.quantity, beforeStock: pr.stock + line.quantity, afterStock: pr.stock, referenceType: 'order', referenceId: orderId, reason: `Khách đặt đơn ${orderId}`, actor: `guest:${req.sessionHash.slice(0, 12)}` });
+      for (const ch of stockChanges) {
+        await recordStockMovement(tx, { productId: ch.productId, type: 'sale', delta: -ch.quantity, beforeStock: ch.beforeStock, afterStock: ch.afterStock, referenceType: 'order', referenceId: orderId, reason: `Khách đặt đơn ${orderId}`, actor: `guest:${req.sessionHash.slice(0, 12)}` });
       }
       if (totals.pointsRedeemed > 0) {
         await tx.run(
@@ -469,16 +563,19 @@ export function createApp({ db, origins = ['http://localhost:5173', 'http://127.
         ...totals,
         items: enrichedItems,
         customer: body.customer,
-        deliveryArea: body.deliveryArea || '',
-        deliverySlot: body.deliverySlot || '',
+        deliveryArea: deliverySnapshot ? deliverySnapshot.areaName : (body.deliveryArea || ''),
+        deliverySlot: deliverySnapshot ? `${deliverySnapshot.startsAt} → ${deliverySnapshot.endsAt}` : (body.deliverySlot || ''),
+        ...(deliverySnapshot ? { delivery: deliverySnapshot } : {}),
         ...(isHighRisk ? { riskFlag: 'high_cod_risk' } : {}),
         paymentMethod: 'cod',
         status: 'pending',
         fulfillmentStage: 'waiting_confirm',
+        requestDigest,
         createdAt: now,
         history: [{ status: 'pending', at: now }],
       };
       await tx.run('INSERT INTO orders (id, session_hash, request_key, data, created_at) VALUES (?, ?, ?, ?, ?)', order.id, req.sessionHash, key, JSON.stringify(order), order.createdAt);
+      if (deliverySnapshot) await delivery.reserve(tx, order);
       await audit(`guest:${req.sessionHash.slice(0, 12)}`, 'order.created', order.id, isHighRisk ? { riskFlag: 'high_cod_risk' } : {}, tx);
       return { status: 201, payload: order };
     });
@@ -486,7 +583,7 @@ export function createApp({ db, origins = ['http://localhost:5173', 'http://127.
   });
 
   app.get('/api/orders', session, async (req, res) => {
-    const rows = await db.all('SELECT data FROM orders WHERE session_hash = ? ORDER BY created_at DESC', req.sessionHash);
+    const rows = await db.all('SELECT data FROM orders WHERE session_hash = ? ORDER BY created_at DESC, id DESC', req.sessionHash);
     res.json(rows.map(r => JSON.parse(r.data)));
   });
   app.get('/api/order-requests/:key', session, async (req, res) => {
@@ -577,7 +674,7 @@ export function createApp({ db, origins = ['http://localhost:5173', 'http://127.
   });
   app.get('/api/admin/orders', async (req, res) => {
     if (!hasPermission(req.adminRole, 'orders.read')) return res.status(403).json({ error: 'Không có quyền xem đơn hàng.' });
-    const rows = await db.all('SELECT data FROM orders ORDER BY created_at DESC LIMIT 200');
+    const rows = await db.all('SELECT data FROM orders ORDER BY created_at DESC, id DESC LIMIT 200');
     res.json(rows.map(r => JSON.parse(r.data)));
   });
   app.get('/api/admin/audit', async (req, res) => {
@@ -590,26 +687,34 @@ export function createApp({ db, origins = ['http://localhost:5173', 'http://127.
     const categoryIds = (await listCategories(db, true)).map(c => c.id);
     const p = buildProductSchema(categoryIds).parse(req.body);
     if (p.id !== req.params.id) return res.status(400).json({ error: 'Mã sản phẩm không khớp.' });
+    const expectedUpdatedAt = req.get('X-Expected-Updated-At') || '';
+    const saved = { ...p, updatedAt: new Date().toISOString() };
     await db.transaction(async (tx) => {
       const lock = tx.dialect === 'postgres' ? ' FOR UPDATE' : '';
       const existing = await tx.get(`SELECT data, stock FROM products WHERE id = ?${lock}`, p.id);
       const before = existing ? { ...JSON.parse(existing.data), stock: existing.stock } : null;
+      if (expectedUpdatedAt && before?.updatedAt && before.updatedAt !== expectedUpdatedAt) {
+        throw Object.assign(new Error('Sản phẩm vừa được quản trị viên khác chỉnh sửa. Vui lòng tải lại trước khi lưu.'), {
+          status: 409,
+          code: 'PRODUCT_CONFLICT',
+        });
+      }
       await tx.run(
         'INSERT INTO products (id, data, stock) VALUES (?, ?, ?) ON CONFLICT(id) DO UPDATE SET data = excluded.data, stock = excluded.stock',
-        p.id, JSON.stringify(p), p.stock,
+        saved.id, JSON.stringify(saved), saved.stock,
       );
-      if (existing && existing.stock !== p.stock) {
-        await recordStockMovement(tx, { productId: p.id, type: 'adjust', delta: p.stock - existing.stock, beforeStock: existing.stock, afterStock: p.stock, unitCost: p.costPrice || 0, referenceType: 'product_edit', referenceId: p.id, reason: 'Cập nhật tồn kho từ trang sản phẩm', actor: req.adminEmail });
+      if (existing && existing.stock !== saved.stock) {
+        await recordStockMovement(tx, { productId: saved.id, type: 'adjust', delta: saved.stock - existing.stock, beforeStock: existing.stock, afterStock: saved.stock, unitCost: saved.costPrice || 0, referenceType: 'product_edit', referenceId: saved.id, reason: 'Cập nhật tồn kho từ trang sản phẩm', actor: req.adminEmail });
       }
-      await audit(req.adminEmail, 'product.saved', p.id, {
-        price: p.price,
-        stock: p.stock,
-        active: p.active,
+      await audit(req.adminEmail, 'product.saved', saved.id, {
+        price: saved.price,
+        stock: saved.stock,
+        active: saved.active,
         before: before ? { price: before.price, stock: before.stock, active: before.active } : null,
-        after: { price: p.price, stock: p.stock, active: p.active },
+        after: { price: saved.price, stock: saved.stock, active: saved.active },
       }, tx);
     });
-    res.json(p);
+    res.json(saved);
   });
   app.patch('/api/admin/orders/:id/status', async (req, res) => {
     if (!hasPermission(req.adminRole, 'orders.write')) return res.status(403).json({ error: 'Không có quyền cập nhật trạng thái đơn.' });
@@ -617,14 +722,19 @@ export function createApp({ db, origins = ['http://localhost:5173', 'http://127.
     res.json(await changeStatus(req.params.id, status, req.adminEmail, reason));
   });
 
-  mountAdminRoutes(app, { db, audit, changeStatus, quote, emitZaloStatusLog });
+  mountAdminRoutes(app, { db, audit, changeStatus, quote, emitZaloStatusLog, delivery });
 
   app.use('/api', (_req, res) => res.status(404).json({ error: 'API không tồn tại.' }));
   app.use((err, _req, res, _next) => {
     if (err instanceof z.ZodError) return res.status(400).json({ error: 'Vui lòng kiểm tra thông tin đã nhập.', details: err.issues.map(i => ({ field: i.path.join('.'), message: i.message })) });
     const status = err.status >= 400 && err.status < 500 ? err.status : 500;
     if (status === 500) console.error(err);
-    res.status(status).json({ error: status === 500 ? 'Máy chủ gặp lỗi. Vui lòng thử lại.' : err.type === 'entity.parse.failed' ? 'Dữ liệu JSON không hợp lệ.' : err.message, ...(err.code === 'QUOTE_CHANGED' ? { code: err.code, latestQuote: err.latestQuote } : {}) });
+    res.status(status).json({
+      error: status === 500 ? 'Máy chủ gặp lỗi. Vui lòng thử lại.' : err.type === 'entity.parse.failed' ? 'Dữ liệu JSON không hợp lệ.' : err.message,
+      ...(err.code ? { code: err.code } : {}),
+      ...(err.code === 'QUOTE_CHANGED' ? { latestQuote: err.latestQuote } : {}),
+      ...(err.code === 'ORDER_STATUS_CHANGED' ? { currentStatus: err.currentStatus, updatedBy: err.updatedBy || '', currentOrder: err.currentOrder } : {}),
+    });
   });
   return app;
 }
