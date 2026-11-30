@@ -7,17 +7,20 @@ import {
   ChatCircleText,
   ClockCounterClockwise,
   CurrencyCircleDollar,
+  EnvelopeSimple,
   Eye,
   EyeSlash,
   FileText,
   Gear,
   GitBranch,
+  Key,
   List,
   LockKey,
   MagnifyingGlass,
   Megaphone,
   Package,
   Receipt,
+  ShieldCheck,
   ShieldWarning,
   ShoppingCart,
   Star,
@@ -222,56 +225,132 @@ export default function Admin() {
 
   if (!session) {
     return (
-      <section className="admin-auth-page">
-        <form className="admin-login checkout-form" onSubmit={handleLogin}>
-          <span className="admin-lock-mark"><LockKey size={24} /></span>
-          <span className="admin-auth-eyebrow">KONNI MART · QUẢN TRỊ</span>
-          <h1>Đăng nhập quản trị</h1>
-          <p>Chào bạn, đăng nhập để quản lý cửa hàng.</p>
-          <label htmlFor="admin-email">
-            Email quản trị
-            <input
-              id="admin-email"
-              type="email"
-              autoComplete="username"
-              inputMode="email"
-              placeholder="admin@gmail.com"
-              required
-              maxLength={254}
-              value={email}
-              disabled={busy}
-              onChange={e => setEmail(e.target.value)}
-            />
-          </label>
-          <label htmlFor="admin-password">Mật khẩu</label>
-          <div className="admin-password-field">
-            <input
-              id="admin-password"
-              type={showPassword ? 'text' : 'password'}
-              autoComplete="current-password"
-              placeholder="Nhập mật khẩu"
-              minLength={6}
-              maxLength={256}
-              required
-              value={password}
-              disabled={busy}
-              onChange={e => setPassword(e.target.value)}
-            />
-            <button
-              type="button"
-              className="password-toggle"
-              aria-label={showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
-              aria-pressed={showPassword}
-              onClick={() => setShowPassword(v => !v)}
-            >
-              {showPassword ? <EyeSlash size={20} /> : <Eye size={20} />}
-            </button>
+      <section className="ap-auth-page">
+        <div className="ap-auth-card">
+          <div className="ap-auth-brand">
+            <div className="ap-auth-brand-top">
+              <span className="ap-auth-pill">
+                <Storefront size={14} weight="fill" /> KONNI MART · ADMIN PORTAL
+              </span>
+              <h2>Vận hành cửa hàng chuẩn Nhật Bản, tinh gọn từng đơn.</h2>
+              <p className="ap-auth-brand-sub">
+                Trung tâm quản trị hợp nhất cho đơn hàng Mini App, kho lạnh &amp; lô hạn sử dụng, đối soát COD và chăm sóc khách hàng.
+              </p>
+            </div>
+
+            <div className="ap-auth-features">
+              <div className="ap-auth-feat">
+                <span className="ap-auth-feat-icon"><ShoppingCart size={18} weight="duotone" /></span>
+                <div>
+                  <strong>Xử lý đơn &amp; Đối soát COD</strong>
+                  <span>Theo dõi trạng thái realtime, lập biên bản thu hộ shipper minh bạch.</span>
+                </div>
+              </div>
+              <div className="ap-auth-feat">
+                <span className="ap-auth-feat-icon"><Warehouse size={18} weight="duotone" /></span>
+                <div>
+                  <strong>Kiểm soát Tồn kho &amp; Lô cận hạn</strong>
+                  <span>Sổ cái kho, cảnh báo FEFO, kiểm kê và điều chuyển giữa các chi nhánh.</span>
+                </div>
+              </div>
+              <div className="ap-auth-feat">
+                <span className="ap-auth-feat-icon"><ShieldCheck size={18} weight="duotone" /></span>
+                <div>
+                  <strong>Phân quyền RBAC &amp; Truy vết 2 lớp</strong>
+                  <span>Phê duyệt Maker-Checker và nhật ký thao tác chi tiết trước → sau.</span>
+                </div>
+              </div>
+            </div>
+
+            <div className="ap-auth-brand-foot">
+              <span>KONNI MART · Thực phẩm &amp; Tiêu dùng</span>
+              <span>Phiên bảo mật nội bộ</span>
+            </div>
           </div>
-          {loginError && <p className="error" role="alert">{loginError}</p>}
-          <button className="primary-button full-width" disabled={busy}>
-            {busy ? 'Đang đăng nhập…' : <>Đăng nhập <ArrowRight size={18} /></>}
-          </button>
-        </form>
+
+          <form className="ap-auth-form" onSubmit={handleLogin}>
+            <div className="ap-auth-form-head">
+              <span className="ap-auth-mark"><LockKey size={22} weight="duotone" /></span>
+              <span className="ap-auth-eyebrow">Cổng quản trị nội bộ</span>
+              <h1>Đăng nhập quản trị</h1>
+              <p>Chào bạn, đăng nhập bằng tài khoản được cấp để điều hành cửa hàng.</p>
+            </div>
+
+            <div className="ap-auth-fields">
+              <div className="ap-auth-field">
+                <label htmlFor="admin-email">Email quản trị</label>
+                <div className="ap-auth-input-wrap">
+                  <span className="ap-auth-input-icon" aria-hidden="true"><EnvelopeSimple size={18} /></span>
+                  <input
+                    id="admin-email"
+                    type="email"
+                    autoComplete="username"
+                    inputMode="email"
+                    placeholder="admin@gmail.com"
+                    required
+                    maxLength={254}
+                    value={email}
+                    disabled={busy}
+                    onChange={e => setEmail(e.target.value)}
+                  />
+                </div>
+              </div>
+
+              <div className="ap-auth-field">
+                <label htmlFor="admin-password">Mật khẩu</label>
+                <div className="ap-auth-input-wrap">
+                  <span className="ap-auth-input-icon" aria-hidden="true"><Key size={18} /></span>
+                  <input
+                    id="admin-password"
+                    className="has-eye"
+                    type={showPassword ? 'text' : 'password'}
+                    autoComplete="current-password"
+                    placeholder="Nhập mật khẩu"
+                    minLength={6}
+                    maxLength={256}
+                    required
+                    value={password}
+                    disabled={busy}
+                    onChange={e => setPassword(e.target.value)}
+                  />
+                  <button
+                    type="button"
+                    className="ap-auth-eye"
+                    aria-label={showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
+                    aria-pressed={showPassword}
+                    onClick={() => setShowPassword(v => !v)}
+                  >
+                    {showPassword ? <EyeSlash size={18} /> : <Eye size={18} />}
+                  </button>
+                </div>
+              </div>
+
+              {loginError && (
+                <div className="ap-auth-error" role="alert">
+                  <WarningCircle size={17} aria-hidden="true" />
+                  <span>{loginError}</span>
+                </div>
+              )}
+
+              <button type="submit" className="ap-auth-submit" disabled={busy}>
+                {busy ? 'Đang đăng nhập…' : <>Đăng nhập <ArrowRight size={18} weight="bold" /></>}
+              </button>
+            </div>
+
+            <div className="ap-auth-security">
+              <div className="ap-auth-security-row">
+                <ShieldCheck size={16} weight="fill" />
+                <span>Xác thực phiên giới hạn thời gian &amp; ghi nhận nhật ký thao tác</span>
+              </div>
+              <div className="ap-auth-roles">
+                <span>Chủ cửa hàng</span>
+                <span>Quản lý</span>
+                <span>Xử lý đơn</span>
+                <span>Kho hàng</span>
+              </div>
+            </div>
+          </form>
+        </div>
       </section>
     );
   }
