@@ -32,7 +32,7 @@ test('Staff authentication revokes stale sessions and records login/logout', asy
     assert.equal(snapshot.daily.length,7);
     assert.ok(snapshot.daily.every(day=>Number.isFinite(day.value)));
     assert.equal((await fetch(url+'/overview?branch_id=outside-scope',{headers:first})).status,403);
-    for (const resource of ['orders','shipments','tickets','staff','cms','promotions','reconciliations']) {
+    for (const resource of ['customers','batches','documents','suppliers','payments','refunds','reviews','logs','orders','shipments','tickets','staff','cms','promotions','reconciliations']) {
       const path=url+'/'+resource+'?branch_id=';
       assert.equal((await fetch(path+'konni-main')).status,401);
       assert.equal((await fetch(path+'outside-scope',{headers:first})).status,403);
@@ -69,6 +69,7 @@ test('Staff authentication revokes stale sessions and records login/logout', asy
     await pool.query('DELETE FROM public.staff_users WHERE id=$1',[id]);
   }
 });
+
 
 
 
