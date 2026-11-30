@@ -266,40 +266,67 @@ export function InventorySection({ token, role, mode, initialHint, onNotify, onR
   const brMap = new Map(branches.map(b => [b.id, b.name]));
 
   if (mode === 'categories') {
+    const activeCats = categories.filter(c => c.active).length;
+    const hiddenCats = categories.length - activeCats;
+    const filteredCats = categories.filter(c => !q || `${c.id} ${c.name} ${c.subtitle}`.toLowerCase().includes(q.toLowerCase()));
+
     return (
-      <div className="ap-panel">
-        <div className="ap-panel-head">
-          <div><h2>Quản lý Danh mục (SQLite)</h2><p>Thêm, sửa, sắp xếp thứ tự hiển thị danh mục trên Mini App.</p></div>
+      <>
+        <div className="ap-page-head">
+          <div>
+            <h2>Danh mục sản phẩm</h2>
+            <p>Quản lý nhóm hàng, mô tả ngắn và thứ tự hiển thị trên Zalo Mini App.</p>
+          </div>
           {can(role, 'categories.write') && (
-            <button className="ap-btn primary sm" onClick={() => setEditCat({ id: '', name: '', subtitle: '', image: 'https://images.unsplash.com/photo-1518843875459-f738682238a6?auto=format&fit=crop&w=600&q=85', sortOrder: categories.length, active: true })}>
+            <button type="button" className="ap-btn primary" onClick={() => setEditCat({ id: '', name: '', subtitle: '', image: 'https://images.unsplash.com/photo-1518843875459-f738682238a6?auto=format&fit=crop&w=600&q=85', sortOrder: categories.length, active: true })}>
               <Plus size={15} /> Thêm danh mục
             </button>
           )}
         </div>
-        <div className="ap-table-wrap">
-          <table className="ap-table">
-            <thead><tr><th>Ảnh</th><th>Mã</th><th>Tên danh mục</th><th>Mô tả ngắn</th><th>Thứ tự</th><th>Trạng thái</th><th>Thao tác</th></tr></thead>
-            <tbody>
-              {categories.map(c => (
-                <tr key={c.id}>
-                  <td><Image src={c.image} alt={c.name} className="ap-thumb" /></td>
-                  <td><code>{c.id}</code></td>
-                  <td><strong>{c.name}</strong></td>
-                  <td>{c.subtitle}</td>
-                  <td>{c.sortOrder}</td>
-                  <td><span className={`ap-badge ${c.active ? 'green' : 'neutral'}`}>{c.active ? 'Hiển thị' : 'Đang ẩn'}</span></td>
-                  <td>
-                    {can(role, 'categories.write') && (
-                      <div className="ap-toolbar">
-                        <button className="ap-btn sm" onClick={() => setEditCat(c)}>Sửa</button>
-                        <button className="ap-btn sm danger" onClick={() => removeCategory(c.id)}>Xóa</button>
-                      </div>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+
+        <div className="ap-kpi-grid">
+          <div className="ap-stat5"><span className="ap-stat5-icon rose"><Cube size={18} /></span><div><small>Tổng danh mục</small><strong>{categories.length}</strong></div></div>
+          <div className="ap-stat5"><span className="ap-stat5-icon mint"><CheckCircle size={18} /></span><div><small>Đang hiển thị</small><strong>{activeCats}</strong></div></div>
+          <div className="ap-stat5"><span className="ap-stat5-icon neutral"><XCircle size={18} /></span><div><small>Đang ẩn</small><strong>{hiddenCats}</strong></div></div>
+          <div className="ap-stat5"><span className="ap-stat5-icon blue"><FileText size={18} /></span><div><small>Tổng sản phẩm</small><strong>{products.length}</strong></div></div>
+        </div>
+
+        <div className="ap-panel">
+          <div className="ap-toolbar">
+            <div className="ap-search-wrap">
+              <MagnifyingGlass size={16} />
+              <input className="ap-input" placeholder="Tìm mã hoặc tên danh mục…" value={q} onChange={e => setQ(e.target.value)} />
+            </div>
+          </div>
+          <div className="ap-table-wrap">
+            <table className="ap-table">
+              <thead><tr><th>Ảnh</th><th>Mã</th><th>Tên danh mục</th><th>Mô tả ngắn</th><th>Số SP</th><th>Thứ tự</th><th>Trạng thái</th><th>Thao tác</th></tr></thead>
+              <tbody>
+                {filteredCats.map(c => {
+                  const spCount = products.filter(p => p.categoryId === c.id).length;
+                  return (
+                    <tr key={c.id}>
+                      <td><Image src={c.image} alt={c.name} className="ap-thumb" /></td>
+                      <td><code>{c.id}</code></td>
+                      <td><strong>{c.name}</strong></td>
+                      <td>{c.subtitle}</td>
+                      <td><strong>{spCount}</strong></td>
+                      <td>{c.sortOrder}</td>
+                      <td><span className={`ap-badge ${c.active ? 'green' : 'neutral'}`}>{c.active ? 'Hiển thị' : 'Đang ẩn'}</span></td>
+                      <td>
+                        {can(role, 'categories.write') && (
+                          <div className="ap-toolbar">
+                            <button className="ap-btn sm" onClick={() => setEditCat(c)}><PencilSimple size={14} /> Sửa</button>
+                            <button className="ap-btn sm danger" onClick={() => removeCategory(c.id)}>Xóa</button>
+                          </div>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
         </div>
         {editCat && (
           <Modal title="Thông tin danh mục" onClose={() => setEditCat(null)}>
@@ -314,7 +341,7 @@ export function InventorySection({ token, role, mode, initialHint, onNotify, onR
             </form>
           </Modal>
         )}
-      </div>
+      </>
     );
   }
 
@@ -992,20 +1019,45 @@ export function InventorySection({ token, role, mode, initialHint, onNotify, onR
     return true;
   });
 
+  const activeProds = products.filter(p => p.active !== false).length;
+  const lowOrOutProds = products.filter(p => p.active !== false && p.stock <= (p.lowStockThreshold ?? 10)).length;
+  const inactiveProds = products.length - activeProds;
+
   return (
     <>
+      <div className="ap-page-head">
+        <div>
+          <h2>Sản phẩm &amp; Tồn kho</h2>
+          <p>Tìm kiếm, lọc cảnh báo hết hàng, điều chỉnh sổ cái tồn và chỉnh sửa giá bán/giá vốn.</p>
+        </div>
+        <div className="ap-toolbar">
+          {can(role, 'reports.read') && <button className="ap-btn" onClick={() => downloadAdminFile(token, '/export/inventory', 'konni-mart-inventory.csv')}><Download size={15} /> Xuất CSV</button>}
+          {can(role, 'products.write') && (
+            <button className="ap-btn primary" onClick={() => {
+              setIsNewProd(true);
+              setEditProd({ id: '', name: '', categoryId: categories[0]?.id || 'vegetables', price: 25000, originalPrice: 0, costPrice: 17000, lowStockThreshold: 10, storageMode: 'chilled', unit: '500g', image: 'https://images.unsplash.com/photo-1546094096-0df4bcaaa337?auto=format&fit=crop&w=600&q=85', origin: 'Việt Nam', tags: [], stock: 20, rating: 4.8, description: 'Thực phẩm chọn lọc tươi ngon mỗi ngày từ KONNI MART.', active: true });
+            }}><Plus size={15} /> Thêm sản phẩm mới</button>
+          )}
+        </div>
+      </div>
+
+      <div className="ap-kpi-grid">
+        <div className="ap-stat5"><span className="ap-stat5-icon rose"><Cube size={18} /></span><div><small>Tổng sản phẩm</small><strong>{products.length}</strong></div></div>
+        <div className="ap-stat5"><span className="ap-stat5-icon mint"><CheckCircle size={18} /></span><div><small>Đang bán</small><strong>{activeProds}</strong></div></div>
+        <div className="ap-stat5"><span className="ap-stat5-icon amber"><Warning size={18} /></span><div><small>Sắp hết / Hết hàng</small><strong>{lowOrOutProds}</strong></div></div>
+        <div className="ap-stat5"><span className="ap-stat5-icon neutral"><XCircle size={18} /></span><div><small>Ngừng bán</small><strong>{inactiveProds}</strong></div></div>
+      </div>
+
       <div className="ap-panel">
-        <div className="ap-panel-head">
-          <div><h2>Sản phẩm &amp; Tồn kho</h2><p>Tìm kiếm, lọc cảnh báo hết hàng, điều chỉnh sổ cái tồn và chỉnh sửa giá bán/giá vốn.</p></div>
-          <div className="ap-toolbar">
-            {can(role, 'reports.read') && <button className="ap-btn sm" onClick={() => downloadAdminFile(token, '/export/inventory', 'konni-mart-inventory.csv')}><Download size={15} /> Xuất CSV</button>}
-            {can(role, 'products.write') && (
-              <button className="ap-btn primary sm" onClick={() => {
-                setIsNewProd(true);
-                setEditProd({ id: '', name: '', categoryId: categories[0]?.id || 'vegetables', price: 25000, originalPrice: 0, costPrice: 17000, lowStockThreshold: 10, storageMode: 'chilled', unit: '500g', image: 'https://images.unsplash.com/photo-1546094096-0df4bcaaa337?auto=format&fit=crop&w=600&q=85', origin: 'Việt Nam', tags: [], stock: 20, rating: 4.8, description: 'Thực phẩm chọn lọc tươi ngon mỗi ngày từ KONNI MART.', active: true });
-              }}><Plus size={15} /> Thêm sản phẩm mới</button>
-            )}
-          </div>
+        <div className="ap-underline-tabs">
+          {([
+            ['all', `Tất cả (${products.length})`],
+            ['low', `Sắp hết (${lowOrOutProds})`],
+            ['out', `Hết hàng (${products.filter(p => p.stock === 0).length})`],
+            ['inactive', `Ngừng bán (${inactiveProds})`],
+          ] as const).map(([id, label]) => (
+            <button key={id} type="button" className={stockFilter === id ? 'active' : ''} onClick={() => setStockFilter(id)}>{label}</button>
+          ))}
         </div>
 
         <div className="ap-toolbar">

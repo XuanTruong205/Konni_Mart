@@ -25,43 +25,39 @@ for (const width of [1440, 390]) {
       }
     };
 
-    await openNav('Cần xử lý');
-    await expect(page.getByRole('heading', { name: /Trung tâm Việc cần xử lý/ })).toBeVisible();
+    const checks: [string, RegExp | string][] = [
+      ['Cần xử lý', 'Cần xử lý'],
+      ['Đơn hàng', 'Đơn hàng'],
+      ['Đổi trả & Hoàn tiền', 'Đổi trả & Hoàn tiền'],
+      ['Danh mục', /Danh mục/],
+      ['Sổ cái tồn kho', 'Sổ cái tồn kho'],
+      ['Lô & Hạn sử dụng', 'Lô & Hạn sử dụng'],
+      ['Kiểm kê kho', 'Kiểm kê kho'],
+      ['Chi nhánh & Điều chuyển', 'Chi nhánh & Điều chuyển'],
+      ['Đơn nhập hàng (PO)', 'Đơn nhập hàng'],
+      ['Nhà cung cấp', 'Nhà cung cấp'],
+      ['Hồ sơ khách hàng', 'Hồ sơ khách hàng'],
+      ['CSKH & Khiếu nại', 'CSKH & Khiếu nại'],
+      ['Đánh giá sản phẩm', 'Đánh giá sản phẩm'],
+      ['Thành viên & Điểm', 'Thành viên & Điểm'],
+      ['Chương trình ưu đãi', 'Chương trình ưu đãi'],
+      ['Giả lập khuyến mãi', 'Giả lập khuyến mãi'],
+      ['Nội dung Mini App', 'Nội dung Mini App'],
+      ['Giao hàng & Mẫu Zalo', 'Giao hàng & Mẫu Zalo'],
+      ['Đối soát COD', 'Đối soát COD'],
+      ['Báo cáo & Xuất CSV', 'Báo cáo & Xuất CSV'],
+      ['Phê duyệt 2 lớp', 'Phê duyệt 2 lớp'],
+      ['Nhân viên & Phiên', 'Nhân viên & Phân quyền'],
+      ['Trung tâm sự cố', 'Sự cố & Sức khỏe'],
+      ['Nhật ký thao tác', 'Nhật ký thao tác'],
+    ];
 
-    await openNav('Đơn hàng');
-    await expect(page.getByRole('heading', { name: 'Đơn hàng', level: 2 })).toBeVisible();
-
-    await openNav('Đổi trả & Hoàn tiền');
-    await expect(page.getByRole('heading', { name: 'Đổi trả & Hoàn tiền', level: 2 })).toBeVisible();
-
-    await openNav('Sổ cái tồn kho');
-    await expect(page.getByRole('heading', { name: 'Sổ cái tồn kho', level: 2 })).toBeVisible();
-
-    await openNav('Lô & Hạn sử dụng');
-    await expect(page.getByRole('heading', { name: 'Lô & Hạn sử dụng', level: 2 })).toBeVisible();
-
-    await openNav('Kiểm kê kho');
-    await expect(page.getByRole('heading', { name: 'Kiểm kê kho', level: 2 })).toBeVisible();
-
-    await openNav('Chi nhánh & Điều chuyển');
-    await expect(page.getByRole('heading', { name: 'Chi nhánh & Điều chuyển', level: 2 })).toBeVisible();
-
-    await openNav('Đơn nhập hàng (PO)');
-    await expect(page.getByRole('heading', { name: 'Đơn nhập hàng', level: 2 })).toBeVisible();
-
-    await openNav('Giả lập khuyến mãi');
-    await expect(page.getByRole('heading', { name: 'Giả lập giỏ khuyến mãi (Simulator)' })).toBeVisible();
-
-    await openNav('Đối soát COD');
-    await expect(page.getByRole('heading', { name: 'Đơn hoàn tất chờ đối soát COD' })).toBeVisible();
-
-    await openNav('Trung tâm sự cố');
-    await expect(page.getByRole('heading', { name: 'Trung tâm Sự cố & Sức khỏe hệ thống' })).toBeVisible();
-
-    await openNav('Nhật ký thao tác');
-    await expect(page.getByRole('heading', { name: 'Nhật ký thao tác & Truy vết hệ thống' })).toBeVisible();
+    for (const [navLabel, heading] of checks) {
+      await openNav(navLabel);
+      await expect(page.getByRole('heading', { name: heading, level: 2 })).toBeVisible();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    }
 
     expect(errors).toEqual([]);
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   });
 }

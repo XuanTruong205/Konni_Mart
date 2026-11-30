@@ -136,32 +136,59 @@ export function PurchasingSection({ token, role, mode, onNotify, onRefreshOvervi
   }
 
   if (mode === 'suppliers') {
+    const activeSups = suppliers.filter(s => s.active).length;
+    const totalUnpaid = pos.reduce((s, p) => s + Math.max(0, p.total_cost - p.paid_amount), 0);
+    const filteredSups = suppliers.filter(s => !poQuery || `${s.id} ${s.name} ${s.contact_name} ${s.phone}`.toLowerCase().includes(poQuery.toLowerCase()));
+
     return (
-      <div className="ap-panel">
-        <div className="ap-panel-head">
-          <div><h2>Nhà cung cấp &amp; Công nợ</h2><p>Quản lý nông trại, vựa hải sản, lò bánh và điều khoản thanh toán.</p></div>
+      <>
+        <div className="ap-page-head">
+          <div>
+            <h2>Nhà cung cấp &amp; Công nợ</h2>
+            <p>Quản lý nông trại, vựa hải sản, lò bánh và điều khoản thanh toán.</p>
+          </div>
           {can(role, 'purchasing.write') && (
-            <button className="ap-btn primary sm" onClick={() => setEditSup({ id: '', name: '', contactName: '', phone: '', email: '', address: '', paymentTerms: 'COD', active: true, note: '' })}>
+            <button className="ap-btn primary" onClick={() => setEditSup({ id: '', name: '', contactName: '', phone: '', email: '', address: '', paymentTerms: 'COD', active: true, note: '' })}>
               <Plus size={15} /> Thêm NCC
             </button>
           )}
         </div>
-        <div className="ap-table-wrap">
-          <table className="ap-table">
-            <thead><tr><th>Mã</th><th>Tên nhà cung cấp</th><th>Liên hệ</th><th>Thanh toán</th><th>Trạng thái</th><th></th></tr></thead>
-            <tbody>
-              {!suppliers.length ? <tr><td colSpan={6}>Chưa có nhà cung cấp nào. Hãy thêm NCC để tạo đơn nhập hàng.</td></tr> : suppliers.map(s => (
-                <tr key={s.id}>
-                  <td><code>{s.id}</code></td>
-                  <td><strong>{s.name}</strong><div><small>{s.address}</small></div></td>
-                  <td>{s.contact_name} · {s.phone}</td>
-                  <td>{s.payment_terms}</td>
-                  <td><span className={`ap-badge ${s.active ? 'green' : 'neutral'}`}>{s.active ? 'Đang hợp tác' : 'Ngừng'}</span></td>
-                  <td>{can(role, 'purchasing.write') && <button className="ap-btn sm" onClick={() => setEditSup({ id: s.id, name: s.name, contactName: s.contact_name, phone: s.phone, email: s.email, address: s.address, paymentTerms: s.payment_terms, active: s.active, note: s.note })}>Sửa</button>}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+
+        <div className="ap-kpi-grid">
+          <div className="ap-stat5"><span className="ap-stat5-icon rose"><Package size={18} /></span><div><small>Tổng NCC</small><strong>{suppliers.length}</strong></div></div>
+          <div className="ap-stat5"><span className="ap-stat5-icon mint"><CheckCircle size={18} /></span><div><small>Đang hợp tác</small><strong>{activeSups}</strong></div></div>
+          <div className="ap-stat5"><span className="ap-stat5-icon neutral"><Clock size={18} /></span><div><small>Tổng đơn PO</small><strong>{pos.length}</strong></div></div>
+          <div className="ap-stat5"><span className="ap-stat5-icon rose"><CurrencyCircleDollar size={18} /></span><div><small>Công nợ phải trả</small><strong>{money(totalUnpaid)}</strong></div></div>
+        </div>
+
+        <div className="ap-panel">
+          <div className="ap-toolbar">
+            <div className="ap-search-wrap">
+              <MagnifyingGlass size={16} />
+              <input className="ap-input" placeholder="Tìm mã, tên NCC, người liên hệ, SĐT…" value={poQuery} onChange={e => setPoQuery(e.target.value)} />
+            </div>
+          </div>
+          <div className="ap-table-wrap">
+            <table className="ap-table">
+              <thead><tr><th>Mã</th><th>Tên nhà cung cấp</th><th>Liên hệ</th><th>Thanh toán</th><th>Công nợ</th><th>Trạng thái</th><th></th></tr></thead>
+              <tbody>
+                {!filteredSups.length ? <tr><td colSpan={7}>Chưa có nhà cung cấp nào. Hãy thêm NCC để tạo đơn nhập hàng.</td></tr> : filteredSups.map(s => {
+                  const supDebt = pos.filter(p => p.supplier_id === s.id).reduce((sum, p) => sum + Math.max(0, p.total_cost - p.paid_amount), 0);
+                  return (
+                    <tr key={s.id}>
+                      <td><code>{s.id}</code></td>
+                      <td><strong>{s.name}</strong><div><small>{s.address}</small></div></td>
+                      <td>{s.contact_name} · {s.phone}</td>
+                      <td>{s.payment_terms}</td>
+                      <td><strong>{money(supDebt)}</strong></td>
+                      <td><span className={`ap-badge ${s.active ? 'green' : 'neutral'}`}>{s.active ? 'Đang hợp tác' : 'Ngừng'}</span></td>
+                      <td>{can(role, 'purchasing.write') && <button className="ap-btn sm" onClick={() => setEditSup({ id: s.id, name: s.name, contactName: s.contact_name, phone: s.phone, email: s.email, address: s.address, paymentTerms: s.payment_terms, active: s.active, note: s.note })}>Sửa</button>}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
         </div>
         {editSup && (
           <Modal title="Thông tin nhà cung cấp" onClose={() => setEditSup(null)}>
@@ -176,7 +203,7 @@ export function PurchasingSection({ token, role, mode, onNotify, onRefreshOvervi
             </form>
           </Modal>
         )}
-      </div>
+      </>
     );
   }
 
