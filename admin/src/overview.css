@@ -66,3 +66,208 @@
   .report-period { flex-basis: 100%; }
   .metric-card { min-height: 124px; }
 }
+.retail-overview {
+  --overview-shadow: 0 2px 4px #3b222506, 0 12px 24px #3b222504;
+  --feature: #501b2b;
+  gap: 20px;
+}
+.retail-overview .card {
+  border-radius: 16px;
+  box-shadow: var(--overview-shadow);
+}
+.retail-overview .report-tools {
+  min-height: 58px;
+  padding: 9px 10px 9px 17px;
+  box-shadow: var(--overview-shadow);
+}
+.report-period {
+  gap: 6px 14px;
+}
+.report-period span {
+  border-left: 1px solid var(--border);
+  padding-left: 14px;
+}
+.period-switch {
+  display: inline-flex;
+  gap: 3px;
+  padding: 3px;
+  background: #f5efee;
+  border-radius: 9px;
+}
+.period-switch button {
+  min-height: 31px;
+  min-width: 63px;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+.period-switch button[aria-pressed="true"] {
+  background: white;
+  box-shadow: 0 1px 4px #50223219;
+  color: var(--accent-strong);
+}
+.operations-section .section-heading,
+.metrics-heading {
+  margin-bottom: 11px;
+}
+.operations-section .section-heading h2,
+.metrics-heading h2 {
+  font-size: 16px;
+  letter-spacing: -.015em;
+}
+.last-update {
+  display: inline-flex;
+  gap: 7px;
+  align-items: center;
+}
+.last-update::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #657b69;
+}
+.task-card {
+  min-height: 70px;
+  border-radius: 13px;
+  gap: 11px;
+  box-shadow: var(--overview-shadow);
+}
+.task-count {
+  min-width: 33px;
+  background: #f3eeeb;
+  color: var(--muted);
+  font-size: 15px;
+}
+.task-card[data-active="true"] .task-count {
+  background: var(--rose);
+  color: var(--accent-strong);
+}
+.task-card .arrow {
+  color: #795762;
+}
+.metric-card {
+  min-height: 143px;
+  padding: 17px 19px 13px;
+}
+.metric-card > strong {
+  margin-top: 3px;
+  font-size: clamp(25px, 2.3vw, 35px);
+}
+.retail-overview .metric-feature {
+  background: var(--feature);
+  border-color: var(--feature);
+  color: #fff8fa;
+}
+.retail-overview .metric-feature h2,
+.retail-overview .metric-feature small {
+  color: #f2dbe2;
+}
+.retail-overview .metric-feature > strong,
+.retail-overview .metric-feature .text-button {
+  color: white;
+}
+.retail-overview .metric-feature .metric-footer {
+  border-color: #ffffff38;
+}
+.retail-overview .metric-feature :focus-visible {
+  outline-color: white;
+}
+.metric-footer {
+  padding-top: 9px;
+  gap: 3px 8px;
+}
+.retail-overview .panel-heading h2 {
+  letter-spacing: -.018em;
+  font-size: 16px;
+}
+.retail-overview .receipts-panel {
+  padding: 20px 21px;
+}
+.chart-total {
+  color: var(--feature);
+  letter-spacing: -.035em;
+  font-size: 21px;
+}
+.chart-guide {
+  stroke: #bb8e9a;
+  stroke-dasharray: 4 3;
+}
+.chart-stage circle.chart-active {
+  fill: white;
+  stroke: var(--accent);
+  stroke-width: 2.5px;
+}
+.chart-hit-area {
+  fill: transparent;
+  cursor: pointer;
+}
+.chart-readout {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0,1fr));
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  margin-top: 9px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: #fcf8f6;
+}
+.chart-readout label {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+}
+.admin-shell .chart-readout select {
+  min-height: 32px;
+  padding: 3px 5px;
+}
+.chart-readout span {
+  display: block;
+  color: var(--muted);
+  font-size: 11px;
+}
+.chart-readout strong {
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.channel-list li + li {
+  margin-top: 14px;
+}
+.channel-share {
+  display: block;
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 11px;
+}
+.channel-list progress {
+  appearance: none;
+  border: 0;
+  height: 6px;
+  border-radius: 6px;
+  overflow: hidden;
+  background: #f4eaeb;
+  color: var(--accent);
+}
+.channel-list progress::-webkit-progress-bar { background: #f4eaeb; }
+.channel-list progress::-webkit-progress-value { background: var(--accent); }
+.channel-list progress::-moz-progress-bar { background: var(--accent); }
+.retail-overview .empty-state,
+.retail-overview .overview-empty {
+  margin-top: 12px;
+  border-radius: 10px;
+  padding: 21px 13px;
+  background: #faf6f3;
+}
+@media (max-width: 600px) {
+  .retail-overview { gap: 16px; }
+  .metric-card { min-height: 128px; padding: 14px; }
+  .metric-card > strong { font-size: clamp(18px, 5.3vw, 25px); }
+  .retail-overview .receipts-panel { padding: 14px; }
+  .chart-readout { gap: 6px; padding: 8px; font-size: 12px; }
+  .chart-readout label { flex-wrap: wrap; gap: 4px; }
+}

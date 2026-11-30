@@ -28,6 +28,7 @@ interface Snapshot {
 }
 
 const number = new Intl.NumberFormat('vi-VN');
+const percent = new Intl.NumberFormat('vi-VN', { style: 'percent', maximumFractionDigits: 1 });
 const compact = new Intl.NumberFormat('vi-VN', { notation: 'compact', maximumFractionDigits: 1 });
 const money = (value: number) => number.format(value) + ' ₫';
 const shortDate = (date: string) => date.slice(8, 10) + '/' + date.slice(5, 7);
@@ -58,6 +59,7 @@ function OrdersTable({ orders, delivery = false }: { orders?: OrderRow[]; delive
 
 function ReceiptsChart({ snapshot }: { snapshot: Snapshot }) {
   const [showValues, setShowValues] = useState(false);
+  const [activeDate, setActiveDate] = useState<string>();
   const { daily, previous } = snapshot;
   if (!daily.length) return <p className="empty-state">Chưa có dữ liệu theo ngày.</p>;
   const peak = Math.max(0, ...daily.map(day => day.value), ...previous);
@@ -67,13 +69,17 @@ function ReceiptsChart({ snapshot }: { snapshot: Snapshot }) {
   const line = (series: number[]) => series.map((value, index) => x(index) + ',' + y(value)).join(' ');
   const step = Math.ceil(daily.length / 7);
   const current = daily.map(day => day.value);
+  const requestedDay = daily.findIndex(day => day.date === activeDate);
+  const activeIndex = requestedDay < 0 ? daily.length - 1 : requestedDay;
+  const selected = daily[activeIndex];
+  const activeX = x(activeIndex);
   return <>
     <div className="chart-toolbar">
       <div className="legend"><span className="legend-current">Kỳ này</span><span className="legend-prior">Kỳ trước</span></div>
       <button className="button" aria-expanded={showValues} onClick={() => setShowValues(value => !value)}>{showValues ? 'Ẩn bảng số liệu' : 'Hiện số liệu'}</button>
     </div>
     <div className="chart-stage">
-      <svg viewBox="0 0 650 226" role="img" aria-label="Thực thu theo ngày, kỳ này và kỳ trước">
+      <svg viewBox="0 0 650 226" aria-hidden="true">
         {[0, 1, 2, 3, 4].map(index => <g key={index}>
           <line className="chart-grid" x1="68" x2="626" y1={y(index * interval)} y2={y(index * interval)} />
           {(peak > 0 || index === 0) && <text x="57" y={y(index * interval) + 4} textAnchor="end">{compact.format(index * interval)}</text>}
@@ -81,12 +87,23 @@ function ReceiptsChart({ snapshot }: { snapshot: Snapshot }) {
         {peak > 0 && <polygon className="chart-fill" points={x(0) + ',190 ' + line(current) + ' ' + x(daily.length - 1) + ',190'} />}
         <polyline className="chart-previous" points={line(previous)} />
         <polyline className="chart-current" points={line(current)} />
+        {peak > 0 && <line className="chart-guide" x1={activeX} x2={activeX} y1="23" y2="190" />}
         {daily.map((day, index) => <g key={day.date}>
           {(daily.length <= 7 || (index % step === 0 && daily.length - index > 3) || index === daily.length - 1) &&
             <text x={x(index)} y="216" textAnchor="middle">{shortDate(day.date)}</text>}
-          <circle cx={x(index)} cy={y(day.value)} r={daily.length > 10 ? 2 : 3.5}><title>{day.date} · {money(day.value)}</title></circle>
+          <circle className={index === activeIndex ? 'chart-active' : undefined} cx={x(index)} cy={y(day.value)} r={index === activeIndex ? 5 : daily.length > 10 ? 2 : 3.5} />
+          <rect className="chart-hit-area" x={x(index) - 7} y="16" width="14" height="179"
+            onPointerEnter={event => { if (event.pointerType === 'mouse') setActiveDate(day.date); }}
+            onClick={() => setActiveDate(day.date)} />
         </g>)}
       </svg>
+    </div>
+    <div className="chart-readout">
+      <label>Ngày <select value={selected.date} onChange={event => setActiveDate(event.target.value)}>
+        {daily.map(day => <option value={day.date} key={day.date}>{shortDate(day.date)}</option>)}
+      </select></label>
+      <div><span>Kỳ này</span><strong>{money(selected.value)}</strong></div>
+      <div><span>Kỳ trước</span><strong>{money(previous[activeIndex] ?? 0)}</strong></div>
     </div>
     {peak === 0 && <p className="chart-note">Chưa phát sinh giao dịch thu tiền trong hai kỳ.</p>}
     {showValues && <div className="table-scroll chart-values"><table>
@@ -169,28 +186,37 @@ export function Overview({ token, branch, open, onExpired }: {
   return <div className="retail-overview">
     <div className="report-tools">
       <div className="report-period"><strong>Kỳ báo cáo</strong>{daily.length > 0 && <span>{shortDate(daily[0].date)} – {shortDate(daily[daily.length - 1].date)}</span>}</div>
-      <label className="period-select"><span className="sr-only">Chọn kỳ báo cáo</span><select value={days} onChange={event => {
-        setSnapshot(undefined); setUpdatedAt(''); setError(''); setDays(Number(event.target.value));
-      }}><option value={7}>7 ngày gần nhất</option><option value={30}>30 ngày gần nhất</option></select></label>
+      <div className="period-switch" role="group" aria-label="Chọn kỳ báo cáo">
+        {[7, 30].map(period => <button key={period} aria-pressed={days === period} onClick={() => {
+          if (days === period) return;
+          setSnapshot(undefined);
+          setUpdatedAt('');
+          setError('');
+          setDays(period);
+        }}>{period} ngày</button>)}
+      </div>
       <button className="button primary" disabled={!daily.length || !!error} onClick={exportReport}>Xuất báo cáo</button>
     </div>
     {error && <div className="report-warning" role="alert">{error} {updatedAt && 'Số liệu đang hiển thị từ ' + updatedAt + '.'} <button className="text-button" onClick={() => setRefresh(value => value + 1)}>Thử lại</button></div>}
 
     <section className="operations-section" aria-labelledby="operations-title">
-      <div className="section-heading"><h2 id="operations-title">Việc cần xử lý</h2>{updatedAt && <small>Cập nhật lúc {updatedAt}</small>}</div>
-      <div className="task-grid">{tasks.map(task => <button key={task.label} className="task-card" onClick={() => open(task.page)}>
+      <div className="section-heading"><h2 id="operations-title">Việc cần xử lý</h2>{updatedAt && <small className={error ? undefined : "last-update"}>Cập nhật lúc {updatedAt}</small>}</div>
+      <div className="task-grid">{tasks.map(task => <button key={task.label} className="task-card" data-active={Boolean(task.count)} onClick={() => open(task.page)}>
         <span className="task-count">{task.count ?? '—'}</span><span>{task.label}</span><span className="arrow" aria-hidden="true">↗</span>
       </button>)}</div>
     </section>
 
-    <div className="metric-grid">{metrics.map(metric => <section className="card metric-card" key={metric.label}>
+    <section aria-labelledby="metrics-title">
+      <div className="section-heading metrics-heading"><h2 id="metrics-title">Chỉ số vận hành</h2></div>
+      <div className="metric-grid">{metrics.map((metric, index) => <section className={index === 0 ? 'card metric-card metric-feature' : 'card metric-card'} key={metric.label}>
       <h2>{metric.label}</h2><strong>{metric.value ?? '—'}</strong>
-      <div className="metric-footer"><small>{metric.note}</small><button className="text-button" onClick={() => open(metric.page)}>Xem danh sách <span aria-hidden="true">↗</span></button></div>
+      <div className="metric-footer"><small>{metric.note}</small><button className="text-button" aria-label={metric.label + " · Xem danh sách"} onClick={() => open(metric.page)}>Xem danh sách <span aria-hidden="true">↗</span></button></div>
     </section>)}</div>
+    </section>
 
     <div className="overview-split">
       <div className="overview-stack">
-        <section className="card">
+        <section className="card receipts-panel">
           <div className="panel-heading"><div><h2>Thực thu theo ngày</h2><p>Đơn vị VND · Theo giao dịch thu thành công</p></div>{snapshot && <strong className="chart-total">{money(total)}</strong>}</div>
           {snapshot ? <ReceiptsChart key={days} snapshot={snapshot} /> : <p className="empty-state">{error ? 'Báo cáo tạm thời chưa có dữ liệu.' : 'Đang tải biểu đồ…'}</p>}
         </section>
@@ -209,6 +235,7 @@ export function Overview({ token, branch, open, onExpired }: {
           <div className="panel-heading"><div><h2>Cơ cấu thực thu</h2><p>Theo kênh tạo đơn trong kỳ</p></div></div>
           {snapshot?.channels?.length ? <ul className="channel-list">{snapshot.channels.map(channel => <li key={channel.source}>
             <div className="row"><span>{sources[channel.source] ?? channel.source}</span><strong>{money(channel.value)}</strong></div>
+            <span className="channel-share">{percent.format(channel.value / Math.max(total, 1))} tổng thực thu</span>
             <progress value={channel.value} max={Math.max(total, 1)} aria-label={'Tỷ trọng ' + (sources[channel.source] ?? channel.source)} />
           </li>)}</ul> : <p className="empty-state">{snapshot?.channels ? 'Chưa phát sinh thực thu trong kỳ.' : 'Chưa có số liệu theo kênh.'}</p>}
         </section>
