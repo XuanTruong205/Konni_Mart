@@ -45,9 +45,9 @@ export function useOrderFlow(options: {
   };
   const runRef = useRef(run); runRef.current = run;
   const check = useCallback(() => { const intent = readIntent(); if (intent && navigator.onLine) void runRef.current(intent, false); }, []);
-  useEffect(() => { check(); window.addEventListener('online', check); return () => window.removeEventListener('online', check); }, [check]);
+  useEffect(() => { const resume=()=>{if(document.visibilityState==='visible')check();};check();window.addEventListener('online',check);document.addEventListener('visibilitychange',resume);return()=>{window.removeEventListener('online',check);document.removeEventListener('visibilitychange',resume);}; }, [check]);
   async function begin(customer: Customer) {
-    if (locked.current || preparing.current || pending || !options.quote || !options.cart.length) return;
+    if (locked.current || preparing.current || pending || !options.quote || !options.cart.length || !navigator.onLine) return;
     preparing.current = true; setBusy(true);
     try {
       await api.prepareSession();
