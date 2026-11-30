@@ -57,3 +57,38 @@ Tên trường và đường dẫn trên cần được bên Admin chốt trư�
 - Thống nhất mã lỗi như `AREA_UNAVAILABLE`, `ADDRESS_AMBIGUOUS`, `ADDRESS_UNSUPPORTED`, `ADDRESS_VERIFICATION_EXPIRED`, `SLOT_UNAVAILABLE`, `SLOT_CUTOFF`, `QUOTE_CHANGED`; trả `details` theo từng trường theo cấu trúc lỗi hiện có.
 - Kiểm thử hai người giành suất cuối, đổi phí khi đang checkout, slot qua ngày, retry sau timeout, hủy đồng thời với xác nhận, vùng bị tắt, quyền vị trí bị từ chối và API địa chỉ lỗi.
 - Không gửi địa chỉ/điện thoại qua query URL, analytics hoặc log thông thường. Khóa dịch vụ bản đồ ở backend; quy định TTL, xóa dữ liệu và giới hạn tần suất xác minh.
+
+## Kế hoạch triển khai backend cần duyệt phạm vi
+
+Phần này là kế hoạch để bên Admin triển khai hoặc bàn giao quyền cho Codex; chưa có mã backend mới được ghi. Việc thêm backend đang cần xác nhận mở rộng phạm vi Storefront đã phân công trước đó. Tiếp tục chỉ commit/push nhánh `codex`; không sửa `src/Admin.tsx`, `src/admin-prototype/**`, `server/admin-auth.mjs` hoặc `tests/admin-login.spec.ts`.
+
+Các thay đổi dự kiến:
+
+1. Thêm `server/delivery.mjs`: schema cấu hình, tra vùng/địa chỉ, xác minh có hạn, báo giá và giữ suất giao. Bổ sung bảng SQLite bằng migration tương thích dữ liệu cũ; không ghi đè đơn hay sản phẩm.
+2. Tích hợp tại `server/app.mjs`: ba API giao hàng theo hợp đồng, mở rộng quote/order, hoàn suất khi hủy trong cùng transaction hoàn tồn. Kiểm tra idempotency trước mọi điều kiện có thể đã hết hạn khi gửi lại.
+3. Thêm API quản trị có xác thực bằng middleware hiện tại: `GET /api/admin/delivery/settings` trả `{ revision, settings, available }`; `PUT` nhận `{ expectedRevision, settings }`, từ chối revision cũ. Nhật ký chỉ ghi thay đổi chính sách và số lượng cấu hình, không ghi địa chỉ/điện thoại.
+4. Mỗi vùng cấu hình `id`, `name`, `active`, `fee`, `freeAbove` (null nếu không có ngưỡng miễn phí), danh sách địa chỉ và khung giao. Mỗi khung có `id`, `startsAt`, `endsAt`, `cutoffAt`, `capacity`, `surcharge`, `active`. Không sửa thời gian của mã khung đã có đơn; tạo mã mới, giữ snapshot đơn cũ.
+5. Khi chưa có nhà cung cấp bản đồ: chỉ xác minh bằng danh sách địa chỉ/biến thể do cửa hàng xác nhận, đối chiếu chuẩn hóa khoảng trắng và chữ hoa/thường. Ngoài danh sách trả `unsupported`; nhiều kết quả trả `ambiguous`. Không gọi đây là xác minh GPS hay tự suy luận địa chỉ trong vùng chỉ từ tên quận. Ghi rõ phương thức xác minh trong snapshot; dịch vụ bản đồ thật là bước tích hợp riêng.
+6. Lưu mã xác minh gắn với phiên, vùng, nội dung nhập và địa chỉ chuẩn hóa; hạn đề xuất 15 phút, dọn dữ liệu hết hạn. Lưu báo giá đã cấp theo phiên/fingerprint, hạn tối đa 5 phút và không vượt hạn xác minh/giờ chốt. Không tin thời hạn do client gửi.
+7. Sức chứa đếm từ suất đã giữ theo đơn. Đặt đơn và giữ suất trong cùng transaction `BEGIN IMMEDIATE`; hủy giải phóng suất đúng một lần. Không công khai số đơn hoặc thông tin khách trong API khung giờ.
+8. `server/index.mjs` đọc cờ `DELIVERY_V1_ENABLED`, mặc định tắt. Chỉ công bố `contractVersion: 1` khi cờ máy chủ bật và cấu hình quản trị đã bật. Không chỉnh `.env` thực hoặc kích hoạt dữ liệu cửa hàng trong quá trình triển khai.
+9. Thêm kiểm thử API độc lập và E2E gọi backend thật với SQLite bộ nhớ riêng. Không dùng route mock để kết luận tích hợp thật đã đạt. Mở cờ chỉ trong server kiểm thử, dọn cấu hình sau từng bài để giữ tương thích các luồng cũ.
+
+Ma trận kiểm thử tích hợp bắt buộc:
+
+| Tình huống | Kết quả cần đạt |
+| --- | --- |
+| Backend chưa bật/cấu hình chưa mở | Catalogue không công bố v1; luồng cũ tiếp tục; payload giao hàng mới không bị bỏ qua âm thầm. |
+| Chọn địa chỉ, giờ, đặt COD | Phí tính bởi server, snapshot đúng địa chỉ/giờ, trừ tồn và giữ đúng một suất. |
+| Mã xác minh của phiên khác, địa chỉ/vùng bị thay | Từ chối; không tạo đơn, không giữ suất, không trừ tồn. |
+| Gửi thời hạn hoặc phí giả | Không thể kéo dài hạn hay thay tiền do server tính. |
+| Địa chỉ mơ hồ/ngoài danh sách | Khách chọn kết quả hợp lệ hoặc sửa thông tin; không tự xác minh. |
+| Hai khách giành suất cuối | Chỉ một đơn được tạo, khách còn lại nhận `SLOT_UNAVAILABLE`. |
+| Hủy hai lần hoặc đồng thời với xác nhận | Hoàn tồn và suất tối đa một lần; trạng thái hợp lệ do transaction quyết định. |
+| Mất phản hồi rồi tải lại/gửi lại | Tra về cùng đơn và cùng snapshot, kể cả lúc mã xác minh/khung giờ đã hết hạn sau lần tạo đầu. |
+| Giá/phí/cấu hình thay đổi giữa quote và đặt | Trả `QUOTE_CHANGED` và quote mới; yêu cầu xác nhận lại; không tự tạo đơn. |
+| Quá giờ chốt/ngày giao qua ngày Việt Nam | Từ chối khung đóng; không dùng múi giờ máy chủ thay ngày giao Việt Nam. |
+| Admin lưu đồng thời/cấu hình lại slot đã đặt | Chặn ghi đè revision và thay thời gian mã đã có đơn; đơn cũ vẫn giữ snapshot. |
+| Khởi động lại hoặc hai kết nối DB | Cấu hình, xác minh và sức chứa không mất; transaction vẫn ngăn vượt suất. |
+
+Điều kiện bật cho khách: kiểm thử trên backend thật đạt, chủ cửa hàng nhập vùng/phí/lịch/địa chỉ thật, quy trình xác minh được chấp nhận và kiểm tra runtime Zalo trên thiết bị. Không sử dụng vùng, địa chỉ hay giá từ fixture làm cấu hình vận hành.
