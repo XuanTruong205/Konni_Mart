@@ -390,9 +390,14 @@ export default function Admin() {
   return (
     <div className="ap-portal">
       <aside className="ap-sidebar" aria-label="Menu quản trị">
-        <a className="ap-sidebar-brand brand" href="#/home" aria-label="KONNI MART — về cửa hàng">
+        <button
+          type="button"
+          className="ap-sidebar-brand brand"
+          aria-label="KONNI MART — Tổng quan quản trị"
+          onClick={() => navigate('overview')}
+        >
           <Brand />
-        </a>
+        </button>
         {renderNav()}
       </aside>
 

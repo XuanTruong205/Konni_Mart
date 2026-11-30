@@ -58,6 +58,12 @@ for (const width of [1440, 390]) {
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     }
 
+    if (width >= 960) {
+      await page.locator('.ap-sidebar-brand').click();
+      await expect(page.getByText('GMV (Tổng giá trị hàng hóa)')).toBeVisible();
+      expect(page.url()).toContain('#/admin');
+    }
+
     expect(errors).toEqual([]);
   });
 }
