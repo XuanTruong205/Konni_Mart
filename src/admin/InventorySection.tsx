@@ -1,5 +1,26 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { Download, MagnifyingGlass, Plus } from '@phosphor-icons/react';
+import {
+  ArrowDown,
+  ArrowsClockwise,
+  ArrowsLeftRight,
+  ArrowUp,
+  Buildings,
+  CaretLeft,
+  CaretRight,
+  CheckCircle,
+  Clock,
+  Cube,
+  Download,
+  Eye,
+  FileText,
+  MagnifyingGlass,
+  PencilSimple,
+  Plus,
+  SlidersHorizontal,
+  Truck,
+  Warning,
+  XCircle,
+} from '@phosphor-icons/react';
 import { Image, Modal, money } from '../components';
 import { adminApi, can, downloadAdminFile } from './adminApi';
 import type { AdminCategory, AdminProduct, AdminRole, BranchItem, InventoryBatch, StockMovement, StocktakeItem, TransferItem } from './types';
@@ -22,12 +43,36 @@ export function InventorySection({ token, role, mode, initialHint, onNotify, onR
   const [branches, setBranches] = useState<BranchItem[]>([]);
   const [transfers, setTransfers] = useState<TransferItem[]>([]);
 
-  // Filters
+  // Filters & Pagination
   const [q, setQ] = useState('');
   const [catFilter, setCatFilter] = useState('all');
   const [stockFilter, setStockFilter] = useState(initialHint === 'low' ? 'low' : 'all');
   const [mvTypeFilter, setMvTypeFilter] = useState('');
+  const [mvProdFilter, setMvProdFilter] = useState('');
+  const [mvBranchFilter, setMvBranchFilter] = useState('');
+  const [mvFrom, setMvFrom] = useState('');
+  const [mvTo, setMvTo] = useState('');
+  const [mvPage, setMvPage] = useState(1);
+  const [mvDetail, setMvDetail] = useState<StockMovement | null>(null);
+
   const [batchFilter, setBatchFilter] = useState(initialHint === 'expiring' ? 'expiring' : 'all');
+  const [batchBranch, setBatchBranch] = useState('all');
+  const [batchFrom, setBatchFrom] = useState('');
+  const [batchTo, setBatchTo] = useState('');
+  const [batchPage, setBatchPage] = useState(1);
+  const [batchDetail, setBatchDetail] = useState<InventoryBatch | null>(null);
+
+  const [stBranch, setStBranch] = useState('all');
+  const [stStatus, setStStatus] = useState('all');
+  const [stPage, setStPage] = useState(1);
+  const [stDetail, setStDetail] = useState<StocktakeItem | null>(null);
+
+  const [brTab, setBrTab] = useState<'all' | 'branches' | 'transfers'>('all');
+  const [trFromBr, setTrFromBr] = useState('all');
+  const [trToBr, setTrToBr] = useState('all');
+  const [trStatus, setTrStatus] = useState('all');
+  const [trPage, setTrPage] = useState(1);
+  const [trDetail, setTrDetail] = useState<TransferItem | null>(null);
 
   // Modals
   const [editProd, setEditProd] = useState<AdminProduct | null>(null);
@@ -55,21 +100,22 @@ export function InventorySection({ token, role, mode, initialHint, onNotify, onR
 
   const loadAll = useCallback(async () => {
     try {
-      const [catRes, cats] = await Promise.all([adminApi.catalog(), adminApi.categories(token)]);
+      const [catRes, cats, brList] = await Promise.all([
+        adminApi.catalog(),
+        adminApi.categories(token),
+        can(role, 'branches.read') ? adminApi.branches(token) : Promise.resolve([]),
+      ]);
       setProducts(catRes.products as AdminProduct[]);
       setCategories(cats);
-      if (mode === 'inventory' && can(role, 'inventory.read')) setMovements(await adminApi.movements(token, '', mvTypeFilter));
+      setBranches(brList);
+      if (mode === 'inventory' && can(role, 'inventory.read')) setMovements(await adminApi.movements(token, mvProdFilter, mvTypeFilter));
       if (mode === 'batches' && can(role, 'batches.read')) setBatches(await adminApi.batches(token));
       if (mode === 'stocktakes' && can(role, 'stocktakes.read')) setStocktakes(await adminApi.stocktakes(token));
-      if (mode === 'branches' && can(role, 'branches.read')) {
-        const [br, tr] = await Promise.all([adminApi.branches(token), adminApi.transfers(token)]);
-        setBranches(br);
-        setTransfers(tr);
-      }
+      if (mode === 'branches' && can(role, 'branches.read')) setTransfers(await adminApi.transfers(token));
     } catch (e) {
       onNotify((e as Error).message, true);
     }
-  }, [token, role, mode, mvTypeFilter, onNotify]);
+  }, [token, role, mode, mvProdFilter, mvTypeFilter, onNotify]);
 
   useEffect(() => { loadAll(); }, [loadAll]);
 
@@ -152,6 +198,7 @@ export function InventorySection({ token, role, mode, initialHint, onNotify, onR
     try {
       await adminApi.disposeBatch(token, id, 'Hết hạn / không đạt chuẩn tươi');
       onNotify('Đã xuất hủy lô hàng và ghi sổ hao hụt.');
+      setBatchDetail(null);
       await loadAll();
       onRefreshOverview();
     } catch (err) {
@@ -177,6 +224,7 @@ export function InventorySection({ token, role, mode, initialHint, onNotify, onR
     try {
       await adminApi.finalizeStocktake(token, id);
       onNotify('Đã chốt phiếu kiểm kê và cập nhật sổ cái kho.');
+      setStDetail(null);
       await loadAll();
       onRefreshOverview();
     } catch (err) {
@@ -214,6 +262,9 @@ export function InventorySection({ token, role, mode, initialHint, onNotify, onR
     }
   }
 
+  const prodMap = new Map(products.map(p => [p.id, p]));
+  const brMap = new Map(branches.map(b => [b.id, b.name]));
+
   if (mode === 'categories') {
     return (
       <div className="ap-panel">
@@ -225,7 +276,7 @@ export function InventorySection({ token, role, mode, initialHint, onNotify, onR
             </button>
           )}
         </div>
-        <div className="ap-table-wrap admin-products">
+        <div className="ap-table-wrap">
           <table className="ap-table">
             <thead><tr><th>Ảnh</th><th>Mã</th><th>Tên danh mục</th><th>Mô tả ngắn</th><th>Thứ tự</th><th>Trạng thái</th><th>Thao tác</th></tr></thead>
             <tbody>
@@ -267,97 +318,293 @@ export function InventorySection({ token, role, mode, initialHint, onNotify, onR
     );
   }
 
+  // --- SỔ CÁI TỒN KHO ---
   if (mode === 'inventory') {
+    const filteredMv = movements.filter(m => {
+      if (mvBranchFilter && m.branch_id !== mvBranchFilter) return false;
+      if (mvFrom && m.created_at < mvFrom) return false;
+      if (mvTo && m.created_at > `${mvTo}T23:59:59.999Z`) return false;
+      return true;
+    });
+    const totalIn = filteredMv.filter(m => m.delta > 0).reduce((s, m) => s + m.delta, 0);
+    const totalOut = filteredMv.filter(m => m.delta < 0 && m.type !== 'adjust').reduce((s, m) => s + Math.abs(m.delta), 0);
+    const netAdj = filteredMv.filter(m => m.type === 'adjust').reduce((s, m) => s + m.delta, 0);
+    const totalStock = products.reduce((s, p) => s + p.stock, 0);
+
+    const mvTotalPages = Math.max(1, Math.ceil(filteredMv.length / 8));
+    const pagedMv = filteredMv.slice((mvPage - 1) * 8, mvPage * 8);
+
+    const mvTypeLabel = (m: StockMovement) => {
+      if (m.type === 'import' || m.type === 'return' || m.type === 'cancel_return') return 'Nhập kho';
+      if (m.type === 'sale' || m.type === 'waste') return m.type === 'waste' ? 'Hủy hỏng' : 'Xuất kho';
+      return m.delta >= 0 ? 'Điều chỉnh (+)' : 'Điều chỉnh (-)';
+    };
+
     return (
-      <div className="ap-panel">
-        <div className="ap-panel-head">
-          <div><h2>Sổ cái Biến động Tồn kho (Inventory Ledger)</h2><p>Ghi vết mọi giao dịch nhập, xuất bán, hoàn hủy, điều chỉnh và hao hụt.</p></div>
+      <>
+        <div className="ap-page-head">
+          <div>
+            <h2>Sổ cái tồn kho</h2>
+            <p>Theo dõi chi tiết biến động nhập, xuất, điều chỉnh và số tồn của từng sản phẩm theo thời gian.</p>
+          </div>
           <div className="ap-toolbar">
-            {can(role, 'reports.read') && <button className="ap-btn sm" onClick={() => downloadAdminFile(token, '/export/movements', 'konni-mart-stock-ledger.csv')}><Download size={15} /> Xuất CSV</button>}
-            <select className="ap-select" value={mvTypeFilter} onChange={e => setMvTypeFilter(e.target.value)}>
-              <option value="">Tất cả loại biến động</option>
+            {can(role, 'reports.read') && (
+              <button type="button" className="ap-btn" onClick={() => downloadAdminFile(token, '/export/movements', 'konni-mart-stock-ledger.csv')}>
+                <Download size={15} /> Xuất CSV
+              </button>
+            )}
+            <button type="button" className="ap-btn" style={{ background: '#fff1f3', borderColor: '#f5ccd4', color: '#c8102e' }} onClick={loadAll}>
+              <FileText size={15} /> Làm mới sổ cái
+            </button>
+          </div>
+        </div>
+
+        <div className="ap-kpi-grid">
+          <div className="ap-stat5">
+            <span className="ap-stat5-icon rose"><ArrowDown size={18} /></span>
+            <div><small>Nhập kho</small><strong>{totalIn.toLocaleString('vi-VN')}</strong><span>Đơn vị</span></div>
+          </div>
+          <div className="ap-stat5">
+            <span className="ap-stat5-icon amber"><ArrowUp size={18} /></span>
+            <div><small>Xuất kho</small><strong>{totalOut.toLocaleString('vi-VN')}</strong><span>Đơn vị</span></div>
+          </div>
+          <div className="ap-stat5">
+            <span className="ap-stat5-icon rose"><SlidersHorizontal size={18} /></span>
+            <div><small>Điều chỉnh</small><strong>{netAdj > 0 ? `+${netAdj}` : netAdj}</strong><span>Đơn vị</span></div>
+          </div>
+          <div className="ap-stat5">
+            <span className="ap-stat5-icon rose"><Cube size={18} /></span>
+            <div><small>Tồn hiện tại</small><strong>{totalStock.toLocaleString('vi-VN')}</strong><span>Đơn vị</span></div>
+          </div>
+        </div>
+
+        <div className="ap-panel">
+          <div className="ap-toolbar">
+            <input className="ap-input" type="date" aria-label="Từ ngày" value={mvFrom} onChange={e => { setMvFrom(e.target.value); setMvPage(1); }} />
+            <input className="ap-input" type="date" aria-label="Đến ngày" value={mvTo} onChange={e => { setMvTo(e.target.value); setMvPage(1); }} />
+            <select className="ap-select" aria-label="Lọc chi nhánh" value={mvBranchFilter} onChange={e => { setMvBranchFilter(e.target.value); setMvPage(1); }}>
+              <option value="">Tất cả chi nhánh</option>
+              {branches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}
+            </select>
+            <select className="ap-select" aria-label="Lọc sản phẩm" value={mvProdFilter} onChange={e => { setMvProdFilter(e.target.value); setMvPage(1); }}>
+              <option value="">Tất cả sản phẩm</option>
+              {products.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+            </select>
+            <select className="ap-select" aria-label="Lọc loại giao dịch" value={mvTypeFilter} onChange={e => { setMvTypeFilter(e.target.value); setMvPage(1); }}>
+              <option value="">Tất cả loại giao dịch</option>
+              <option value="import">Nhập hàng / Lô</option>
               <option value="sale">Xuất bán</option>
               <option value="cancel_return">Hoàn hủy đơn</option>
-              <option value="import">Nhập hàng / Lô</option>
               <option value="adjust">Điều chỉnh / Kiểm kê</option>
               <option value="waste">Hủy hỏng / Hao hụt</option>
             </select>
           </div>
+
+          <div className="ap-table-wrap">
+            <table className="ap-table">
+              <thead>
+                <tr><th>#</th><th>Mã chứng từ</th><th>Thời gian</th><th>Sản phẩm</th><th>Tham chiếu</th><th>Loại giao dịch</th><th>Nhập</th><th>Xuất</th><th>Tồn sau GD</th><th>Người thực hiện</th><th>Thao tác</th></tr>
+              </thead>
+              <tbody>
+                {!pagedMv.length ? (
+                  <tr><td colSpan={11}>Chưa có bút toán biến động kho nào.</td></tr>
+                ) : pagedMv.map((m, idx) => {
+                  const prod = prodMap.get(m.product_id);
+                  return (
+                    <tr key={m.id}>
+                      <td>{(mvPage - 1) * 8 + idx + 1}</td>
+                      <td><strong>{m.reference_id || `MV-${m.id}`}</strong></td>
+                      <td><small>{new Date(m.created_at).toLocaleString('vi-VN')}</small></td>
+                      <td>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                          {prod?.image && <Image src={prod.image} alt={prod.name} className="ap-thumb-sm" />}
+                          <div><strong>{prod?.name || m.product_id}</strong>{prod?.unit && <div><small style={{ color: 'var(--text-secondary)' }}>{prod.unit}</small></div>}</div>
+                        </div>
+                      </td>
+                      <td><small>{m.reference_type || '—'}</small></td>
+                      <td><span className={`ap-badge ${m.delta > 0 ? 'red' : 'rose'}`}>{mvTypeLabel(m)}</span></td>
+                      <td>{m.delta > 0 ? <strong>{m.delta}</strong> : '—'}</td>
+                      <td>{m.delta < 0 ? <strong>{Math.abs(m.delta)}</strong> : '—'}</td>
+                      <td><strong>{m.after_stock}</strong></td>
+                      <td><small>{m.actor}</small></td>
+                      <td><button type="button" className="ap-btn sm" onClick={() => setMvDetail(m)}><Eye size={14} /> Xem</button></td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+
+          <div className="ap-pagination">
+            <span>Hiển thị {pagedMv.length} trên {filteredMv.length} giao dịch</span>
+            <div className="ap-page-nums">
+              <button type="button" disabled={mvPage <= 1} aria-label="Trang trước" onClick={() => setMvPage(p => p - 1)}><CaretLeft size={14} /></button>
+              <button type="button" className="active">{mvPage}</button>
+              <button type="button" disabled={mvPage >= mvTotalPages} aria-label="Trang sau" onClick={() => setMvPage(p => p + 1)}><CaretRight size={14} /></button>
+            </div>
+          </div>
         </div>
-        <div className="ap-table-wrap admin-products">
-          <table className="ap-table">
-            <thead><tr><th>#</th><th>Mã SP</th><th>Loại</th><th>Biến động</th><th>Trước → Sau</th><th>Tham chiếu</th><th>Lý do</th><th>Người thao tác</th><th>Thời gian</th></tr></thead>
-            <tbody>
-              {!movements.length ? <tr><td colSpan={9}>Chưa có bút toán biến động kho.</td></tr> : movements.map(m => (
-                <tr key={m.id}>
-                  <td>{m.id}</td>
-                  <td><strong>{m.product_id}</strong></td>
-                  <td><span className={`ap-badge ${m.type === 'waste' ? 'red' : m.delta > 0 ? 'green' : 'blue'}`}>{m.type}</span></td>
-                  <td><strong>{m.delta > 0 ? `+${m.delta}` : m.delta}</strong></td>
-                  <td>{m.before_stock} → {m.after_stock}</td>
-                  <td><small>{m.reference_type} {m.reference_id}</small></td>
-                  <td>{m.reason}</td>
-                  <td><small>{m.actor}</small></td>
-                  <td><small>{new Date(m.created_at).toLocaleString('vi-VN')}</small></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
+
+        {mvDetail && (
+          <Modal title={`Chứng từ biến động #${mvDetail.id}`} onClose={() => setMvDetail(null)}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8, fontSize: 13 }}>
+              <div>Sản phẩm: <strong>{prodMap.get(mvDetail.product_id)?.name || mvDetail.product_id}</strong></div>
+              <div>Chi nhánh: <strong>{brMap.get(mvDetail.branch_id) || mvDetail.branch_id}</strong></div>
+              <div>Loại bút toán: <code>{mvDetail.type}</code> · Biến động: <strong>{mvDetail.delta > 0 ? `+${mvDetail.delta}` : mvDetail.delta}</strong></div>
+              <div>Tồn trước → sau: <strong>{mvDetail.before_stock} → {mvDetail.after_stock}</strong></div>
+              <div>Tham chiếu: <strong>{mvDetail.reference_type} {mvDetail.reference_id}</strong></div>
+              <div>Lý do: {mvDetail.reason || '—'}</div>
+              <div>Người thực hiện: {mvDetail.actor} · {new Date(mvDetail.created_at).toLocaleString('vi-VN')}</div>
+            </div>
+          </Modal>
+        )}
+      </>
     );
   }
 
+  // --- LÔ & HẠN SỬ DỤNG ---
   if (mode === 'batches') {
     const now = Date.now();
-    const list = batches.filter(b => batchFilter === 'all' || ((Date.parse(b.expires_at) - now) <= 5 * 86400000 && b.remaining_qty > 0));
+    const expiringCount = batches.filter(b => b.remaining_qty > 0 && Date.parse(b.expires_at) > now && Date.parse(b.expires_at) <= now + 5 * 86400000).length;
+    const expiredCount = batches.filter(b => b.remaining_qty > 0 && Date.parse(b.expires_at) <= now).length;
+    const activeBatches = batches.filter(b => b.remaining_qty > 0).length;
+
+    const filteredBatches = batches.filter(b => {
+      const expMs = Date.parse(b.expires_at);
+      if (batchBranch !== 'all' && b.branch_id !== batchBranch) return false;
+      if (batchFrom && b.expires_at < batchFrom) return false;
+      if (batchTo && b.expires_at > batchTo) return false;
+      if (batchFilter === 'expiring' && !(b.remaining_qty > 0 && expMs <= now + 5 * 86400000)) return false;
+      if (batchFilter === 'expired' && !(b.remaining_qty > 0 && expMs <= now)) return false;
+      if (batchFilter === 'valid' && !(b.remaining_qty > 0 && expMs > now + 5 * 86400000)) return false;
+      const prod = prodMap.get(b.product_id);
+      if (q && !`${b.batch_code} ${b.id} ${b.product_id} ${prod?.name || ''}`.toLowerCase().includes(q.toLowerCase())) return false;
+      return true;
+    });
+
+    const bTotalPages = Math.max(1, Math.ceil(filteredBatches.length / 8));
+    const pagedBatches = filteredBatches.slice((batchPage - 1) * 8, batchPage * 8);
+
     return (
-      <div className="ap-panel">
-        <div className="ap-panel-head">
-          <div><h2>Lô hàng, Chuỗi lạnh & Hạn sử dụng</h2><p>Theo dõi ngày hết hạn đồ tươi và xả hàng cận date / hủy hàng hỏng.</p></div>
+      <>
+        <div className="ap-page-head">
+          <div>
+            <h2>Lô &amp; Hạn sử dụng</h2>
+            <p>Quản lý lô hàng, hạn sử dụng và cảnh báo hàng cận hạn, hết hạn.</p>
+          </div>
           <div className="ap-toolbar">
-            <select className="ap-select" value={batchFilter} onChange={e => setBatchFilter(e.target.value)}>
-              <option value="all">Tất cả các lô</option>
-              <option value="expiring">Cận hạn ≤ 5 ngày</option>
-            </select>
             {can(role, 'batches.write') && (
-              <button className="ap-btn primary sm" onClick={() => { setBatchForm({ ...batchForm, productId: products[0]?.id || '', batchCode: `LOT-${Date.now().toString().slice(-4)}` }); setBatchModal(true); }}>
+              <button type="button" className="ap-btn primary" onClick={() => { setBatchForm({ ...batchForm, productId: products[0]?.id || '', batchCode: `LOT-${Date.now().toString().slice(-4)}` }); setBatchModal(true); }}>
                 <Plus size={15} /> Nhập lô mới
               </button>
             )}
           </div>
         </div>
-        <div className="ap-table-wrap admin-products">
-          <table className="ap-table">
-            <thead><tr><th>Mã lô</th><th>Sản phẩm</th><th>Bảo quản</th><th>Hạn sử dụng</th><th>Còn lại</th><th>Giá vốn</th><th>Thao tác</th></tr></thead>
-            <tbody>
-              {!list.length ? <tr><td colSpan={7}>Chưa có lô hàng nào được theo dõi.</td></tr> : list.map(b => {
-                const daysLeft = Math.ceil((Date.parse(b.expires_at) - now) / 86400000);
-                return (
-                  <tr key={b.id}>
-                    <td><strong>{b.batch_code}</strong><div><small>{b.id}</small></div></td>
-                    <td>{b.product_id}</td>
-                    <td><span className="ap-badge neutral">{b.storage_mode === 'frozen' ? 'Đông -18°C' : b.storage_mode === 'chilled' ? 'Mát 2-6°C' : 'Nhiệt độ thường'}</span></td>
-                    <td>
-                      {b.expires_at}
-                      <div><span className={`ap-badge ${daysLeft <= 1 ? 'red' : daysLeft <= 5 ? 'amber' : 'green'}`}>{daysLeft <= 0 ? 'Đã hết hạn' : `Còn ${daysLeft} ngày`}</span></div>
-                    </td>
-                    <td><strong>{b.remaining_qty}</strong> / {b.initial_qty}</td>
-                    <td>{money(b.cost_price)}</td>
-                    <td>
-                      {b.remaining_qty > 0 && can(role, 'batches.write') && (
-                        <div className="ap-toolbar">
-                          {can(role, 'products.write') && <button className="ap-btn sm" onClick={() => markdownBatch(b.id)}>Xả −25%</button>}
-                          <button className="ap-btn sm danger" onClick={() => disposeBatch(b.id)}>Hủy bỏ</button>
-                        </div>
-                      )}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+
+        <div className="ap-kpi-grid">
+          <div className="ap-stat5">
+            <span className="ap-stat5-icon rose"><Cube size={18} /></span>
+            <div><small>Tổng số lô</small><strong>{batches.length}</strong></div>
+          </div>
+          <div className="ap-stat5">
+            <span className="ap-stat5-icon amber"><Warning size={18} /></span>
+            <div><small>Sắp hết hạn</small><strong>{expiringCount}</strong></div>
+          </div>
+          <div className="ap-stat5">
+            <span className="ap-stat5-icon rose"><XCircle size={18} /></span>
+            <div><small>Đã hết hạn</small><strong>{expiredCount}</strong></div>
+          </div>
+          <div className="ap-stat5">
+            <span className="ap-stat5-icon neutral"><Cube size={18} /></span>
+            <div><small>Đang theo dõi</small><strong>{activeBatches}</strong></div>
+          </div>
         </div>
+
+        <div className="ap-panel">
+          <div className="ap-toolbar">
+            <div className="ap-search-wrap">
+              <MagnifyingGlass size={16} />
+              <input className="ap-input" placeholder="Tìm sản phẩm, mã lô, SKU…" value={q} onChange={e => { setQ(e.target.value); setBatchPage(1); }} />
+            </div>
+            <select className="ap-select" value={batchBranch} onChange={e => { setBatchBranch(e.target.value); setBatchPage(1); }}>
+              <option value="all">Chi nhánh: Tất cả</option>
+              {branches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}
+            </select>
+            <input className="ap-input" type="date" aria-label="Hạn từ" value={batchFrom} onChange={e => setBatchFrom(e.target.value)} />
+            <input className="ap-input" type="date" aria-label="Hạn đến" value={batchTo} onChange={e => setBatchTo(e.target.value)} />
+            <select className="ap-select" value={batchFilter} onChange={e => { setBatchFilter(e.target.value); setBatchPage(1); }}>
+              <option value="all">Trạng thái: Tất cả</option>
+              <option value="expiring">Cận hạn ≤ 5 ngày</option>
+              <option value="expired">Đã hết hạn</option>
+              <option value="valid">Còn hạn</option>
+            </select>
+          </div>
+
+          <div className="ap-table-wrap">
+            <table className="ap-table">
+              <thead><tr><th>Mã lô</th><th>Sản phẩm</th><th>Ngày nhập</th><th>Hạn sử dụng</th><th>Tồn kho</th><th>Bảo quản / Kho</th><th>Trạng thái</th><th>Thao tác</th></tr></thead>
+              <tbody>
+                {!pagedBatches.length ? <tr><td colSpan={8}>Chưa có lô hàng nào phù hợp bộ lọc.</td></tr> : pagedBatches.map(b => {
+                  const daysLeft = Math.ceil((Date.parse(b.expires_at) - now) / 86400000);
+                  const prod = prodMap.get(b.product_id);
+                  return (
+                    <tr key={b.id}>
+                      <td><strong>{b.batch_code}</strong><div><small>{b.id}</small></div></td>
+                      <td>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                          {prod?.image && <Image src={prod.image} alt={prod.name} className="ap-thumb-sm" />}
+                          <div><strong>{prod?.name || b.product_id}</strong>{prod?.unit && <div><small style={{ color: 'var(--text-secondary)' }}>{prod.unit}</small></div>}</div>
+                        </div>
+                      </td>
+                      <td>{b.received_at}</td>
+                      <td>{b.expires_at}</td>
+                      <td><strong>{b.remaining_qty}</strong> / {b.initial_qty}</td>
+                      <td>{b.storage_mode === 'frozen' ? 'Đông -18°C' : b.storage_mode === 'chilled' ? 'Kho mát 2-6°C' : 'Nhiệt độ thường'}</td>
+                      <td>
+                        <span className={`ap-badge ${daysLeft <= 0 ? 'red' : daysLeft <= 5 ? 'amber' : 'green'}`}>
+                          {daysLeft <= 0 ? `Đã hết hạn (${Math.abs(daysLeft)} ngày)` : daysLeft <= 5 ? `Sắp hết hạn (${daysLeft} ngày)` : `Còn hạn (${daysLeft} ngày)`}
+                        </span>
+                      </td>
+                      <td>
+                        <div className="ap-toolbar">
+                          <button type="button" className="ap-btn sm" onClick={() => setBatchDetail(b)}>Xem chi tiết</button>
+                          {b.remaining_qty > 0 && can(role, 'products.write') && <button type="button" className="ap-btn sm" onClick={() => markdownBatch(b.id)}>Xả −25%</button>}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+
+          <div className="ap-pagination">
+            <span>Hiển thị {pagedBatches.length} trên {filteredBatches.length} lô</span>
+            <div className="ap-page-nums">
+              <button type="button" disabled={batchPage <= 1} aria-label="Trang trước" onClick={() => setBatchPage(p => p - 1)}><CaretLeft size={14} /></button>
+              <button type="button" className="active">{batchPage}</button>
+              <button type="button" disabled={batchPage >= bTotalPages} aria-label="Trang sau" onClick={() => setBatchPage(p => p + 1)}><CaretRight size={14} /></button>
+            </div>
+          </div>
+        </div>
+
+        {batchDetail && (
+          <Modal title={`Chi tiết lô ${batchDetail.batch_code}`} onClose={() => setBatchDetail(null)}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10, fontSize: 13 }}>
+              <div>Sản phẩm: <strong>{prodMap.get(batchDetail.product_id)?.name || batchDetail.product_id}</strong></div>
+              <div>Số lượng còn lại: <strong>{batchDetail.remaining_qty}</strong> / {batchDetail.initial_qty}</div>
+              <div>Giá vốn: <strong>{money(batchDetail.cost_price)}</strong> · Hạn dùng: <strong>{batchDetail.expires_at}</strong></div>
+              <div>Ghi chú: {batchDetail.note || '—'}</div>
+              {batchDetail.remaining_qty > 0 && can(role, 'batches.write') && (
+                <div className="ap-toolbar">
+                  {can(role, 'products.write') && <button className="ap-btn sm" onClick={() => markdownBatch(batchDetail.id)}>Giảm giá xả −25%</button>}
+                  <button className="ap-btn sm danger" onClick={() => disposeBatch(batchDetail.id)}>Xuất hủy lô</button>
+                </div>
+              )}
+            </div>
+          </Modal>
+        )}
+
         {batchModal && (
           <Modal title="Nhập lô hàng tươi mới" onClose={() => setBatchModal(false)}>
             <form onSubmit={createBatch} className="ap-form-grid">
@@ -376,21 +623,39 @@ export function InventorySection({ token, role, mode, initialHint, onNotify, onR
               <label className="ap-field">Hạn sử dụng<input className="ap-input" type="date" required value={batchForm.expiresAt} onChange={e => setBatchForm({ ...batchForm, expiresAt: e.target.value })} /></label>
               <label className="ap-field">Số lượng<input className="ap-input" type="number" min={1} required value={batchForm.qty} onChange={e => setBatchForm({ ...batchForm, qty: Number(e.target.value) })} /></label>
               <label className="ap-field">Giá vốn / ĐVT (đ)<input className="ap-input" type="number" min={0} value={batchForm.costPrice} onChange={e => setBatchForm({ ...batchForm, costPrice: Number(e.target.value) })} /></label>
-              <button className="ap-btn primary ap-field wide">Lưu lô & Cộng tồn kho</button>
+              <button className="ap-btn primary ap-field wide">Lưu lô &amp; Cộng tồn kho</button>
             </form>
           </Modal>
         )}
-      </div>
+      </>
     );
   }
 
+  // --- KIỂM KÊ KHO ---
   if (mode === 'stocktakes') {
+    const draftCount = stocktakes.filter(s => s.status === 'draft').length;
+    const doneCount = stocktakes.filter(s => s.status === 'finalized').length;
+    const totalVarianceQty = stocktakes.reduce((s, x) => s + x.total_variance, 0);
+    const totalVarianceMoney = stocktakes.reduce((s, x) => s + x.variance_value, 0);
+
+    const filteredSt = stocktakes.filter(s => {
+      if (stBranch !== 'all' && s.branch_id !== stBranch) return false;
+      if (stStatus !== 'all' && s.status !== stStatus) return false;
+      if (q && !`${s.id} ${s.title} ${s.created_by}`.toLowerCase().includes(q.toLowerCase())) return false;
+      return true;
+    });
+    const stTotalPages = Math.max(1, Math.ceil(filteredSt.length / 8));
+    const pagedSt = filteredSt.slice((stPage - 1) * 8, stPage * 8);
+
     return (
-      <div className="ap-panel">
-        <div className="ap-panel-head">
-          <div><h2>Kiểm kê kho (Stocktake)</h2><p>Đối chiếu số thực đếm với tồn hệ thống và tự động hạch toán chênh lệch khi chốt.</p></div>
+      <>
+        <div className="ap-page-head">
+          <div>
+            <h2>Kiểm kê kho</h2>
+            <p>Quản lý các phiếu kiểm kê, đối chiếu số lượng tồn kho và xử lý chênh lệch.</p>
+          </div>
           {can(role, 'stocktakes.write') && (
-            <button className="ap-btn primary sm" onClick={() => {
+            <button type="button" className="ap-btn primary" onClick={() => {
               const init: Record<string, number> = {};
               products.slice(0, 6).forEach(p => { init[p.id] = p.stock; });
               setStCounts(init);
@@ -398,22 +663,101 @@ export function InventorySection({ token, role, mode, initialHint, onNotify, onR
             }}><Plus size={15} /> Tạo phiếu kiểm kê</button>
           )}
         </div>
-        <div className="ap-table-wrap admin-products">
-          <table className="ap-table">
-            <thead><tr><th>Mã phiếu</th><th>Tiêu đề</th><th>Số SP</th><th>Chênh lệch SL</th><th>Giá trị lệch</th><th>Trạng thái</th><th>Thao tác</th></tr></thead>
-            <tbody>
-              {!stocktakes.length ? <tr><td colSpan={7}>Chưa có phiếu kiểm kê.</td></tr> : stocktakes.map(s => (
-                <tr key={s.id}>
-                  <td><strong>{s.id}</strong></td><td>{s.title}</td><td>{s.items.length}</td>
-                  <td><strong>{s.total_variance > 0 ? `+${s.total_variance}` : s.total_variance}</strong></td>
-                  <td>{money(s.variance_value)}</td>
-                  <td><span className={`ap-badge ${s.status === 'finalized' ? 'green' : 'amber'}`}>{s.status === 'finalized' ? 'Đã chốt' : 'Nháp'}</span></td>
-                  <td>{s.status === 'draft' && can(role, 'stocktakes.write') && <button className="ap-btn sm primary" onClick={() => finalizeStocktake(s.id)}>Chốt điều chỉnh</button>}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+
+        <div className="ap-kpi-grid">
+          <div className="ap-stat5">
+            <span className="ap-stat5-icon rose"><FileText size={18} /></span>
+            <div><small>Tổng phiếu kiểm kê</small><strong>{stocktakes.length}</strong></div>
+          </div>
+          <div className="ap-stat5">
+            <span className="ap-stat5-icon neutral"><ArrowsClockwise size={18} /></span>
+            <div><small>Chờ duyệt / Nháp</small><strong>{draftCount}</strong></div>
+          </div>
+          <div className="ap-stat5">
+            <span className="ap-stat5-icon mint"><CheckCircle size={18} /></span>
+            <div><small>Hoàn thành</small><strong>{doneCount}</strong></div>
+          </div>
+          <div className="ap-stat5">
+            <span className="ap-stat5-icon rose"><Cube size={18} /></span>
+            <div><small>Chênh lệch tồn kho</small><strong>{totalVarianceQty > 0 ? `+${totalVarianceQty}` : totalVarianceQty}</strong><span>{money(totalVarianceMoney)}</span></div>
+          </div>
         </div>
+
+        <div className="ap-panel">
+          <div className="ap-toolbar">
+            <div className="ap-search-wrap">
+              <MagnifyingGlass size={16} />
+              <input className="ap-input" placeholder="Tìm mã phiếu, tên đợt kiểm kê, người phụ trách…" value={q} onChange={e => { setQ(e.target.value); setStPage(1); }} />
+            </div>
+            <select className="ap-select" value={stBranch} onChange={e => setStBranch(e.target.value)}>
+              <option value="all">Tất cả chi nhánh</option>
+              {branches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}
+            </select>
+            <select className="ap-select" value={stStatus} onChange={e => setStStatus(e.target.value)}>
+              <option value="all">Tất cả trạng thái</option>
+              <option value="draft">Chờ duyệt / Nháp</option>
+              <option value="finalized">Hoàn thành</option>
+            </select>
+          </div>
+
+          <div className="ap-table-wrap">
+            <table className="ap-table">
+              <thead><tr><th>Mã phiếu</th><th>Kho / Chi nhánh</th><th>Người phụ trách</th><th>Thời gian kiểm kê</th><th>Số mặt hàng</th><th>Chênh lệch</th><th>Trạng thái</th><th>Thao tác</th></tr></thead>
+              <tbody>
+                {!pagedSt.length ? <tr><td colSpan={8}>Chưa có phiếu kiểm kê nào.</td></tr> : pagedSt.map(s => (
+                  <tr key={s.id}>
+                    <td><strong>{s.id}</strong><div><small>{s.title}</small></div></td>
+                    <td>{brMap.get(s.branch_id) || s.branch_id}</td>
+                    <td><small>{s.created_by}</small></td>
+                    <td><small>{new Date(s.created_at).toLocaleString('vi-VN')}</small></td>
+                    <td>{s.items.length}</td>
+                    <td><strong style={{ color: s.total_variance !== 0 ? '#c8102e' : undefined }}>{s.total_variance > 0 ? `+${s.total_variance}` : s.total_variance}</strong></td>
+                    <td><span className={`ap-badge ${s.status === 'finalized' ? 'green' : 'red'}`}>{s.status === 'finalized' ? 'Hoàn thành' : 'Chờ duyệt'}</span></td>
+                    <td>
+                      <div className="ap-toolbar">
+                        <button type="button" className="ap-btn sm" onClick={() => setStDetail(s)}><Eye size={14} /> Chi tiết</button>
+                        {s.status === 'draft' && can(role, 'stocktakes.write') && (
+                          <button type="button" className="ap-btn sm primary" onClick={() => finalizeStocktake(s.id)}>Phê duyệt</button>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+
+          <div className="ap-pagination">
+            <span>Hiển thị {pagedSt.length} trên {filteredSt.length} phiếu</span>
+            <div className="ap-page-nums">
+              <button type="button" disabled={stPage <= 1} aria-label="Trang trước" onClick={() => setStPage(p => p - 1)}><CaretLeft size={14} /></button>
+              <button type="button" className="active">{stPage}</button>
+              <button type="button" disabled={stPage >= stTotalPages} aria-label="Trang sau" onClick={() => setStPage(p => p + 1)}><CaretRight size={14} /></button>
+            </div>
+          </div>
+        </div>
+
+        {stDetail && (
+          <Modal title={`Chi tiết kiểm kê ${stDetail.id}`} wide onClose={() => setStDetail(null)}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <p style={{ margin: 0, fontSize: 13 }}><strong>{stDetail.title}</strong> · Chênh lệch giá trị: <strong>{money(stDetail.variance_value)}</strong></p>
+              <div className="ap-table-wrap">
+                <table className="ap-table">
+                  <thead><tr><th>Sản phẩm</th><th>Hệ thống</th><th>Thực đếm</th><th>Chênh lệch</th></tr></thead>
+                  <tbody>
+                    {stDetail.items.map(i => (
+                      <tr key={i.productId}><td>{i.name}</td><td>{i.systemQty}</td><td>{i.countedQty}</td><td><strong>{i.variance > 0 ? `+${i.variance}` : i.variance}</strong></td></tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              {stDetail.status === 'draft' && can(role, 'stocktakes.write') && (
+                <button className="ap-btn primary" onClick={() => finalizeStocktake(stDetail.id)}>Phê duyệt &amp; Chốt điều chỉnh kho</button>
+              )}
+            </div>
+          </Modal>
+        )}
+
         {stModal && (
           <Modal title="Phiếu kiểm kê kho" wide onClose={() => setStModal(false)}>
             <form onSubmit={createStocktake} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
@@ -435,56 +779,178 @@ export function InventorySection({ token, role, mode, initialHint, onNotify, onR
             </form>
           </Modal>
         )}
-      </div>
+      </>
     );
   }
 
+  // --- CHI NHÁNH & ĐIỀU CHUYỂN ---
   if (mode === 'branches') {
+    const activeBranches = branches.filter(b => b.active).length;
+    const inTransitCount = transfers.filter(t => t.status === 'in_transit').length;
+    const doneTrCount = transfers.filter(t => t.status === 'completed').length;
+
+    const filteredTr = transfers.filter(t => {
+      if (trFromBr !== 'all' && t.from_branch !== trFromBr) return false;
+      if (trToBr !== 'all' && t.to_branch !== trToBr) return false;
+      if (trStatus !== 'all' && t.status !== trStatus) return false;
+      if (q && !`${t.id} ${t.created_by}`.toLowerCase().includes(q.toLowerCase())) return false;
+      return true;
+    });
+    const trTotalPages = Math.max(1, Math.ceil(filteredTr.length / 6));
+    const pagedTr = filteredTr.slice((trPage - 1) * 6, trPage * 6);
+
     return (
-      <div className="ap-grid-equal">
-        <div className="ap-panel">
-          <div className="ap-panel-head">
-            <div><h3>Chi nhánh & Điểm kho</h3><p>Quản lý kho trung tâm và các điểm giao hàng khu vực.</p></div>
-            {can(role, 'branches.write') && <button className="ap-btn sm primary" onClick={() => setBranchModal({ id: '', name: '', address: '', phone: '', areas: [], active: true })}><Plus size={14} /> Thêm chi nhánh</button>}
+      <>
+        <div className="ap-page-head">
+          <div>
+            <h2>Chi nhánh &amp; Điều chuyển</h2>
+            <p>Quản lý các chi nhánh, điểm kho và điều chuyển hàng hóa giữa các chi nhánh.</p>
           </div>
-          <div className="ap-table-wrap">
-            <table className="ap-table">
-              <thead><tr><th>Mã</th><th>Tên chi nhánh</th><th>Địa chỉ</th><th>Trạng thái</th></tr></thead>
-              <tbody>
-                {branches.map(b => (
-                  <tr key={b.id}>
-                    <td><code>{b.id}</code></td>
-                    <td><strong>{b.name}</strong>{b.isDefault && <span className="ap-badge blue" style={{ marginLeft: 6 }}>Mặc định</span>}</td>
-                    <td><small>{b.address}</small></td>
-                    <td><span className={`ap-badge ${b.active ? 'green' : 'neutral'}`}>{b.active ? 'Hoạt động' : 'Tạm đóng'}</span></td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-        <div className="ap-panel">
-          <div className="ap-panel-head">
-            <div><h3>Điều chuyển kho nội bộ</h3><p>Luân chuyển hàng giữa các chi nhánh.</p></div>
-            {can(role, 'branches.write') && branches.length >= 2 && (
-              <button className="ap-btn sm primary" onClick={() => { setTrForm({ fromBranch: branches[0].id, toBranch: branches[1].id, productId: products[0]?.id || '', quantity: 5, note: '' }); setTrModal(true); }}><Plus size={14} /> Tạo phiếu chuyển</button>
+          <div className="ap-toolbar">
+            {can(role, 'branches.write') && (
+              <>
+                <button type="button" className="ap-btn" onClick={() => setBranchModal({ id: '', name: '', address: '', phone: '', areas: [], active: true })}>
+                  <Plus size={15} /> Thêm chi nhánh
+                </button>
+                <button type="button" className="ap-btn primary" disabled={branches.length < 2} onClick={() => {
+                  setTrForm({ fromBranch: branches[0]?.id || 'main', toBranch: branches[1]?.id || '', productId: products[0]?.id || '', quantity: 5, note: '' });
+                  setTrModal(true);
+                }}>
+                  <Plus size={15} /> Tạo phiếu điều chuyển
+                </button>
+              </>
             )}
           </div>
-          <div className="ap-table-wrap">
-            <table className="ap-table">
-              <thead><tr><th>Mã</th><th>Từ → Đến</th><th>SL</th><th>Trạng thái</th><th></th></tr></thead>
-              <tbody>
-                {!transfers.length ? <tr><td colSpan={5}>Chưa có phiếu điều chuyển. Thêm chi nhánh thứ 2 để điều chuyển.</td></tr> : transfers.map(t => (
-                  <tr key={t.id}>
-                    <td><strong>{t.id}</strong></td><td>{t.from_branch} → {t.to_branch}</td><td>{t.items.reduce((s, i) => s + i.quantity, 0)}</td>
-                    <td><span className={`ap-badge ${t.status === 'completed' ? 'green' : 'amber'}`}>{t.status === 'completed' ? 'Đã nhận' : 'Đang chuyển'}</span></td>
-                    <td>{t.status !== 'completed' && can(role, 'branches.write') && <button className="ap-btn sm" onClick={async () => { await adminApi.completeTransfer(token, t.id); onNotify('Đã xác nhận nhận điều chuyển.'); loadAll(); }}>Xác nhận nhận</button>}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+        </div>
+
+        <div className="ap-kpi-grid">
+          <div className="ap-stat5">
+            <span className="ap-stat5-icon rose"><Buildings size={18} /></span>
+            <div><small>Tổng chi nhánh</small><strong>{branches.length}</strong></div>
+          </div>
+          <div className="ap-stat5">
+            <span className="ap-stat5-icon mint"><CheckCircle size={18} /></span>
+            <div><small>Đang hoạt động</small><strong>{activeBranches}</strong></div>
+          </div>
+          <div className="ap-stat5">
+            <span className="ap-stat5-icon blue"><Truck size={18} /></span>
+            <div><small>Đang vận chuyển</small><strong>{inTransitCount}</strong></div>
+          </div>
+          <div className="ap-stat5">
+            <span className="ap-stat5-icon neutral"><ArrowsLeftRight size={18} /></span>
+            <div><small>Đã hoàn tất chuyển</small><strong>{doneTrCount}</strong></div>
           </div>
         </div>
+
+        <div className="ap-underline-tabs">
+          <button type="button" className={brTab === 'all' ? 'active' : ''} onClick={() => setBrTab('all')}>Tất cả</button>
+          <button type="button" className={brTab === 'branches' ? 'active' : ''} onClick={() => setBrTab('branches')}>Danh sách chi nhánh ({branches.length})</button>
+          <button type="button" className={brTab === 'transfers' ? 'active' : ''} onClick={() => setBrTab('transfers')}>Phiếu điều chuyển ({transfers.length})</button>
+        </div>
+
+        {(brTab === 'all' || brTab === 'branches') && (
+          <div className="ap-panel">
+            <div className="ap-panel-head"><div><h3>Danh sách chi nhánh ({branches.length})</h3></div></div>
+            <div className="ap-table-wrap">
+              <table className="ap-table">
+                <thead><tr><th>Mã</th><th>Tên chi nhánh</th><th>Địa chỉ</th><th>Loại</th><th>Trạng thái</th><th>Tồn kho (SKU)</th><th>Thao tác</th></tr></thead>
+                <tbody>
+                  {branches.map(b => (
+                    <tr key={b.id}>
+                      <td><strong>{b.id.toUpperCase()}</strong></td>
+                      <td><strong>{b.name}</strong>{b.isDefault && <span className="ap-badge red" style={{ marginLeft: 6 }}>Kho chính</span>}</td>
+                      <td>{b.address}</td>
+                      <td>{b.isDefault ? 'Kho trung tâm' : 'Chi nhánh'}</td>
+                      <td><span className={`ap-badge ${b.active ? 'green' : 'neutral'}`}>{b.active ? 'Đang hoạt động' : 'Tạm đóng'}</span></td>
+                      <td><strong>{products.length}</strong></td>
+                      <td>
+                        {can(role, 'branches.write') && (
+                          <button type="button" className="ap-btn sm" aria-label={`Sửa ${b.name}`} onClick={() => setBranchModal({ id: b.id, name: b.name, address: b.address, phone: b.phone, areas: b.areas, active: b.active })}>
+                            <PencilSimple size={14} />
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+
+        {(brTab === 'all' || brTab === 'transfers') && (
+          <div className="ap-panel">
+            <div className="ap-panel-head"><div><h3>Phiếu điều chuyển hàng</h3></div></div>
+            <div className="ap-toolbar">
+              <select className="ap-select" value={trFromBr} onChange={e => setTrFromBr(e.target.value)}>
+                <option value="all">Chi nhánh nguồn: Tất cả</option>
+                {branches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}
+              </select>
+              <select className="ap-select" value={trToBr} onChange={e => setTrToBr(e.target.value)}>
+                <option value="all">Chi nhánh đích: Tất cả</option>
+                {branches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}
+              </select>
+              <select className="ap-select" value={trStatus} onChange={e => setTrStatus(e.target.value)}>
+                <option value="all">Trạng thái: Tất cả</option>
+                <option value="in_transit">Đang vận chuyển</option>
+                <option value="completed">Đã hoàn tất</option>
+              </select>
+              <div className="ap-search-wrap">
+                <MagnifyingGlass size={16} />
+                <input className="ap-input" placeholder="Tìm mã phiếu…" value={q} onChange={e => setQ(e.target.value)} />
+              </div>
+            </div>
+
+            <div className="ap-table-wrap">
+              <table className="ap-table">
+                <thead><tr><th>Mã phiếu</th><th>Kho xuất</th><th>Kho nhận</th><th>Số sản phẩm</th><th>Ngày tạo</th><th>Trạng thái</th><th>Người phụ trách</th><th>Thao tác</th></tr></thead>
+                <tbody>
+                  {!pagedTr.length ? (
+                    <tr><td colSpan={8}>Chưa có phiếu điều chuyển nào. Thêm chi nhánh thứ 2 để tạo điều chuyển.</td></tr>
+                  ) : pagedTr.map(t => (
+                    <tr key={t.id}>
+                      <td><strong>{t.id}</strong></td>
+                      <td>{brMap.get(t.from_branch) || t.from_branch}</td>
+                      <td>{brMap.get(t.to_branch) || t.to_branch}</td>
+                      <td>{t.items.reduce((s, i) => s + i.quantity, 0)}</td>
+                      <td><small>{new Date(t.created_at).toLocaleString('vi-VN')}</small></td>
+                      <td><span className={`ap-badge ${t.status === 'completed' ? 'green' : 'blue'}`}>{t.status === 'completed' ? 'Đã hoàn tất' : 'Đang vận chuyển'}</span></td>
+                      <td><small>{t.created_by}</small></td>
+                      <td>
+                        <div className="ap-toolbar">
+                          <button type="button" className="ap-btn sm" onClick={() => setTrDetail(t)}><Eye size={14} /></button>
+                          {t.status !== 'completed' && can(role, 'branches.write') && (
+                            <button type="button" className="ap-btn sm primary" onClick={async () => { await adminApi.completeTransfer(token, t.id); onNotify('Đã xác nhận nhận điều chuyển.'); loadAll(); }}>Xác nhận nhận</button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            <div className="ap-pagination">
+              <span>Hiển thị {pagedTr.length} trên {filteredTr.length} phiếu</span>
+              <div className="ap-page-nums">
+                <button type="button" disabled={trPage <= 1} aria-label="Trang trước" onClick={() => setTrPage(p => p - 1)}><CaretLeft size={14} /></button>
+                <button type="button" className="active">{trPage}</button>
+                <button type="button" disabled={trPage >= trTotalPages} aria-label="Trang sau" onClick={() => setTrPage(p => p + 1)}><CaretRight size={14} /></button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {trDetail && (
+          <Modal title={`Phiếu điều chuyển ${trDetail.id}`} onClose={() => setTrDetail(null)}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8, fontSize: 13 }}>
+              <div>Từ: <strong>{brMap.get(trDetail.from_branch) || trDetail.from_branch}</strong> → Đến: <strong>{brMap.get(trDetail.to_branch) || trDetail.to_branch}</strong></div>
+              <div>Ghi chú: {trDetail.note || '—'}</div>
+              <ul>{trDetail.items.map((i, idx) => <li key={idx}>{prodMap.get(i.productId)?.name || i.productId}: <strong>{i.quantity}</strong></li>)}</ul>
+            </div>
+          </Modal>
+        )}
+
         {branchModal && (
           <Modal title="Thông tin chi nhánh" onClose={() => setBranchModal(null)}>
             <form onSubmit={saveBranch} className="ap-form-grid">
@@ -492,10 +958,12 @@ export function InventorySection({ token, role, mode, initialHint, onNotify, onR
               <label className="ap-field">SĐT<input className="ap-input" value={branchModal.phone} onChange={e => setBranchModal({ ...branchModal, phone: e.target.value })} /></label>
               <label className="ap-field wide">Tên chi nhánh<input className="ap-input" required value={branchModal.name} onChange={e => setBranchModal({ ...branchModal, name: e.target.value })} /></label>
               <label className="ap-field wide">Địa chỉ<input className="ap-input" required value={branchModal.address} onChange={e => setBranchModal({ ...branchModal, address: e.target.value })} /></label>
+              <label className="ap-field wide" style={{ flexDirection: 'row', alignItems: 'center' }}><input type="checkbox" checked={branchModal.active} onChange={e => setBranchModal({ ...branchModal, active: e.target.checked })} /> Đang hoạt động</label>
               <button className="ap-btn primary ap-field wide">Lưu chi nhánh</button>
             </form>
           </Modal>
         )}
+
         {trModal && (
           <Modal title="Tạo phiếu điều chuyển" onClose={() => setTrModal(false)}>
             <form onSubmit={submitTransfer} className="ap-form-grid">
@@ -508,11 +976,11 @@ export function InventorySection({ token, role, mode, initialHint, onNotify, onR
             </form>
           </Modal>
         )}
-      </div>
+      </>
     );
   }
 
-  // Default: Products & Quick Inventory
+  // --- SẢN PHẨM & TỒN KHO (kept 100% compatible with interactions.spec.ts) ---
   const catMap = new Map(categories.map(c => [c.id, c.name]));
   const filtered = products.filter(p => {
     if (catFilter !== 'all' && p.categoryId !== catFilter) return false;
@@ -528,7 +996,7 @@ export function InventorySection({ token, role, mode, initialHint, onNotify, onR
     <>
       <div className="ap-panel">
         <div className="ap-panel-head">
-          <div><h2>Sản phẩm & Tồn kho</h2><p>Tìm kiếm, lọc cảnh báo hết hàng, điều chỉnh sổ cái tồn và chỉnh sửa giá bán/giá vốn.</p></div>
+          <div><h2>Sản phẩm &amp; Tồn kho</h2><p>Tìm kiếm, lọc cảnh báo hết hàng, điều chỉnh sổ cái tồn và chỉnh sửa giá bán/giá vốn.</p></div>
           <div className="ap-toolbar">
             {can(role, 'reports.read') && <button className="ap-btn sm" onClick={() => downloadAdminFile(token, '/export/inventory', 'konni-mart-inventory.csv')}><Download size={15} /> Xuất CSV</button>}
             {can(role, 'products.write') && (

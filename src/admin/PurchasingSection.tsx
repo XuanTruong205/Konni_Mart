@@ -1,8 +1,20 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { Plus } from '@phosphor-icons/react';
+import {
+  CaretLeft,
+  CaretRight,
+  CheckCircle,
+  Clock,
+  CurrencyCircleDollar,
+  Download,
+  Eye,
+  MagnifyingGlass,
+  Package,
+  Plus,
+  Truck,
+} from '@phosphor-icons/react';
 import { Modal, money } from '../components';
 import { adminApi, can } from './adminApi';
-import type { AdminProduct, AdminRole, PurchaseOrder, ReorderSuggestion, SupplierItem } from './types';
+import type { AdminProduct, AdminRole, BranchItem, PurchaseOrder, ReorderSuggestion, SupplierItem } from './types';
 
 interface Props {
   token: string;
@@ -17,6 +29,14 @@ export function PurchasingSection({ token, role, mode, onNotify, onRefreshOvervi
   const [pos, setPos] = useState<PurchaseOrder[]>([]);
   const [suggestions, setSuggestions] = useState<ReorderSuggestion[]>([]);
   const [products, setProducts] = useState<AdminProduct[]>([]);
+  const [branches, setBranches] = useState<BranchItem[]>([]);
+
+  const [poQuery, setPoQuery] = useState('');
+  const [poSupFilter, setPoSupFilter] = useState('all');
+  const [poBranchFilter, setPoBranchFilter] = useState('all');
+  const [poStatusFilter, setPoStatusFilter] = useState('all');
+  const [poPage, setPoPage] = useState(1);
+  const [poDetail, setPoDetail] = useState<PurchaseOrder | null>(null);
 
   const [editSup, setEditSup] = useState<Record<string, unknown> | null>(null);
   const [poModal, setPoModal] = useState(false);
@@ -26,20 +46,22 @@ export function PurchasingSection({ token, role, mode, onNotify, onRefreshOvervi
 
   const load = useCallback(async () => {
     try {
-      const [sup, poList, sug, cat] = await Promise.all([
+      const [sup, poList, sug, cat, brList] = await Promise.all([
         adminApi.suppliers(token),
         adminApi.purchaseOrders(token),
         adminApi.reorderSuggestions(token),
         adminApi.catalog(),
+        can(role, 'branches.read') ? adminApi.branches(token) : Promise.resolve([]),
       ]);
       setSuppliers(sup);
       setPos(poList);
       setSuggestions(sug);
       setProducts(cat.products as AdminProduct[]);
+      setBranches(brList);
     } catch (e) {
       onNotify((e as Error).message, true);
     }
-  }, [token, onNotify]);
+  }, [token, role, onNotify]);
 
   useEffect(() => { load(); }, [load]);
 
@@ -99,11 +121,25 @@ export function PurchasingSection({ token, role, mode, onNotify, onRefreshOvervi
     }
   }
 
+  function exportPoCsv() {
+    const lines = [
+      ['Mã PO', 'Nhà cung cấp', 'Ngày đặt', 'Tổng tiền', 'Đã trả', 'Trạng thái'].join(','),
+      ...pos.map(p => [p.id, p.supplier_id, p.created_at, p.total_cost, p.paid_amount, p.status].join(',')),
+    ];
+    const blob = new Blob([`\uFEFF${lines.join('\r\n')}`], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'konni-mart-purchase-orders.csv';
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
   if (mode === 'suppliers') {
     return (
       <div className="ap-panel">
         <div className="ap-panel-head">
-          <div><h2>Nhà cung cấp & Công nợ</h2><p>Quản lý nông trại, vựa hải sản, lò bánh và điều khoản thanh toán.</p></div>
+          <div><h2>Nhà cung cấp &amp; Công nợ</h2><p>Quản lý nông trại, vựa hải sản, lò bánh và điều khoản thanh toán.</p></div>
           {can(role, 'purchasing.write') && (
             <button className="ap-btn primary sm" onClick={() => setEditSup({ id: '', name: '', contactName: '', phone: '', email: '', address: '', paymentTerms: 'COD', active: true, note: '' })}>
               <Plus size={15} /> Thêm NCC
@@ -144,49 +180,132 @@ export function PurchasingSection({ token, role, mode, onNotify, onRefreshOvervi
     );
   }
 
+  const supMap = new Map(suppliers.map(s => [s.id, s.name]));
+  const orderedCount = pos.filter(p => p.status === 'ordered').length;
+  const partialCount = pos.filter(p => p.status === 'partial').length;
+  const receivedCount = pos.filter(p => p.status === 'received').length;
+  const unpaidTotal = pos.reduce((s, p) => s + Math.max(0, p.total_cost - p.paid_amount), 0);
+
+  const filteredPos = pos.filter(po => {
+    if (poSupFilter !== 'all' && po.supplier_id !== poSupFilter) return false;
+    if (poBranchFilter !== 'all' && po.branch_id !== poBranchFilter) return false;
+    if (poStatusFilter !== 'all' && po.status !== poStatusFilter) return false;
+    const supName = supMap.get(po.supplier_id) || po.supplier_id;
+    if (poQuery && !`${po.id} ${supName}`.toLowerCase().includes(poQuery.toLowerCase())) return false;
+    return true;
+  });
+
+  const poTotalPages = Math.max(1, Math.ceil(filteredPos.length / 8));
+  const pagedPos = filteredPos.slice((poPage - 1) * 8, poPage * 8);
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-      <div className="ap-panel">
-        <div className="ap-panel-head">
-          <div><h2>Đơn mua hàng (PO) & Nhận kho</h2><p>Nhập hàng từng phần, tự động sinh lô hạn sử dụng và cập nhật giá vốn.</p></div>
+      <div className="ap-page-head">
+        <div>
+          <h2>Đơn nhập hàng</h2>
+          <p>Quản lý đơn mua hàng (PO), theo dõi tiến độ nhận hàng và công nợ nhà cung cấp.</p>
+        </div>
+        <div className="ap-toolbar">
+          <button type="button" className="ap-btn" onClick={exportPoCsv}><Download size={15} /> Xuất CSV</button>
           {can(role, 'purchasing.write') && (
-            <button className="ap-btn primary sm" disabled={!suppliers.length} onClick={() => { setPoForm({ supplierId: suppliers[0]?.id || '', productId: products[0]?.id || '', orderedQty: 20, unitCost: products[0]?.costPrice || 18000, note: '' }); setPoModal(true); }}>
-              <Plus size={15} /> {suppliers.length ? 'Tạo đơn nhập hàng' : 'Cần thêm NCC trước'}
+            <button type="button" className="ap-btn primary" disabled={!suppliers.length} onClick={() => { setPoForm({ supplierId: suppliers[0]?.id || '', productId: products[0]?.id || '', orderedQty: 20, unitCost: products[0]?.costPrice || 18000, note: '' }); setPoModal(true); }}>
+              <Plus size={15} /> {suppliers.length ? 'Tạo đơn nhập' : 'Cần thêm NCC trước'}
             </button>
           )}
         </div>
+      </div>
+
+      <div className="ap-stat5-grid">
+        <div className="ap-stat5">
+          <span className="ap-stat5-icon rose"><Package size={18} /></span>
+          <div><small>Tổng đơn PO</small><strong>{pos.length}</strong></div>
+        </div>
+        <div className="ap-stat5">
+          <span className="ap-stat5-icon neutral"><Clock size={18} /></span>
+          <div><small>Chờ nhận</small><strong>{orderedCount}</strong></div>
+        </div>
+        <div className="ap-stat5">
+          <span className="ap-stat5-icon blue"><Truck size={18} /></span>
+          <div><small>Nhận một phần</small><strong>{partialCount}</strong></div>
+        </div>
+        <div className="ap-stat5">
+          <span className="ap-stat5-icon mint"><CheckCircle size={18} /></span>
+          <div><small>Đã nhận đủ</small><strong>{receivedCount}</strong></div>
+        </div>
+        <div className="ap-stat5">
+          <span className="ap-stat5-icon rose"><CurrencyCircleDollar size={18} /></span>
+          <div><small>Công nợ NCC</small><strong>{money(unpaidTotal)}</strong></div>
+        </div>
+      </div>
+
+      <div className="ap-panel">
+        <div className="ap-toolbar">
+          <div className="ap-search-wrap">
+            <MagnifyingGlass size={16} />
+            <input className="ap-input" placeholder="Tìm mã PO, tên nhà cung cấp…" value={poQuery} onChange={e => { setPoQuery(e.target.value); setPoPage(1); }} />
+          </div>
+          <select className="ap-select" value={poSupFilter} onChange={e => setPoSupFilter(e.target.value)}>
+            <option value="all">Nhà cung cấp: Tất cả</option>
+            {suppliers.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+          </select>
+          <select className="ap-select" value={poBranchFilter} onChange={e => setPoBranchFilter(e.target.value)}>
+            <option value="all">Chi nhánh: Tất cả</option>
+            {branches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}
+          </select>
+          <select className="ap-select" value={poStatusFilter} onChange={e => setPoStatusFilter(e.target.value)}>
+            <option value="all">Trạng thái: Tất cả</option>
+            <option value="ordered">Chờ nhận</option>
+            <option value="partial">Nhận một phần</option>
+            <option value="received">Đã nhận</option>
+          </select>
+        </div>
+
         <div className="ap-table-wrap">
           <table className="ap-table">
-            <thead><tr><th>Mã PO</th><th>Nhà cung cấp</th><th>Mặt hàng</th><th>Tổng nhập</th><th>Đã trả NCC</th><th>Trạng thái</th><th>Thao tác</th></tr></thead>
+            <thead><tr><th>Mã PO</th><th>Nhà cung cấp</th><th>Ngày đặt</th><th>Mặt hàng</th><th>Tổng tiền</th><th>TT Thanh toán</th><th>TT Nhận hàng</th><th>Thao tác</th></tr></thead>
             <tbody>
-              {!pos.length ? <tr><td colSpan={7}>Chưa có đơn mua hàng nào.</td></tr> : pos.map(po => (
-                <tr key={po.id}>
-                  <td><strong>{po.id}</strong></td>
-                  <td>{po.supplier_id}</td>
-                  <td>{po.items.map(i => `${i.name} (${i.receivedQty}/${i.orderedQty})`).join(', ')}</td>
-                  <td><strong>{money(po.total_cost)}</strong></td>
-                  <td>{money(po.paid_amount)}</td>
-                  <td><span className={`ap-badge ${po.status === 'received' ? 'green' : po.status === 'partial' ? 'blue' : 'amber'}`}>{po.status === 'received' ? 'Đã nhận đủ' : po.status === 'partial' ? 'Nhận một phần' : 'Đã đặt'}</span></td>
-                  <td>
-                    <div className="ap-toolbar">
-                      {po.status !== 'received' && can(role, 'purchasing.write') && (
-                        <button className="ap-btn sm primary" onClick={() => {
-                          const map: Record<string, { qty: number; expiresAt: string }> = {};
-                          const exp = new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10);
-                          po.items.forEach(i => { map[i.productId] = { qty: Math.max(0, i.orderedQty - i.receivedQty), expiresAt: exp }; });
-                          setRecvQtys(map);
-                          setRecvPo(po);
-                        }}>Nhận hàng</button>
-                      )}
-                      {po.paid_amount < po.total_cost && can(role, 'purchasing.write') && (
-                        <button className="ap-btn sm" onClick={() => payFull(po)}>Trả đủ NCC</button>
-                      )}
-                    </div>
-                  </td>
-                </tr>
-              ))}
+              {!pagedPos.length ? <tr><td colSpan={8}>Chưa có đơn mua hàng nào.</td></tr> : pagedPos.map(po => {
+                const paid = po.paid_amount >= po.total_cost;
+                return (
+                  <tr key={po.id}>
+                    <td><strong>{po.id}</strong></td>
+                    <td>{supMap.get(po.supplier_id) || po.supplier_id}</td>
+                    <td><small>{new Date(po.created_at).toLocaleDateString('vi-VN')}</small></td>
+                    <td>{po.items.map(i => `${i.name} (${i.receivedQty}/${i.orderedQty})`).join(', ')}</td>
+                    <td><strong>{money(po.total_cost)}</strong></td>
+                    <td><span className={`ap-badge ${paid ? 'green' : 'red'}`}>{paid ? 'Đã thanh toán' : 'Chưa thanh toán'}</span></td>
+                    <td><span className={`ap-badge ${po.status === 'received' ? 'green' : po.status === 'partial' ? 'blue' : 'neutral'}`}>{po.status === 'received' ? 'Đã nhận' : po.status === 'partial' ? 'Nhận một phần' : 'Chờ nhận'}</span></td>
+                    <td>
+                      <div className="ap-toolbar">
+                        <button type="button" className="ap-btn sm" aria-label={`Xem ${po.id}`} onClick={() => setPoDetail(po)}><Eye size={14} /></button>
+                        {po.status !== 'received' && can(role, 'purchasing.write') && (
+                          <button type="button" className="ap-btn sm primary" onClick={() => {
+                            const map: Record<string, { qty: number; expiresAt: string }> = {};
+                            const exp = new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10);
+                            po.items.forEach(i => { map[i.productId] = { qty: Math.max(0, i.orderedQty - i.receivedQty), expiresAt: exp }; });
+                            setRecvQtys(map);
+                            setRecvPo(po);
+                          }}>Nhận hàng</button>
+                        )}
+                        {!paid && can(role, 'purchasing.write') && (
+                          <button type="button" className="ap-btn sm" onClick={() => payFull(po)}>Trả NCC</button>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
+        </div>
+
+        <div className="ap-pagination">
+          <span>Hiển thị {pagedPos.length} trên {filteredPos.length} đơn</span>
+          <div className="ap-page-nums">
+            <button type="button" disabled={poPage <= 1} aria-label="Trang trước" onClick={() => setPoPage(p => p - 1)}><CaretLeft size={14} /></button>
+            <button type="button" className="active">{poPage}</button>
+            <button type="button" disabled={poPage >= poTotalPages} aria-label="Trang sau" onClick={() => setPoPage(p => p + 1)}><CaretRight size={14} /></button>
+          </div>
         </div>
       </div>
 
@@ -207,6 +326,17 @@ export function PurchasingSection({ token, role, mode, onNotify, onRefreshOvervi
           </table>
         </div>
       </div>
+
+      {poDetail && (
+        <Modal title={`Chi tiết PO ${poDetail.id}`} onClose={() => setPoDetail(null)}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8, fontSize: 13 }}>
+            <div>Nhà cung cấp: <strong>{supMap.get(poDetail.supplier_id) || poDetail.supplier_id}</strong></div>
+            <div>Tổng giá trị: <strong>{money(poDetail.total_cost)}</strong> · Đã thanh toán: <strong>{money(poDetail.paid_amount)}</strong></div>
+            <div>Ghi chú: {poDetail.note || '—'}</div>
+            <ul>{poDetail.items.map(i => <li key={i.productId}>{i.name}: đã nhận {i.receivedQty}/{i.orderedQty} ({money(i.unitCost)}/đv)</li>)}</ul>
+          </div>
+        </Modal>
+      )}
 
       {poModal && (
         <Modal title="Tạo đơn mua hàng (PO)" onClose={() => setPoModal(false)}>
@@ -238,7 +368,7 @@ export function PurchasingSection({ token, role, mode, onNotify, onRefreshOvervi
                 </tbody>
               </table>
             </div>
-            <button className="ap-btn primary">Xác nhận nhập kho & Tạo lô</button>
+            <button className="ap-btn primary">Xác nhận nhập kho &amp; Tạo lô</button>
           </form>
         </Modal>
       )}

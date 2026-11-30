@@ -34,8 +34,20 @@ for (const width of [1440, 390]) {
     await openNav('Đổi trả & Hoàn tiền');
     await expect(page.getByRole('heading', { name: 'Đổi trả & Hoàn tiền', level: 2 })).toBeVisible();
 
+    await openNav('Sổ cái tồn kho');
+    await expect(page.getByRole('heading', { name: 'Sổ cái tồn kho', level: 2 })).toBeVisible();
+
     await openNav('Lô & Hạn sử dụng');
-    await expect(page.getByRole('heading', { name: 'Lô hàng, Chuỗi lạnh & Hạn sử dụng' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Lô & Hạn sử dụng', level: 2 })).toBeVisible();
+
+    await openNav('Kiểm kê kho');
+    await expect(page.getByRole('heading', { name: 'Kiểm kê kho', level: 2 })).toBeVisible();
+
+    await openNav('Chi nhánh & Điều chuyển');
+    await expect(page.getByRole('heading', { name: 'Chi nhánh & Điều chuyển', level: 2 })).toBeVisible();
+
+    await openNav('Đơn nhập hàng (PO)');
+    await expect(page.getByRole('heading', { name: 'Đơn nhập hàng', level: 2 })).toBeVisible();
 
     await openNav('Giả lập khuyến mãi');
     await expect(page.getByRole('heading', { name: 'Giả lập giỏ khuyến mãi (Simulator)' })).toBeVisible();
