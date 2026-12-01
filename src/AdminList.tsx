@@ -1050,13 +1050,13 @@ export function AdminList({
                   );
                 })}
 
-              {orderDetail && Array.isArray((orderDetail as { items?: unknown[] }).items) && (
+              {orderDetail && Array.isArray((orderDetail as { lines?: unknown[] }).lines) && (
                 <div style={{ marginTop: 12, paddingTop: 12, borderTop: '1px solid var(--border)', display: 'grid', gap: 6 }}>
                   <strong style={{ fontSize: 12.5 }}>Danh sách sản phẩm trong đơn:</strong>
-                  {((orderDetail as { items: Record<string, unknown>[] }).items).map((it) => (
-                    <div key={String(it.id)} style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12.5, padding: '6px 8px', background: 'var(--surface-subtle)', borderRadius: 8 }}>
-                      <span>{String(it.name || it.productName || it.productId)} × {String(it.quantity ?? it.orderedQty ?? 1)}</span>
-                      <strong>{formatMoneyVnd(Number(it.fulfilledLineTotalVnd ?? it.agreedLineTotalVnd ?? it.total ?? 0))}</strong>
+                  {((orderDetail as { lines: { lineId: string; name: string; agreed?: { qty?: number; lineTotalVnd?: number }; fulfilled?: { qty?: number; lineTotalVnd?: number } }[] }).lines).map((it) => (
+                    <div key={String(it.lineId)} style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12.5, padding: '6px 8px', background: 'var(--surface-subtle)', borderRadius: 8 }}>
+                      <span>{it.name} × {it.fulfilled?.qty ?? it.agreed?.qty ?? 1}</span>
+                      <strong>{formatMoneyVnd(Number(it.fulfilled?.lineTotalVnd ?? it.agreed?.lineTotalVnd ?? 0))}</strong>
                     </div>
                   ))}
                 </div>
