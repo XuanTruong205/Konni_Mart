@@ -1,0 +1,1 @@
+{"framework":"vite","rewrites":[{"source":"/api/v1/catalog","destination":"/api/catalog"},{"source":"/api/v1/admin/:adminRoute*","destination":"/api/admin?adminRoute=:adminRoute*"}]}
