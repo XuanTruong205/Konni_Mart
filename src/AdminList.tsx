@@ -411,15 +411,19 @@ export function AdminList({
   branch,
   onExpired,
   onOpenRbac,
+  canClaimOrders = false,
 }: {
   page: string;
   token: string;
   branch: string;
   onExpired: () => void;
   onOpenRbac?: () => void;
+  canClaimOrders?: boolean;
 }) {
   const blueprint = MODULE_BLUEPRINTS[page];
   const endpointPath = blueprint?.path ?? 'orders';
+  const isOrderClaimableView =
+    endpointPath === 'orders' || endpointPath === 'sla-queue';
 
   const [offset, setOffset] = useState(0);
   const [reload, setReload] = useState(0);
@@ -427,6 +431,8 @@ export function AdminList({
   const [statusFilter, setStatusFilter] = useState('all');
   const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
   const [workflowOpen, setWorkflowOpen] = useState(false);
+  const [claimingId, setClaimingId] = useState<string>();
+  const [claimError, setClaimError] = useState('');
   const [result, setResult] = useState<{
     items: RowRecord[];
     nextOffset: number | null;
@@ -435,11 +441,16 @@ export function AdminList({
 
   useEffect(() => {
     const controller = new AbortController();
+    let fetching = false;
     setResult(undefined);
     setError('');
     setSelectedIndex(null);
 
-    async function load() {
+    async function load(background = false) {
+      if (fetching || controller.signal.aborted || (background && document.hidden)) {
+        return;
+      }
+      fetching = true;
       try {
         const res = await fetch(
           '/api/v1/admin/' +
@@ -453,6 +464,7 @@ export function AdminList({
             signal: controller.signal,
           }
         );
+        if (controller.signal.aborted) return;
         if (res.status === 401) {
           onExpired();
           return;
@@ -465,17 +477,81 @@ export function AdminList({
           );
         }
         const data = await res.json();
-        if (!controller.signal.aborted) setResult(data);
-      } catch (e) {
         if (!controller.signal.aborted) {
+          setResult(data);
+          setError('');
+        }
+      } catch (e) {
+        if (!controller.signal.aborted && !background) {
           setError(e instanceof Error ? e.message : 'Không tải được dữ liệu.');
         }
+      } finally {
+        fetching = false;
       }
     }
 
     void load();
-    return () => controller.abort();
-  }, [endpointPath, branch, token, offset, reload, onExpired]);
+    const refresh = () => void load(true);
+    const watchLiveOrders = isOrderClaimableView && offset === 0;
+    const timer = watchLiveOrders ? window.setInterval(refresh, 15_000) : undefined;
+    if (watchLiveOrders) document.addEventListener('visibilitychange', refresh);
+
+    return () => {
+      controller.abort();
+      window.clearInterval(timer);
+      if (watchLiveOrders) document.removeEventListener('visibilitychange', refresh);
+    };
+  }, [endpointPath, branch, token, offset, reload, isOrderClaimableView, onExpired]);
+
+  async function claimOrder(row: RowRecord) {
+    const id = String(row.id);
+    if (claimingId || !canClaimOrders || row.order_status !== 'pending') return;
+    setClaimingId(id);
+    setClaimError('');
+    try {
+      const response = await fetch(
+        '/api/v1/admin/orders/' + encodeURIComponent(id) + '/claim',
+        {
+          method: 'POST',
+          headers: {
+            Authorization: 'Bearer ' + token,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            branch_id: branch,
+            expectedVersion: Number(row.version),
+          }),
+        }
+      );
+      if (response.status === 401) {
+        onExpired();
+        return;
+      }
+      const data = await response.json();
+      const current: RowRecord | undefined = response.ok
+        ? data
+        : data.error?.details?.current;
+      if (current) {
+        setResult((previous) =>
+          previous
+            ? {
+                ...previous,
+                items: previous.items.map((item) =>
+                  item.id === id ? { ...item, ...current } : item
+                ),
+              }
+            : previous
+        );
+      }
+      if (!response.ok) {
+        setClaimError(data.error?.message || 'Chưa tiếp nhận được đơn hàng.');
+      }
+    } catch {
+      setClaimError('Chưa xác nhận được kết quả tiếp nhận. Vui lòng làm mới danh sách.');
+    } finally {
+      setClaimingId(undefined);
+    }
+  }
 
   useEffect(() => {
     if (selectedIndex == null && !workflowOpen) return;
@@ -644,6 +720,19 @@ export function AdminList({
           </div>
         )}
 
+        {claimError && (
+          <div className="alert-banner" role="alert" style={{ marginTop: 12 }}>
+            <span>{claimError}</span>
+            <button
+              type="button"
+              className="button sm"
+              onClick={() => setClaimError('')}
+            >
+              Đóng
+            </button>
+          </div>
+        )}
+
         {error ? (
           <div className="alert-banner" role="alert" style={{ marginTop: 12 }}>
             <span>{error}</span>
@@ -676,23 +765,28 @@ export function AdminList({
             <table>
               <thead>
                 <tr>
-                  {Object.keys(items[0]).map((k) => (
-                    <th
-                      key={k}
-                      scope="col"
-                      className={
-                        isNumericField(k, items[0][k]) ? 'numeric' : undefined
-                      }
-                    >
-                      {adminFieldLabels[k] || k}
-                    </th>
-                  ))}
+                  {Object.keys(items[0])
+                    .filter((k) => k !== 'version')
+                    .map((k) => (
+                      <th
+                        key={k}
+                        scope="col"
+                        className={
+                          isNumericField(k, items[0][k]) ? 'numeric' : undefined
+                        }
+                      >
+                        {adminFieldLabels[k] || k}
+                      </th>
+                    ))}
+                  {isOrderClaimableView && canClaimOrders && (
+                    <th scope="col">Thao tác</th>
+                  )}
                 </tr>
               </thead>
               <tbody>
                 {filteredItems.map((row, idx) => (
                   <tr
-                    key={idx}
+                    key={isOrderClaimableView ? String(row.id) : idx}
                     className={
                       selectedIndex === idx
                         ? 'clickable-row is-selected'
@@ -700,33 +794,56 @@ export function AdminList({
                     }
                     onClick={() => setSelectedIndex(idx)}
                   >
-                    {Object.entries(row).map(([k, v]) => {
-                      const tone = getStatusTone(k, v);
-                      const formatted = formatAdminCell(k, v);
-                      const numeric = isNumericField(k, v);
-                      const isVarianceAlert =
-                        k === 'variance_vnd' && Number(v || 0) !== 0;
+                    {Object.entries(row)
+                      .filter(([k]) => k !== 'version')
+                      .map(([k, v]) => {
+                        const tone = getStatusTone(k, v);
+                        const formatted = formatAdminCell(k, v);
+                        const numeric = isNumericField(k, v);
+                        const isVarianceAlert =
+                          k === 'variance_vnd' && Number(v || 0) !== 0;
 
-                      return (
-                        <td key={k} className={numeric ? 'numeric' : undefined}>
-                          {tone ? (
-                            <span className={`status-pill ${tone}`}>
-                              {formatted}
-                            </span>
-                          ) : isCodeField(k) ? (
-                            <span className="code-cell">{formatted}</span>
-                          ) : isVarianceAlert ? (
-                            <strong style={{ color: 'var(--danger)' }}>
-                              {formatted}
-                            </strong>
-                          ) : numeric && k.endsWith('_vnd') ? (
-                            <strong>{formatted}</strong>
-                          ) : (
-                            formatted
-                          )}
-                        </td>
-                      );
-                    })}
+                        return (
+                          <td key={k} className={numeric ? 'numeric' : undefined}>
+                            {tone ? (
+                              <span className={`status-pill ${tone}`}>
+                                {formatted}
+                              </span>
+                            ) : isCodeField(k) ? (
+                              <span className="code-cell">{formatted}</span>
+                            ) : isVarianceAlert ? (
+                              <strong style={{ color: 'var(--danger)' }}>
+                                {formatted}
+                              </strong>
+                            ) : numeric && k.endsWith('_vnd') ? (
+                              <strong>{formatted}</strong>
+                            ) : (
+                              formatted
+                            )}
+                          </td>
+                        );
+                      })}
+                    {isOrderClaimableView && canClaimOrders && (
+                      <td onClick={(e) => e.stopPropagation()}>
+                        {row.order_status === 'pending' &&
+                        typeof row.version === 'number' ? (
+                          <button
+                            type="button"
+                            className="button sm primary"
+                            disabled={claimingId !== undefined}
+                            onClick={() => void claimOrder(row)}
+                          >
+                            {claimingId === String(row.id)
+                              ? 'Đang nhận…'
+                              : 'Nhận đơn'}
+                          </button>
+                        ) : (
+                          <span style={{ color: 'var(--subtle)', fontSize: 12 }}>
+                            —
+                          </span>
+                        )}
+                      </td>
+                    )}
                   </tr>
                 ))}
               </tbody>

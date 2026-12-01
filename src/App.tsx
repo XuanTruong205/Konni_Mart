@@ -846,6 +846,14 @@ export function App() {
                   branch={branch}
                   onExpired={expired}
                   onOpenRbac={() => open('Ma trận Phân quyền (RBAC)')}
+                  canClaimOrders={Boolean(
+                    profile.is_owner ||
+                      profile.roles?.some(
+                        (r) =>
+                          r.branch_id === branch &&
+                          ['owner', 'branch_manager', 'picker'].includes(r.role)
+                      )
+                  )}
                 />
               )}
             </>
