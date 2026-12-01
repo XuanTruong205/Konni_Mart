@@ -271,6 +271,11 @@ List<String> deliveryAreas(Json json) {
       .toList();
 }
 
+String normalizeAddressWords(String text) => foldVietnamese(text)
+    .replaceAll(RegExp(r'[\u0300-\u036f]'), '')
+    .replaceAll(RegExp(r'[^a-z0-9]+'), ' ')
+    .trim();
+
 class Catalog {
   Catalog.fromJson(Json json, [Uri? base])
       : products = rows(json['products'])
@@ -295,20 +300,17 @@ class Catalog {
   final String branchId, supportPhone;
   final bool acceptingOrders;
 
-  bool matchesDeliveryArea(String address, String zoneName) {
+  bool matchesDeliveryArea(String address, String zoneName,
+      {bool requireHint = false}) {
     final zone =
         deliveryZones.where((row) => row['name'] == zoneName).firstOrNull;
-    if (zone == null) return true;
-    String normalize(String text) => foldVietnamese(text)
-        .replaceAll(RegExp(r'[\u0300-\u036f]'), '')
-        .replaceAll(RegExp(r'[^a-z0-9]+'), ' ')
-        .trim();
-    final ward = normalize(zoneName.split(',').first)
+    if (zone == null && !requireHint) return true;
+    final ward = normalizeAddressWords(zoneName.split(',').first)
         .replaceFirst(RegExp(r'^(phuong|xa|thi tran) '), '');
-    final keywords = zone['ward_keywords'];
-    final addressWords = ' ${normalize(address)} ';
+    final keywords = zone?['ward_keywords'];
+    final addressWords = ' ${normalizeAddressWords(address)} ';
     return [ward, if (keywords is List) ...keywords.whereType<String>()]
-        .map(normalize)
+        .map(normalizeAddressWords)
         .any((key) => key.isNotEmpty && addressWords.contains(' $key '));
   }
 }

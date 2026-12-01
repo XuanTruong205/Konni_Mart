@@ -97,7 +97,7 @@ void main() {
     expect(sends, 1);
   });
 
-  testWidgets('Dùng lại người nhận, xác nhận COD và mở đơn vừa đặt',
+  testWidgets('Tự báo giá, xác nhận lại khi giá đổi và mở đơn COD',
       (tester) async {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;
@@ -107,11 +107,12 @@ void main() {
       'id': 'KM261201-3',
       'statuses': {'order': 'pending', 'fulfillment': 'unassigned'},
       'amounts': {
-        'agreed': {'payableVnd': 45000}
+        'agreed': {'payableVnd': 50000}
       },
       'recipient': {'name': 'Nguyễn An', 'address': '42 Nguyễn Đức Cảnh'},
     };
     var sent = 0;
+    var quotes = 0;
     final shop = Shop(StoreApi(
         base: endpoint,
         client: MockClient((request) async {
@@ -121,9 +122,10 @@ void main() {
             case '/api/v1/sessions/bootstrap':
               return json({'sessionToken': 'test-guest'}, 201);
             case '/api/v1/checkout/quote':
+              quotes++;
               return json({
-                'fingerprint': 'test-quote',
-                'total': 45000,
+                'fingerprint': 'test-quote-$quotes',
+                'total': quotes == 1 ? 45000 : 50000,
                 'subtotal': 30000,
                 'shipping': 15000,
                 'discount': 0
@@ -131,11 +133,19 @@ void main() {
             case '/api/v1/orders':
               sent++;
               final body = object(jsonDecode(request.body));
-              expect(body['expectedFingerprint'], 'test-quote');
+              expect(body['expectedFingerprint'], 'test-quote-$sent');
               expect(body['paymentMethod'], 'cod');
               final recipient = object(body['recipient']);
               expect(recipient['phone'], '0912345678');
               expect(recipient['address'], '42 Nguyễn Đức Cảnh');
+              if (sent == 1) {
+                return json({
+                  'error': {
+                    'code': 'QUOTE_CHANGED',
+                    'message': 'Tổng tiền đã thay đổi.'
+                  }
+                }, 409);
+              }
               return json(order, 201);
             case '/api/v1/orders/KM261201-3':
               return json(order);
@@ -160,14 +170,20 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Nguyễn An · 0912345678'), findsOneWidget);
     expect(find.text('Họ và tên'), findsNothing);
-    await tester.tap(find.text('Kiểm tra phí và tổng tiền'));
-    await tester.pumpAndSettle();
+    expect(find.text('Kiểm tra phí và tổng tiền'), findsNothing);
+    expect(quotes, 1);
     expect(find.text('Đặt hàng · 45.000 ₫'), findsOneWidget);
     expect(find.text('Giảm giá'), findsNothing);
     expect(sent, 0);
     await tester.tap(find.text('Đặt hàng · 45.000 ₫'));
     await tester.pumpAndSettle();
     expect(sent, 1);
+    expect(quotes, 2);
+    expect(find.text('Đặt hàng · 50.000 ₫'), findsOneWidget);
+    expect(find.text('Đã gửi đơn'), findsNothing);
+    await tester.tap(find.text('Đặt hàng · 50.000 ₫'));
+    await tester.pumpAndSettle();
+    expect(sent, 2);
     expect(find.text('Đã gửi đơn'), findsOneWidget);
     expect(find.text('Chờ cửa hàng xác nhận'), findsOneWidget);
     await tester.tap(find.text('Theo dõi đơn'));
@@ -247,8 +263,6 @@ void main() {
     });
     await tester.pumpWidget(MaterialApp(home: CheckoutPage(shop: shop)));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Kiểm tra phí và tổng tiền'));
-    await tester.pumpAndSettle();
     expect(quotes, 0);
     expect(
         find.textContaining('Địa chỉ chưa khớp khu vực giao'), findsOneWidget);
@@ -259,12 +273,126 @@ void main() {
     expect(find.textContaining('Đồng ý nhận cân nhẹ'), findsNothing);
     await tester.enterText(find.byType(TextFormField).at(2),
         '42 Nguyễn Đức Cảnh, Phường Tân Phong, Quận 7');
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Kiểm tra phí và tổng tiền'));
+    await tester.pump(const Duration(milliseconds: 600));
     await tester.pumpAndSettle();
     expect(quotes, 1);
+    expect(find.text('Đổi khu vực'), findsOneWidget);
     expect(find.text('Đặt hàng · 30.000 ₫'), findsOneWidget);
     expect(find.text('Dự kiến trả khi nhận'), findsOneWidget);
+  });
+
+  testWidgets('Chờ khách chọn vùng trùng tên và khung giờ rồi mới báo giá',
+      (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    const zoneA = 'Phường Tân Phong, Quận 7';
+    const zoneB = 'Phường Tân Phong, Thành phố khác';
+    final expiry = DateTime.now().toUtc().add(const Duration(hours: 1));
+    final expiryText = expiry.toIso8601String();
+    final delivery = {
+      'areaId': 'zone-a',
+      'slotId': 'slot-1',
+      'verificationId': 'verified-1',
+      'expiresAt': expiryText
+    };
+    var verifications = 0;
+    var quotes = 0;
+    final shop = Shop(StoreApi(
+        base: endpoint,
+        client: MockClient((request) async {
+          switch (request.url.path) {
+            case '/api/v1/catalog':
+              return json({
+                ...exampleCatalog,
+                'delivery': {'contractVersion': 1},
+                'deliveryZones': [
+                  {'name': zoneA},
+                  {'name': zoneB}
+                ]
+              });
+            case '/api/v1/sessions/bootstrap':
+              return json({'sessionToken': 'test-guest'}, 201);
+            case '/api/v1/delivery/areas':
+              return json({
+                'areas': [
+                  {'id': 'zone-a', 'name': zoneA, 'active': true},
+                  {'id': 'zone-b', 'name': zoneB, 'active': true},
+                ]
+              });
+            case '/api/v1/delivery/verify-address':
+              verifications++;
+              final body = object(jsonDecode(request.body));
+              expect(body['areaId'], 'zone-a');
+              return json({
+                'status': 'verified',
+                'areaId': 'zone-a',
+                'address': body['address'],
+                'verificationId': 'verified-1',
+                'expiresAt': expiryText
+              });
+            case '/api/v1/delivery/slots':
+              expect(request.url.queryParameters['areaId'], 'zone-a');
+              return json({
+                'slots': [
+                  {
+                    'id': 'slot-1',
+                    'available': true,
+                    'startsAt': expiry.toIso8601String(),
+                    'endsAt':
+                        expiry.add(const Duration(hours: 1)).toIso8601String(),
+                    'cutoffAt': expiryText
+                  }
+                ]
+              });
+            case '/api/v1/checkout/quote':
+              quotes++;
+              expect(object(jsonDecode(request.body))['delivery'], delivery);
+              return json({
+                'fingerprint': 'quoted-slot',
+                'total': 45000,
+                'subtotal': 30000,
+                'shipping': 15000,
+                'discount': 0,
+                'expiresAt': expiryText,
+                'delivery': delivery
+              });
+            default:
+              fail('Unexpected request: ${request.url.path}');
+          }
+        })));
+    await tester.runAsync(() async {
+      await shop.initialize();
+      await shop.setQuantity('milk', 1);
+      shop.checkoutDraft = {
+        'name': 'Nguyễn An',
+        'phone': '0912345678',
+        'address': '42 Nguyễn Đức Cảnh, Phường Tân Phong',
+      };
+    });
+    await tester.pumpWidget(MaterialApp(home: CheckoutPage(shop: shop)));
+    await tester.pumpAndSettle();
+    expect(quotes, 0);
+    expect(verifications, 0);
+    await tester.tap(find.text('Chọn khu vực khớp địa chỉ'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(zoneA).last);
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.pumpAndSettle();
+    expect(verifications, 1);
+    expect(quotes, 0);
+    await tester.tap(find.text('Khung giờ giao'));
+    await tester.pumpAndSettle();
+    final start = expiry.add(const Duration(hours: 7));
+    final finish = start.add(const Duration(hours: 1));
+    final slotLabel = '${start.toIso8601String().substring(11, 16)} – '
+        '${finish.toIso8601String().substring(11, 16)}';
+    await tester.tap(find.text(slotLabel).last);
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.pumpAndSettle();
+    expect(quotes, 1);
+    expect(find.text('Đặt hàng · 45.000 ₫'), findsOneWidget);
   });
 
   test('Tồn thay đổi sau báo giá giữ nguyên giỏ và gỡ yêu cầu đã bị từ chối',
