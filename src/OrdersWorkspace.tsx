@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { formatAdminCell, formatMoneyVnd, getStatusTone } from './admin-format';
+import { downloadExcelCsv, formatAdminCell, formatMoneyVnd, getStatusTone } from './admin-format';
 import { OrderDetailDrawer, type StaffOption } from './OrderDetailDrawer';
 import './orders.css';
 
@@ -458,57 +458,62 @@ export function OrdersWorkspace({
       });
       if (!res.ok) return;
       const body: OmsListResponse = await res.json();
+      const csvDateFmt = new Intl.DateTimeFormat('vi-VN', {
+        timeZone: 'Asia/Ho_Chi_Minh',
+        day: '2-digit',
+        month: '2-digit',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+      });
       const headers = [
+        'STT',
         'Mã đơn',
+        'Thời gian đặt',
         'Chi nhánh',
         'Kênh đặt',
         'Hình thức nhận',
         'Người nhận',
-        'SĐT (Che)',
-        'Địa chỉ giao',
+        'Số điện thoại',
+        'Khu vực',
+        'Địa chỉ nhận hàng',
+        'Số món',
+        'Tổng đơn vị',
         'Trạng thái đơn',
-        'Trạng thái kho/giao',
-        'Phương thức TT',
-        'Trạng thái TT',
+        'Tiến độ giao nhận',
+        'Phương thức thanh toán',
+        'Trạng thái thanh toán',
         'Giá trị đặt (VND)',
         'Giá trị thực giao (VND)',
         'Đã thu ròng (VND)',
         'Còn phải thu (VND)',
-        'Thời gian tạo',
+        'Ghi chú khách hàng',
       ];
-      const csvEscape = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
-      const lines = body.items.map((r) =>
-        [
-          r.id,
-          r.branch_id,
-          r.source_channel,
-          r.fulfillment_method === 'counter_pickup' ? 'Nhận tại quầy' : 'Giao tận nơi',
-          r.recipient_name,
-          r.recipient_phone_masked,
-          r.delivery_address,
-          formatAdminCell('order_status', r.order_status),
-          formatAdminCell('fulfillment_status', r.fulfillment_status),
-          formatAdminCell('payment_method', r.payment_method),
-          formatAdminCell('payment_status', r.payment_status),
-          r.agreed_payable_vnd,
-          r.final_payable_vnd,
-          r.paid_total_vnd - r.refunded_total_vnd,
-          r.collect_more_due_vnd,
-          shortTimeFmt.format(new Date(r.created_at)),
-        ]
-          .map(csvEscape)
-          .join(',')
-      );
-      const blob = new Blob(['\uFEFF' + [headers.map(csvEscape).join(','), ...lines].join('\r\n')], {
-        type: 'text/csv;charset=utf-8;',
-      });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `don-hang-konni-${toIsoDateVN(new Date())}.csv`;
-      a.click();
-      URL.revokeObjectURL(url);
-      setToast(`Đã xuất ${body.items.length} đơn hàng ra file CSV.`);
+      const rows = body.items.map((r, idx) => [
+        idx + 1,
+        r.id,
+        csvDateFmt.format(new Date(r.created_at)),
+        r.branch_id === 'konni-main' ? 'Konni Main' : r.branch_id,
+        r.source_channel === 'zalo_mini_app' ? 'Zalo Mini App' : 'Web App',
+        r.fulfillment_method === 'counter_pickup' ? 'Nhận tại quầy' : 'Giao tận nơi',
+        r.recipient_name,
+        r.recipient_phone_masked,
+        r.zone_name || (r.fulfillment_method === 'counter_pickup' ? 'Tại cửa hàng' : ''),
+        r.delivery_address,
+        r.item_count,
+        r.total_units,
+        formatAdminCell('order_status', r.order_status),
+        formatAdminCell('fulfillment_status', r.fulfillment_status),
+        formatAdminCell('payment_method', r.payment_method),
+        formatAdminCell('payment_status', r.payment_status),
+        r.agreed_payable_vnd,
+        r.final_payable_vnd,
+        r.paid_total_vnd - r.refunded_total_vnd,
+        r.collect_more_due_vnd,
+        r.delivery_note || '',
+      ]);
+      downloadExcelCsv(`don-hang-konni-${toIsoDateVN(new Date())}.csv`, headers, rows);
+      setToast(`Đã xuất ${body.items.length} đơn hàng ra file CSV chia cột chuẩn Excel.`);
     } catch {
       setError('Không thể xuất file CSV lúc này.');
     }

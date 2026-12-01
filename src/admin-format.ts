@@ -457,3 +457,51 @@ export function formatAdminCell(key: string, value: unknown): string {
   const label = String(value);
   return codedFields.has(key) ? vocabulary[label] ?? label : label;
 }
+
+/**
+ * Exports clean, plain multi-column CSV encoded in UTF-16LE with BOM + Tab (\t) delimiter.
+ * Microsoft Excel on BOTH Vietnamese Windows (sList=';') and English Windows (sList=',')
+ * opens UTF-16LE + Tab CSV files directly into separate columns A..Z with 100% Vietnamese
+ * diacritics, zero surrounding quote clutter, and genuine numeric cells.
+ */
+export function downloadExcelCsv(
+  filename: string,
+  headers: string[],
+  rows: (string | number | null | undefined)[][]
+): void {
+  const formatCell = (cell: string | number | null | undefined): string => {
+    if (cell == null) return '';
+    if (typeof cell === 'number') {
+      return Number.isFinite(cell) ? String(cell) : '';
+    }
+    let clean = String(cell).replace(/[\r\n\t]+/g, ' ').trim();
+    if (/^[=+@]/.test(clean)) {
+      clean = `'${clean}`;
+    }
+    if (clean.includes('"')) {
+      return `"${clean.replace(/"/g, '""')}"`;
+    }
+    return clean;
+  };
+
+  const tsv = [
+    headers.map(formatCell).join('\t'),
+    ...rows.map((row) => row.map(formatCell).join('\t')),
+  ].join('\r\n');
+
+  const buffer = new ArrayBuffer(2 + tsv.length * 2);
+  const view = new DataView(buffer);
+  view.setUint8(0, 0xff);
+  view.setUint8(1, 0xfe);
+  for (let i = 0; i < tsv.length; i++) {
+    view.setUint16(2 + i * 2, tsv.charCodeAt(i), true);
+  }
+
+  const blob = new Blob([buffer], { type: 'text/csv;charset=utf-16le;' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  link.click();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}

@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { OverviewRows } from './OverviewRows';
 import {
+  downloadExcelCsv,
   formatAdminCell,
   formatMoneyVnd,
   getStatusTone,
@@ -945,21 +946,14 @@ export function Overview({
 
   function exportReport() {
     if (!filteredDaily.length) return;
-    const csv =
-      '\uFEFFNgày,Thực thu (VND),Kỳ trước (VND)\r\n' +
-      filteredDaily
-        .map((day, index) =>
-          [day.date, day.value, filteredPrev[index] ?? 0].join(',')
-        )
-        .join('\r\n');
-    const url = URL.createObjectURL(
-      new Blob([csv], { type: 'text/csv;charset=utf-8' })
+    downloadExcelCsv(
+      `bao-cao-thuc-thu-${branch}-${filteredDaily[0].date}.csv`,
+      ['STT', 'Ngày', 'Thực thu kỳ này (VND)', 'Thực thu kỳ trước (VND)', 'Chênh lệch (VND)'],
+      filteredDaily.map((day, index) => {
+        const prevVal = filteredPrev[index] ?? 0;
+        return [index + 1, day.date, day.value, prevVal, day.value - prevVal];
+      })
     );
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `bao-cao-thuc-thu-${branch}-${filteredDaily[0].date}.csv`;
-    link.click();
-    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
   const presetOptions: {
