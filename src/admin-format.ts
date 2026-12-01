@@ -171,6 +171,13 @@ export const vocabulary: Record<string, string> = {
   order: 'Đơn hàng',
   product: 'Sản phẩm',
   inventory: 'Tồn kho',
+  picked_full: 'Đã nhặt đủ',
+  picked_partial: 'Nhặt thiếu một phần',
+  substituted: 'Đã đổi món thay thế',
+  removed: 'Đã bỏ món',
+  ticket_open: 'Đang mở khiếu nại',
+  return_pending: 'Chờ duyệt hoàn',
+  approved_awaiting_payout: 'Chờ chi hoàn tiền',
 };
 
 export const adminFieldLabels: Record<string, string> = {
@@ -288,6 +295,8 @@ const statusPillFields = new Set([
   'order_status',
   'fulfillment_status',
   'payment_status',
+  'line_status',
+  'aftersales_status',
   'priority',
   'phone_lookup',
   'approval_tier',
@@ -297,6 +306,7 @@ const emeraldValues = new Set([
   'completed',
   'delivered',
   'paid',
+  'picked_full',
   'succeeded',
   'resolved',
   'sellable',

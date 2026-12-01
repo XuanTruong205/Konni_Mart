@@ -1,6 +1,7 @@
 import { mountOverview } from './overview.mjs';
 import { mountLists } from './admin-lists.mjs';
 import { mountAdminOps } from './admin-ops.mjs';
+import { mountAdminOms } from './admin-oms.mjs';
 import { randomBytes, createHash, scrypt, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
 import { Router } from 'express';
@@ -124,6 +125,7 @@ export function staffRouter(pool) {
   mountOverview(router,pool,requireBranch,handler);
   mountLists(router,pool,requireBranch,handler);
   mountAdminOps(router,pool,requireBranch,handler,audit);
+  mountAdminOms(router,pool,requireBranch,handler,audit);
   return router;
 }
 

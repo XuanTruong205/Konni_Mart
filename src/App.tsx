@@ -5,6 +5,7 @@ import { StaffLogin } from './StaffLogin';
 import { CatalogPanel } from './CatalogPanel';
 import { RbacMatrix } from './RbacMatrix';
 import { OperationsConfig } from './OperationsConfig';
+import { OrdersWorkspace } from './OrdersWorkspace';
 import { formatRoleLabel } from './admin-format';
 import './admin.css';
 
@@ -795,6 +796,14 @@ export function App() {
               open={open}
               onExpired={expired}
               onCounts={setCounts}
+            />
+          ) : page === 'Đơn hàng' ? (
+            <OrdersWorkspace
+              key={'oms:' + branch}
+              branch={branch}
+              token={token}
+              onExpired={expired}
+              onOpenModule={open}
             />
           ) : (
             <>
