@@ -655,32 +655,13 @@ class _CheckoutPageState extends State<CheckoutPage> {
           ),
         ],
       ),
-      CheckboxListTile(
-        dense: true,
-        contentPadding: EdgeInsets.zero,
-        controlAffinity: ListTileControlAffinity.leading,
-        title: const Text('Lưu người nhận cho lần sau'),
-        value: remember,
-        onChanged: busy
-            ? null
-            : (value) {
-                if (value == true) {
-                  setState(() => remember = true);
-                } else {
-                  unawaited(_run(() async {
-                    await shop.api.storage.delete(key: _recipientKey);
-                    if (mounted) setState(() => remember = false);
-                  }));
-                }
-              },
-      ),
     ]);
   }
 
   Widget _recipientSummary() {
     final theme = Theme.of(context);
     return Container(
-      padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
+      padding: const EdgeInsets.fromLTRB(12, 6, 6, 6),
       decoration: BoxDecoration(
         color: blush.withValues(alpha: 0.35),
         borderRadius: BorderRadius.circular(12),
@@ -688,7 +669,7 @@ class _CheckoutPageState extends State<CheckoutPage> {
       child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Expanded(
             child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 7),
+          padding: const EdgeInsets.symmetric(vertical: 4),
           child:
               Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text('${name.text.trim()} · $number',
@@ -739,6 +720,37 @@ class _CheckoutPageState extends State<CheckoutPage> {
               validator: (_) =>
                   validAddress ? null : 'Nhập địa chỉ từ 10 đến 300 ký tự.',
               onChanged: (_) => _inputsChanged(addressChanged: true)),
+          CheckboxListTile(
+            dense: true,
+            contentPadding: EdgeInsets.zero,
+            controlAffinity: ListTileControlAffinity.leading,
+            title: const Text('Lưu cho lần sau'),
+            value: remember,
+            onChanged: busy
+                ? null
+                : (value) {
+                    if (value == true) {
+                      setState(() => remember = true);
+                    } else {
+                      unawaited(_run(() async {
+                        await shop.api.storage.delete(key: _recipientKey);
+                        if (mounted) setState(() => remember = false);
+                      }));
+                    }
+                  },
+          ),
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton(
+              onPressed: _editable && validName && validPhone && validAddress
+                  ? () {
+                      FocusManager.instance.primaryFocus?.unfocus();
+                      setState(() => editing = false);
+                    }
+                  : null,
+              child: const Text('Xong'),
+            ),
+          ),
         ]),
       );
 
@@ -786,7 +798,7 @@ class _CheckoutPageState extends State<CheckoutPage> {
                   });
                 },
         )
-      else if (validAddress && area != null && options.isNotEmpty)
+      else if (editing && validAddress && area != null && options.isNotEmpty)
         Row(children: [
           Expanded(
               child: Text('Khu vực giao · $zone',

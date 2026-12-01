@@ -170,6 +170,16 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Nguyễn An · 0912345678'), findsOneWidget);
     expect(find.text('Họ và tên'), findsNothing);
+    expect(find.text('Lưu cho lần sau'), findsNothing);
+    await tester.tap(find.text('Sửa'));
+    await tester.pumpAndSettle();
+    expect(find.text('Họ và tên'), findsOneWidget);
+    final saved = find.widgetWithText(CheckboxListTile, 'Lưu cho lần sau');
+    expect(tester.widget<CheckboxListTile>(saved).value, isTrue);
+    await tester.tap(find.text('Xong'));
+    await tester.pumpAndSettle();
+    expect(find.text('Nguyễn An · 0912345678'), findsOneWidget);
+    expect(find.text('Lưu cho lần sau'), findsNothing);
     expect(find.text('Kiểm tra phí và tổng tiền'), findsNothing);
     expect(quotes, 1);
     expect(find.text('Đặt hàng · 45.000 ₫'), findsOneWidget);
@@ -358,6 +368,13 @@ void main() {
                 'expiresAt': expiryText,
                 'delivery': delivery
               });
+            case '/api/v1/orders':
+              return json({
+                'error': {
+                  'code': 'DELIVERY_SLOT_UNAVAILABLE',
+                  'message': 'Khung giờ này vừa hết chỗ. Hãy chọn giờ khác.',
+                }
+              }, 409);
             default:
               fail('Unexpected request: ${request.url.path}');
           }
@@ -393,6 +410,18 @@ void main() {
     await tester.pumpAndSettle();
     expect(quotes, 1);
     expect(find.text('Đặt hàng · 45.000 ₫'), findsOneWidget);
+    await tester.tap(find.text('Đặt hàng · 45.000 ₫'));
+    await tester.pumpAndSettle();
+    expect(find.text('Tải lại khung giờ'), findsOneWidget);
+    expect(find.text('Nguyễn An · 0912345678'), findsOneWidget);
+    expect(
+        tester
+            .widget<FilledButton>(find.widgetWithText(FilledButton, 'Đặt hàng'))
+            .onPressed,
+        isNull);
+    expect(shop.pending, isNull);
+    expect(shop.cart['milk'], 1);
+    expect(quotes, 1);
   });
 
   test('Tồn thay đổi sau báo giá giữ nguyên giỏ và gỡ yêu cầu đã bị từ chối',
