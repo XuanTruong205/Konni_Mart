@@ -423,7 +423,9 @@ export function AdminList({
   const blueprint = MODULE_BLUEPRINTS[page];
   const endpointPath = blueprint?.path ?? 'orders';
   const isOrderClaimableView =
-    endpointPath === 'orders' || endpointPath === 'sla-queue';
+    endpointPath === 'orders' ||
+    endpointPath === 'sla-queue' ||
+    endpointPath === 'picking-queue';
 
   const [offset, setOffset] = useState(0);
   const [reload, setReload] = useState(0);
@@ -433,6 +435,19 @@ export function AdminList({
   const [workflowOpen, setWorkflowOpen] = useState(false);
   const [claimingId, setClaimingId] = useState<string>();
   const [claimError, setClaimError] = useState('');
+  const [actionMsg, setActionMsg] = useState('');
+  const [actionNote, setActionNote] = useState('');
+  const [actionAmount, setActionAmount] = useState('');
+  const [orderDetail, setOrderDetail] = useState<Record<string, unknown> | null>(null);
+
+  // Promo & CMS creation form states
+  const [promoCode, setPromoCode] = useState('');
+  const [promoTitle, setPromoTitle] = useState('');
+  const [promoType, setPromoType] = useState<'percent' | 'fixed' | 'freeship'>('percent');
+  const [promoValue, setPromoValue] = useState('10');
+  const [promoMin, setPromoMin] = useState('100000');
+  const [cmsTitle, setCmsTitle] = useState('');
+  const [cmsAnnouncement, setCmsAnnouncement] = useState('');
   const [result, setResult] = useState<{
     items: RowRecord[];
     nextOffset: number | null;
@@ -503,14 +518,19 @@ export function AdminList({
     };
   }, [endpointPath, branch, token, offset, reload, isOrderClaimableView, onExpired]);
 
-  async function claimOrder(row: RowRecord) {
+  async function runOrderAction(
+    row: RowRecord,
+    actionSlug: 'claim' | 'start-picking' | 'pack' | 'dispatch' | 'complete' | 'cancel',
+    extraBody: Record<string, unknown> = {}
+  ) {
     const id = String(row.id);
-    if (claimingId || !canClaimOrders || row.order_status !== 'pending') return;
+    if (claimingId) return;
     setClaimingId(id);
     setClaimError('');
+    setActionMsg('');
     try {
       const response = await fetch(
-        '/api/v1/admin/orders/' + encodeURIComponent(id) + '/claim',
+        `/api/v1/admin/orders/${encodeURIComponent(id)}/${actionSlug}?branch_id=${encodeURIComponent(branch)}`,
         {
           method: 'POST',
           headers: {
@@ -519,7 +539,8 @@ export function AdminList({
           },
           body: JSON.stringify({
             branch_id: branch,
-            expectedVersion: Number(row.version),
+            expectedVersion: typeof row.version === 'number' ? row.version : undefined,
+            ...extraBody,
           }),
         }
       );
@@ -527,7 +548,7 @@ export function AdminList({
         onExpired();
         return;
       }
-      const data = await response.json();
+      const data = await response.json().catch(() => ({}));
       const current: RowRecord | undefined = response.ok
         ? data
         : data.error?.details?.current;
@@ -544,10 +565,53 @@ export function AdminList({
         );
       }
       if (!response.ok) {
-        setClaimError(data.error?.message || 'Chưa tiếp nhận được đơn hàng.');
+        setClaimError(data.error?.message || 'Chưa cập nhật được trạng thái đơn.');
+      } else {
+        setActionMsg('Đã cập nhật trạng thái đơn và đồng bộ sang App.');
+        setReload((v) => v + 1);
       }
     } catch {
-      setClaimError('Chưa xác nhận được kết quả tiếp nhận. Vui lòng làm mới danh sách.');
+      setClaimError('Chưa xác nhận được kết quả. Vui lòng làm mới danh sách.');
+    } finally {
+      setClaimingId(undefined);
+    }
+  }
+
+  async function runModuleMutation(
+    url: string,
+    payload: Record<string, unknown>,
+    successText: string
+  ) {
+    if (claimingId) return;
+    setClaimingId('mutating');
+    setClaimError('');
+    setActionMsg('');
+    try {
+      const res = await fetch(
+        `${url}${url.includes('?') ? '&' : '?'}branch_id=${encodeURIComponent(branch)}`,
+        {
+          method: 'POST',
+          headers: {
+            Authorization: 'Bearer ' + token,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({ branch_id: branch, ...payload }),
+        }
+      );
+      if (res.status === 401) {
+        onExpired();
+        return;
+      }
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setClaimError(body.error?.message || 'Thao tác chưa thành công.');
+        return;
+      }
+      setActionMsg(successText);
+      setActionNote('');
+      setReload((v) => v + 1);
+    } catch {
+      setClaimError('Không kết nối được máy chủ.');
     } finally {
       setClaimingId(undefined);
     }
@@ -602,6 +666,46 @@ export function AdminList({
 
   const selectedRow =
     selectedIndex != null ? filteredItems[selectedIndex] ?? null : null;
+
+  useEffect(() => {
+    setActionMsg('');
+    setActionNote('');
+    setOrderDetail(null);
+    if (!selectedRow) return;
+    if (selectedRow.approved_refund_vnd != null) {
+      setActionAmount(String(selectedRow.approved_refund_vnd || 0));
+    }
+    if (isOrderClaimableView && selectedRow.id) {
+      const controller = new AbortController();
+      fetch(
+        `/api/v1/admin/orders/${encodeURIComponent(String(selectedRow.id))}/detail?branch_id=${encodeURIComponent(branch)}`,
+        { headers: { Authorization: 'Bearer ' + token }, signal: controller.signal }
+      )
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => {
+          if (!controller.signal.aborted && d) setOrderDetail(d);
+        })
+        .catch(() => {});
+      return () => controller.abort();
+    }
+  }, [selectedIndex, selectedRow?.id, isOrderClaimableView, branch, token]);
+
+  function getNextOrderStep(row: RowRecord): {
+    label: string;
+    slug: 'claim' | 'start-picking' | 'pack' | 'dispatch' | 'complete' | 'cancel';
+  } | null {
+    const os = String(row.order_status ?? '');
+    const fs = String(row.fulfillment_status ?? '');
+    if (os === 'pending') return { label: 'Nhận đơn', slug: 'claim' };
+    if (os === 'cancel_requested') return { label: 'Duyệt hủy', slug: 'cancel' };
+    if (os === 'confirmed') {
+      if (fs === 'unassigned') return { label: 'Bắt đầu soạn', slug: 'start-picking' };
+      if (fs === 'picking') return { label: 'Đóng gói', slug: 'pack' };
+      if (fs === 'packed') return { label: 'Xuất giao', slug: 'dispatch' };
+      if (fs === 'out_for_delivery') return { label: 'Hoàn tất & Thu', slug: 'complete' };
+    }
+    return null;
+  }
 
   const kpiTiles = useMemo(
     () => (result && blueprint?.computeKpis ? blueprint.computeKpis(items) : null),
@@ -825,23 +929,28 @@ export function AdminList({
                       })}
                     {isOrderClaimableView && canClaimOrders && (
                       <td onClick={(e) => e.stopPropagation()}>
-                        {row.order_status === 'pending' &&
-                        typeof row.version === 'number' ? (
-                          <button
-                            type="button"
-                            className="button sm primary"
-                            disabled={claimingId !== undefined}
-                            onClick={() => void claimOrder(row)}
-                          >
-                            {claimingId === String(row.id)
-                              ? 'Đang nhận…'
-                              : 'Nhận đơn'}
-                          </button>
-                        ) : (
-                          <span style={{ color: 'var(--subtle)', fontSize: 12 }}>
-                            —
-                          </span>
-                        )}
+                        {(() => {
+                          const step = getNextOrderStep(row);
+                          if (!step || typeof row.version !== 'number') {
+                            return (
+                              <span style={{ color: 'var(--subtle)', fontSize: 12 }}>
+                                —
+                              </span>
+                            );
+                          }
+                          return (
+                            <button
+                              type="button"
+                              className="button sm primary"
+                              disabled={claimingId !== undefined}
+                              onClick={() => void runOrderAction(row, step.slug)}
+                            >
+                              {claimingId === String(row.id)
+                                ? 'Đang xử lý…'
+                                : step.label}
+                            </button>
+                          );
+                        })()}
                       </td>
                     )}
                   </tr>
@@ -920,24 +1029,236 @@ export function AdminList({
               </button>
             </div>
             <dl className="drawer-body">
-              {Object.entries(selectedRow).map(([k, v]) => {
-                const tone = getStatusTone(k, v);
-                const formatted = formatAdminCell(k, v);
-                return (
-                  <div className="drawer-field" key={k}>
-                    <dt>{adminFieldLabels[k] || k}</dt>
-                    <dd>
-                      {tone ? (
-                        <span className={`status-pill ${tone}`}>{formatted}</span>
-                      ) : isCodeField(k) ? (
-                        <span className="code-cell">{formatted}</span>
-                      ) : (
-                        formatted
-                      )}
-                    </dd>
+              {Object.entries(selectedRow)
+                .filter(([k]) => k !== 'version')
+                .map(([k, v]) => {
+                  const tone = getStatusTone(k, v);
+                  const formatted = formatAdminCell(k, v);
+                  return (
+                    <div className="drawer-field" key={k}>
+                      <dt>{adminFieldLabels[k] || k}</dt>
+                      <dd>
+                        {tone ? (
+                          <span className={`status-pill ${tone}`}>{formatted}</span>
+                        ) : isCodeField(k) ? (
+                          <span className="code-cell">{formatted}</span>
+                        ) : (
+                          formatted
+                        )}
+                      </dd>
+                    </div>
+                  );
+                })}
+
+              {orderDetail && Array.isArray((orderDetail as { items?: unknown[] }).items) && (
+                <div style={{ marginTop: 12, paddingTop: 12, borderTop: '1px solid var(--border)', display: 'grid', gap: 6 }}>
+                  <strong style={{ fontSize: 12.5 }}>Danh sách sản phẩm trong đơn:</strong>
+                  {((orderDetail as { items: Record<string, unknown>[] }).items).map((it) => (
+                    <div key={String(it.id)} style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12.5, padding: '6px 8px', background: 'var(--surface-subtle)', borderRadius: 8 }}>
+                      <span>{String(it.name || it.productName || it.productId)} × {String(it.quantity ?? it.orderedQty ?? 1)}</span>
+                      <strong>{formatMoneyVnd(Number(it.fulfilledLineTotalVnd ?? it.agreedLineTotalVnd ?? it.total ?? 0))}</strong>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {actionMsg && (
+                <p role="status" style={{ marginTop: 10, color: 'var(--emerald)', fontWeight: 600, fontSize: 12.5 }}>
+                  {actionMsg}
+                </p>
+              )}
+
+              {isOrderClaimableView && canClaimOrders && (
+                <div style={{ marginTop: 14, paddingTop: 14, borderTop: '1px solid var(--border)', display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                  {(() => {
+                    const step = getNextOrderStep(selectedRow);
+                    return step ? (
+                      <button
+                        type="button"
+                        className="button primary"
+                        disabled={claimingId !== undefined}
+                        onClick={() => void runOrderAction(selectedRow, step.slug)}
+                      >
+                        {step.label}
+                      </button>
+                    ) : null;
+                  })()}
+                  {!['cancelled', 'completed'].includes(String(selectedRow.order_status)) && (
+                    <button
+                      type="button"
+                      className="button subtle"
+                      disabled={claimingId !== undefined}
+                      onClick={() =>
+                        void runOrderAction(selectedRow, 'cancel', {
+                          reason: 'Cửa hàng hủy đơn theo yêu cầu vận hành',
+                        })
+                      }
+                    >
+                      Hủy đơn &amp; Hoàn tồn
+                    </button>
+                  )}
+                </div>
+              )}
+
+              {endpointPath === 'tickets' && selectedRow.id && (
+                <div style={{ marginTop: 14, paddingTop: 14, borderTop: '1px solid var(--border)', display: 'grid', gap: 8 }}>
+                  <strong style={{ fontSize: 12.5 }}>Xử lý &amp; phản hồi sang App khách hàng</strong>
+                  <input
+                    type="text"
+                    placeholder="Nhập kết quả giải quyết gửi khách..."
+                    value={actionNote}
+                    onChange={(e) => setActionNote(e.target.value)}
+                  />
+                  <div style={{ display: 'flex', gap: 8 }}>
+                    <button
+                      type="button"
+                      className="button subtle"
+                      disabled={claimingId !== undefined}
+                      onClick={() =>
+                        void runModuleMutation(
+                          `/api/v1/admin/tickets/${encodeURIComponent(String(selectedRow.id))}/status`,
+                          { status: 'in_progress', resolutionSummary: actionNote },
+                          'Đã nhận xử lý phiếu hỗ trợ.'
+                        )
+                      }
+                    >
+                      Đang xử lý
+                    </button>
+                    <button
+                      type="button"
+                      className="button primary"
+                      disabled={claimingId !== undefined}
+                      onClick={() =>
+                        void runModuleMutation(
+                          `/api/v1/admin/tickets/${encodeURIComponent(String(selectedRow.id))}/status`,
+                          { status: 'resolved', resolutionSummary: actionNote || 'Cửa hàng đã hỗ trợ giải quyết hoàn tất.' },
+                          'Đã giải quyết & đồng bộ sang App.'
+                        )
+                      }
+                    >
+                      Đánh dấu Đã giải quyết
+                    </button>
                   </div>
-                );
-              })}
+                </div>
+              )}
+
+              {endpointPath === 'returns' && selectedRow.id && !['approved', 'rejected', 'completed'].includes(String(selectedRow.status)) && (
+                <div style={{ marginTop: 14, paddingTop: 14, borderTop: '1px solid var(--border)', display: 'grid', gap: 8 }}>
+                  <strong style={{ fontSize: 12.5 }}>Phê duyệt đổi trả / hoàn tiền (Hỗ trợ duyệt kép)</strong>
+                  <input
+                    type="number"
+                    min={0}
+                    step={1000}
+                    placeholder="Số tiền duyệt hoàn (VND)"
+                    value={actionAmount}
+                    onChange={(e) => setActionAmount(e.target.value)}
+                  />
+                  <input
+                    type="text"
+                    placeholder="Ghi chú duyệt / lý do từ chối..."
+                    value={actionNote}
+                    onChange={(e) => setActionNote(e.target.value)}
+                  />
+                  <div style={{ display: 'flex', gap: 8 }}>
+                    <button
+                      type="button"
+                      className="button primary"
+                      disabled={claimingId !== undefined}
+                      onClick={() =>
+                        void runModuleMutation(
+                          `/api/v1/admin/returns/${encodeURIComponent(String(selectedRow.id))}/review`,
+                          { decision: 'approve', approvedRefundVnd: Number(actionAmount || 0), note: actionNote },
+                          'Đã ghi nhận phê duyệt yêu cầu hoàn.'
+                        )
+                      }
+                    >
+                      Phê duyệt hoàn
+                    </button>
+                    <button
+                      type="button"
+                      className="button subtle"
+                      disabled={claimingId !== undefined}
+                      onClick={() =>
+                        void runModuleMutation(
+                          `/api/v1/admin/returns/${encodeURIComponent(String(selectedRow.id))}/review`,
+                          { decision: 'reject', note: actionNote },
+                          'Đã từ chối yêu cầu đổi trả.'
+                        )
+                      }
+                    >
+                      Từ chối
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {endpointPath === 'refunds' && selectedRow.id && selectedRow.status !== 'succeeded' && (
+                <div style={{ marginTop: 14, paddingTop: 14, borderTop: '1px solid var(--border)', display: 'grid', gap: 8 }}>
+                  <strong style={{ fontSize: 12.5 }}>Xác nhận lệnh chi hoàn tiền</strong>
+                  <input
+                    type="text"
+                    placeholder="Mã giao dịch chuyển khoản / tham chiếu..."
+                    value={actionNote}
+                    onChange={(e) => setActionNote(e.target.value)}
+                  />
+                  <button
+                    type="button"
+                    className="button primary"
+                    disabled={claimingId !== undefined}
+                    onClick={() =>
+                      void runModuleMutation(
+                        `/api/v1/admin/refunds/${encodeURIComponent(String(selectedRow.id))}/execute`,
+                        { bankRef: actionNote || `BANK-${Date.now()}` },
+                        'Đã tất toán phiếu hoàn tiền & cập nhật đơn khách.'
+                      )
+                    }
+                  >
+                    Xác nhận Đã chi hoàn
+                  </button>
+                </div>
+              )}
+
+              {endpointPath === 'reviews' && selectedRow.id && (
+                <div style={{ marginTop: 14, paddingTop: 14, borderTop: '1px solid var(--border)', display: 'grid', gap: 8 }}>
+                  <strong style={{ fontSize: 12.5 }}>Kiểm duyệt &amp; Phản hồi đánh giá trên App</strong>
+                  <input
+                    type="text"
+                    placeholder="Nhập phản hồi của cửa hàng..."
+                    value={actionNote}
+                    onChange={(e) => setActionNote(e.target.value)}
+                  />
+                  <div style={{ display: 'flex', gap: 8 }}>
+                    <button
+                      type="button"
+                      className="button primary"
+                      disabled={claimingId !== undefined}
+                      onClick={() =>
+                        void runModuleMutation(
+                          `/api/v1/admin/reviews/${encodeURIComponent(String(selectedRow.id))}/moderate`,
+                          { status: 'approved', staffReply: actionNote },
+                          'Đã duyệt hiển thị đánh giá lên Mini App.'
+                        )
+                      }
+                    >
+                      Duyệt hiển thị
+                    </button>
+                    <button
+                      type="button"
+                      className="button subtle"
+                      disabled={claimingId !== undefined}
+                      onClick={() =>
+                        void runModuleMutation(
+                          `/api/v1/admin/reviews/${encodeURIComponent(String(selectedRow.id))}/moderate`,
+                          { status: 'hidden', staffReply: actionNote },
+                          'Đã ẩn đánh giá.'
+                        )
+                      }
+                    >
+                      Ẩn đánh giá
+                    </button>
+                  </div>
+                </div>
+              )}
             </dl>
           </aside>
         </>
@@ -997,6 +1318,62 @@ export function AdminList({
                     </div>
                   ))}
                 </div>
+              )}
+              {endpointPath === 'promotions' && (
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    void runModuleMutation(
+                      '/api/v1/admin/promotions/upsert',
+                      {
+                        code: promoCode,
+                        title: promoTitle,
+                        promoType,
+                        percentOff: promoType === 'percent' ? Number(promoValue) : 0,
+                        fixedAmountVnd: promoType === 'fixed' ? Number(promoValue) : 0,
+                        minSubtotalVnd: Number(promoMin || 0),
+                        active: true,
+                      },
+                      'Đã lưu & kích hoạt mã khuyến mại trên App!'
+                    );
+                  }}
+                  style={{ display: 'grid', gap: 10, marginTop: 10, paddingTop: 10, borderTop: '1px solid var(--border)' }}
+                >
+                  <strong style={{ fontSize: 13 }}>Tạo / Cập nhật Mã Khuyến Mại trực tiếp</strong>
+                  <input placeholder="Mã ưu đãi (VD: KONNI20)" value={promoCode} onChange={(e) => setPromoCode(e.target.value.toUpperCase())} required />
+                  <input placeholder="Tên chương trình hiển thị trên App" value={promoTitle} onChange={(e) => setPromoTitle(e.target.value)} required />
+                  <select value={promoType} onChange={(e) => setPromoType(e.target.value as 'percent' | 'fixed' | 'freeship')}>
+                    <option value="percent">Giảm theo phần trăm (%)</option>
+                    <option value="fixed">Giảm tiền mặt (VND)</option>
+                    <option value="freeship">Miễn phí giao hàng</option>
+                  </select>
+                  {promoType !== 'freeship' && (
+                    <input type="number" min={1} placeholder={promoType === 'percent' ? 'Mức giảm (%)' : 'Số tiền giảm (VND)'} value={promoValue} onChange={(e) => setPromoValue(e.target.value)} required />
+                  )}
+                  <input type="number" min={0} step={1000} placeholder="Đơn tối thiểu (VND)" value={promoMin} onChange={(e) => setPromoMin(e.target.value)} />
+                  {actionMsg && <p style={{ fontSize: 12, color: 'var(--emerald)', fontWeight: 600 }}>{actionMsg}</p>}
+                  <button type="submit" className="button primary" disabled={claimingId !== undefined}>Lưu &amp; Phát hành lên App</button>
+                </form>
+              )}
+
+              {endpointPath === 'cms' && (
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    void runModuleMutation(
+                      '/api/v1/admin/cms/publish',
+                      { titleNote: cmsTitle, announcement: cmsAnnouncement },
+                      'Đã xuất bản nội dung mới lên Zalo Mini App!'
+                    );
+                  }}
+                  style={{ display: 'grid', gap: 10, marginTop: 10, paddingTop: 10, borderTop: '1px solid var(--border)' }}
+                >
+                  <strong style={{ fontSize: 13 }}>Xuất bản Thông báo &amp; Banner Mini App</strong>
+                  <input placeholder="Tiêu đề phiên bản CMS (VD: Khuyến mại cuối tuần)" value={cmsTitle} onChange={(e) => setCmsTitle(e.target.value)} required />
+                  <input placeholder="Nội dung thanh thông báo đầu trang Mini App..." value={cmsAnnouncement} onChange={(e) => setCmsAnnouncement(e.target.value)} required />
+                  {actionMsg && <p style={{ fontSize: 12, color: 'var(--emerald)', fontWeight: 600 }}>{actionMsg}</p>}
+                  <button type="submit" className="button primary" disabled={claimingId !== undefined}>Xuất bản ngay lên Mini App</button>
+                </form>
               )}
             </div>
           </aside>

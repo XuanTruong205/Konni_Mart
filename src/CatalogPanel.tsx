@@ -49,7 +49,13 @@ const substitutionLabels: Record<string, string> = {
   do_not_substitute: 'Không thay thế',
 };
 
-export function CatalogPanel({ branch }: { branch: string }) {
+export function CatalogPanel({
+  branch,
+  token,
+}: {
+  branch: string;
+  token?: string;
+}) {
   const [data, setData] = useState<CatalogResponse>();
   const [error, setError] = useState(false);
   const [revision, setRevision] = useState(0);
@@ -57,6 +63,11 @@ export function CatalogPanel({ branch }: { branch: string }) {
   const [categoryId, setCategoryId] = useState('all');
   const [stockFilter, setStockFilter] = useState<StockFilter>('all');
   const [selected, setSelected] = useState<Product | null>(null);
+
+  const [editPrice, setEditPrice] = useState('');
+  const [editDelta, setEditDelta] = useState('0');
+  const [savingSku, setSavingSku] = useState(false);
+  const [saveMsg, setSaveMsg] = useState('');
 
   useEffect(() => {
     const controller = new AbortController();
@@ -88,12 +99,51 @@ export function CatalogPanel({ branch }: { branch: string }) {
 
   useEffect(() => {
     if (!selected) return;
+    setEditPrice(String(selected.price_vnd || 0));
+    setEditDelta('0');
+    setSaveMsg('');
     function onKey(e: KeyboardEvent) {
       if (e.key === 'Escape') setSelected(null);
     }
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [selected]);
+
+  async function saveBranchProduct(e: React.FormEvent) {
+    e.preventDefault();
+    if (!selected || !token || savingSku) return;
+    setSavingSku(true);
+    setSaveMsg('');
+    try {
+      const res = await fetch(
+        `/api/v1/admin/products/${encodeURIComponent(selected.id)}/branch-update?branch_id=${encodeURIComponent(branch)}`,
+        {
+          method: 'POST',
+          headers: {
+            Authorization: 'Bearer ' + token,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            regularPriceVnd: Number(editPrice),
+            promoPriceVnd: null,
+            stockDelta: Number(editDelta || 0),
+            reason: 'Điều chỉnh trực tiếp từ trang Sản phẩm & kho',
+          }),
+        }
+      );
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(body.error?.message || 'Chưa cập nhật được sản phẩm.');
+      }
+      setSaveMsg('Đã lưu & đồng bộ ngay sang App khách hàng.');
+      setEditDelta('0');
+      setRevision((v) => v + 1);
+    } catch (err) {
+      setSaveMsg(err instanceof Error ? err.message : 'Lỗi cập nhật.');
+    } finally {
+      setSavingSku(false);
+    }
+  }
 
   const products = data?.products ?? [];
   const categoryMap = new Map(
@@ -454,6 +504,64 @@ export function CatalogPanel({ branch }: { branch: string }) {
                     {selected.description}
                   </dd>
                 </div>
+              )}
+
+              {token && (
+                <form
+                  onSubmit={saveBranchProduct}
+                  style={{
+                    marginTop: 14,
+                    paddingTop: 14,
+                    borderTop: '1px solid var(--border)',
+                    display: 'grid',
+                    gap: 10,
+                  }}
+                >
+                  <strong style={{ fontSize: 13 }}>
+                    Cập nhật Giá bán &amp; Tồn kho đồng bộ sang App
+                  </strong>
+                  <label style={{ display: 'grid', gap: 4, fontSize: 12 }}>
+                    <span>Giá bán hiện hành (VND)</span>
+                    <input
+                      type="number"
+                      min={0}
+                      step={500}
+                      value={editPrice}
+                      onChange={(e) => setEditPrice(e.target.value)}
+                      required
+                    />
+                  </label>
+                  <label style={{ display: 'grid', gap: 4, fontSize: 12 }}>
+                    <span>Nhập thêm / Điều chỉnh tồn kho (+/- đơn vị)</span>
+                    <input
+                      type="number"
+                      step={1}
+                      value={editDelta}
+                      onChange={(e) => setEditDelta(e.target.value)}
+                    />
+                  </label>
+                  {saveMsg && (
+                    <p
+                      role="status"
+                      style={{
+                        fontSize: 12,
+                        color: saveMsg.startsWith('Đã lưu')
+                          ? 'var(--emerald)'
+                          : 'var(--danger)',
+                        fontWeight: 600,
+                      }}
+                    >
+                      {saveMsg}
+                    </p>
+                  )}
+                  <button
+                    type="submit"
+                    className="button primary"
+                    disabled={savingSku}
+                  >
+                    {savingSku ? 'Đang đồng bộ…' : 'Lưu & Đồng bộ sang Mini App'}
+                  </button>
+                </form>
               )}
             </dl>
           </aside>

@@ -826,7 +826,7 @@ export function App() {
               </div>
 
               {page === 'Sản phẩm & kho' ? (
-                <CatalogPanel key={branch} branch={branch} />
+                <CatalogPanel key={branch} branch={branch} token={token} />
               ) : page === 'Ma trận Phân quyền (RBAC)' ? (
                 <RbacMatrix
                   key={branch}
