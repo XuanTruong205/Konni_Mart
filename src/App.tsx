@@ -335,7 +335,6 @@ export function App() {
   const [page, setPage] = useState('Tổng quan');
   const [expanded, setExpanded] = useState<Record<string, boolean>>({
     'orders-fulfillment': true,
-    'system-rbac': true,
   });
   const [mobile, setMobile] = useState(false);
   const [query, setQuery] = useState('');
@@ -525,7 +524,7 @@ export function App() {
         </button>
 
         <div className="sidebar-workspace-label">
-          KHÔNG GIAN QUẢN TRỊ ({allPages.length})
+          KHÔNG GIAN QUẢN TRỊ
         </div>
 
         <nav className="mld-nav" aria-label="Các phân hệ quản trị">
