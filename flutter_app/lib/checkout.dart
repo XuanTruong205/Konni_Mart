@@ -116,12 +116,13 @@ class _CheckoutPageState extends State<CheckoutPage> {
     if (mounted && scheduled) await _run(_loadAreas);
   }
 
+  String get deliveryAddress =>
+      str(addressCheck?['address'] ?? address.text.trim());
+
   Json _recipient({required bool forOrder}) => {
         'name': name.text.trim(),
         'phone': number,
-        'address': forOrder && pickup
-            ? ''
-            : str(addressCheck?['address'] ?? address.text.trim()),
+        'address': forOrder && pickup ? '' : deliveryAddress,
         if (forOrder) 'note': note.text.trim(),
         if (!forOrder) ...{'area': area, 'branch': branch},
       };
@@ -501,8 +502,12 @@ class _CheckoutPageState extends State<CheckoutPage> {
             subtitle: Text(pickup
                 ? 'Nhận tại cửa hàng'
                 : [
-                    str(addressCheck?['address'] ?? address.text.trim()),
-                    if (zone.isNotEmpty) zone,
+                    deliveryAddress,
+                    if (zone.isNotEmpty &&
+                        !deliveryAddress
+                            .toLowerCase()
+                            .contains(zone.toLowerCase()))
+                      zone,
                     for (final row in slots)
                       if (row['id'] == slot)
                         '${_dayLabel(day)} · ${_slotLabel(row)}',
@@ -713,7 +718,8 @@ class _CheckoutPageState extends State<CheckoutPage> {
             ),
           const Divider(),
           _amount('Tạm tính', integer(quote!['subtotal'])),
-          _amount('Giảm giá', -integer(quote!['discount'])),
+          if (integer(quote!['discount']) > 0)
+            _amount('Giảm giá', -integer(quote!['discount'])),
           _amount('Phí giao hàng', integer(quote!['shipping'])),
           _amount('Tổng COD dự kiến', integer(quote!['total'])),
           if (previousTotal != null &&

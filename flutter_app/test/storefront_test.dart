@@ -163,6 +163,7 @@ void main() {
     await tester.tap(find.text('Kiểm tra phí và tổng tiền'));
     await tester.pumpAndSettle();
     expect(find.text('Đặt hàng · 45.000 ₫'), findsOneWidget);
+    expect(find.text('Giảm giá'), findsNothing);
     expect(sent, 0);
     await tester.tap(find.text('Đặt hàng · 45.000 ₫'));
     await tester.pumpAndSettle();
