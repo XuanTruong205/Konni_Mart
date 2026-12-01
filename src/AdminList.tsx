@@ -63,23 +63,6 @@ const MODULE_BLUEPRINTS: Record<string, ModuleBlueprint> = {
       { label: 'Tổng giá trị đặt', value: formatMoneyVnd(sumCol(items, 'agreed_payable_vnd')) },
     ],
   },
-  'Soạn hàng & Cân ký': {
-    path: 'picking-queue',
-    roles: ['Owner', 'QL Chi nhánh', 'Soạn hàng', 'Thủ kho'],
-    guardrail: 'Hàng cân ký nhẹ hơn <= 5% tự tính theo gram thực tế; vượt trần phụ thu 10.000 ₫ phải chờ khách xác nhận.',
-    primaryAction: 'Quy chuẩn cân ký & thay món',
-    actionFields: [
-      'Ưu tiên nhặt lô có hạn dùng gần nhất còn đủ điều kiện bán (FEFO)',
-      'Nhập khối lượng gram thực cân cho các dòng hàng sale_mode = weight',
-      'Chặn chuyển sang Đã đóng gói (packed) khi còn dòng pending_resolution',
-    ],
-    computeKpis: (items) => [
-      { label: 'Đơn trong luồng kho', value: numFmt.format(items.length) },
-      { label: 'Đang nhặt hàng', value: numFmt.format(items.filter((r) => r.fulfillment_status === 'picking').length), tone: 'amber' },
-      { label: 'Chờ khách xác nhận', value: numFmt.format(items.filter((r) => r.fulfillment_status === 'awaiting_customer').length), tone: 'danger' },
-      { label: 'Đã đóng gói chờ giao', value: numFmt.format(items.filter((r) => r.fulfillment_status === 'packed').length), tone: 'emerald' },
-    ],
-  },
   'Giao vận': {
     path: 'shipments',
     roles: ['Owner', 'QL Chi nhánh', 'Thủ kho', 'Shipper'],
@@ -407,8 +390,7 @@ export function AdminList({
   const endpointPath = blueprint?.path ?? 'orders';
   const isOrderClaimableView =
     endpointPath === 'orders' ||
-    endpointPath === 'sla-queue' ||
-    endpointPath === 'picking-queue';
+    endpointPath === 'sla-queue';
 
   const [offset, setOffset] = useState(0);
   const [reload, setReload] = useState(0);

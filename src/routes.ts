@@ -2,7 +2,6 @@ export const PAGE_TO_PATH: Record<string, string> = {
   'Tổng quan': '/',
   'Trung tâm SLA & Cảnh báo': '/sla-alerts',
   'Đơn hàng': '/orders',
-  'Soạn hàng & Cân ký': '/orders/picking',
   'Giao vận': '/shipping/shipments',
   'Vùng giao & Khung giờ': '/shipping/zones-slots',
   'Sản phẩm & kho': '/catalog/products',
@@ -57,6 +56,10 @@ export function parseAdminLocation(rawPathname: string): ParsedAdminRoute {
 
   if (pathname === '/login') {
     return { isLogin: true, page: 'Tổng quan', orderId: null, notFound: false };
+  }
+
+  if (pathname === '/orders/picking') {
+    return { isLogin: false, page: 'Đơn hàng', orderId: null, notFound: false };
   }
 
   const direct = PATH_TO_PAGE[pathname];

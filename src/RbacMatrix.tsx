@@ -132,14 +132,8 @@ const MATRIX_ROWS: MatrixRow[] = [
   {
     domain: 'Đơn hàng & Giao vận',
     module: 'Đơn hàng',
-    sensitiveRule: 'Tách biệt 3 con số Đặt / Thực giao / Thực thu & khóa phiên bản 409',
-    perms: { owner: 'full', branch_manager: 'full', cashier: 'read', picker: 'read', warehouse: 'read', shipper: 'none', cskh: 'write', accountant: 'read', content_editor: 'none' },
-  },
-  {
-    domain: 'Đơn hàng & Giao vận',
-    module: 'Soạn hàng & Cân ký',
-    sensitiveRule: 'Chặn đóng gói khi vượt dung sai cân ký hoặc dòng must_have thiếu hàng',
-    perms: { owner: 'full', branch_manager: 'full', cashier: 'none', picker: 'write', warehouse: 'write', shipper: 'none', cskh: 'read', accountant: 'none', content_editor: 'none' },
+    sensitiveRule: 'Tách biệt 3 con số Đặt / Thực giao / Thực thu, cân ký thực tế & khóa phiên bản 409',
+    perms: { owner: 'full', branch_manager: 'full', cashier: 'read', picker: 'write', warehouse: 'write', shipper: 'none', cskh: 'write', accountant: 'read', content_editor: 'none' },
   },
   {
     domain: 'Đơn hàng & Giao vận',

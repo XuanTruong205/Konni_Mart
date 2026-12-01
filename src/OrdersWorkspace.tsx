@@ -582,9 +582,9 @@ export function OrdersWorkspace({
           <button
             type="button"
             className="oms-btn primary"
-            onClick={() => onOpenModule('Soạn hàng & Cân ký')}
+            onClick={() => onOpenModule('Giao vận')}
           >
-            Bàn Soạn &amp; Cân ký
+            Điều phối Giao vận
           </button>
         </div>
       </header>

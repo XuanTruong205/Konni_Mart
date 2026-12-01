@@ -53,10 +53,10 @@ const navSections: NavSection[] = [
     heading: 'ĐƠN HÀNG & GIAO VẬN',
     items: [
       {
-        id: 'orders-fulfillment',
-        label: 'Quản lý Đơn & Soạn hàng',
+        id: 'orders',
+        label: 'Đơn hàng',
         icon: 'orders',
-        children: ['Đơn hàng', 'Soạn hàng & Cân ký'],
+        page: 'Đơn hàng',
       },
       {
         id: 'shipping-ops',
@@ -262,7 +262,6 @@ function ChevronIcon({ open }: { open: boolean }) {
 const pageDescriptions: Record<string, string> = {
   'Trung tâm SLA & Cảnh báo': 'Giám sát tập trung đơn COD sát hạn 10 phút, đơn chờ khách xác nhận lệch cân ký và yêu cầu hủy khẩn.',
   'Đơn hàng': 'Theo dõi đơn hàng đa kênh theo 5 trục trạng thái độc lập và đối chiếu 3 giá trị Đặt / Thực giao / Thực thu.',
-  'Soạn hàng & Cân ký': 'Điều phối nhặt hàng chuẩn FEFO, kiểm soát dung sai cân ký -5% và trạng thái chờ khách xác nhận thay món.',
   'Giao vận': 'Quản lý các chuyến giao đi, giao lại, thu hồi hàng hoàn và hạn mức tiền mặt COD shipper đang giữ.',
   'Vùng giao & Khung giờ': 'Thiết lập phạm vi phường/quận phục vụ, biểu phí giao hàng, ngưỡng Freeship và trần đơn mỗi khung giờ.',
   'Sản phẩm & kho': 'Hồ sơ chi tiết SKU, chế độ bảo quản mát/đông lạnh, quy tắc thay thế mặt hàng nhạy cảm và tồn khả dụng.',
@@ -287,7 +286,7 @@ const pageDescriptions: Record<string, string> = {
   'Kỳ kế toán & Khóa sổ': 'Quản lý đóng/mở kỳ kế toán chi nhánh nhằm bảo vệ toàn vẹn số liệu doanh thu sau chốt sổ.',
   'Chi nhánh & Ngưỡng SLA': 'Cấu hình thông tin cửa hàng, trạng thái mở nhận đơn Online và các ngưỡng SLA / dung sai vận hành.',
   'Nhân viên & quyền': 'Quản lý tài khoản nhân sự, phân quyền vai trò theo từng chi nhánh và thu hồi phiên đăng nhập từ xa.',
-  'Ma trận Phân quyền (RBAC)': 'Bảng phân quyền chi tiết các vai trò vận hành trên toàn bộ 30 phân hệ, hạn mức phê duyệt và quyền dữ liệu nhạy cảm.',
+  'Ma trận Phân quyền (RBAC)': 'Bảng phân quyền chi tiết các vai trò vận hành trên toàn bộ 29 phân hệ, hạn mức phê duyệt và quyền dữ liệu nhạy cảm.',
   'Nhật ký hoạt động': 'Nhật ký kiểm toán hệ thống (Audit Logs) lưu vết toàn bộ thao tác nhạy cảm của nhân sự theo thời gian thực.',
 };
 
@@ -334,9 +333,7 @@ export function App() {
       return resolved;
     });
   }, []);
-  const [expanded, setExpanded] = useState<Record<string, boolean>>({
-    'orders-fulfillment': true,
-  });
+  const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const [mobile, setMobile] = useState(false);
   const [query, setQuery] = useState('');
   const [notifOpen, setNotifOpen] = useState(false);
@@ -419,6 +416,11 @@ export function App() {
         setRouteState(parseAdminLocation('/login'));
       }
       document.title = 'Đăng nhập — Konni Mart Admin';
+      return;
+    }
+
+    if (window.location.pathname.replace(/\/+$/, '') === '/orders/picking') {
+      navigateToPath('/orders?oms_tab=picking', true);
       return;
     }
 
