@@ -290,4 +290,57 @@ describe('Storefront /api/v1 trên PostgreSQL cách ly', { skip: !isolatedDataba
     }
   });
 
+  it('chỉ chủ đơn đã giao được xác nhận nhận hàng và giữ riêng trạng thái COD', async () => {
+    process.env.KONNI_SCHEDULED_DELIVERY = '0';
+    let id;
+    const productId = 'sku-ca-rot-500g';
+    try {
+      const bootstrap = () => fetch(baseUrl + '/api/v1/sessions/bootstrap', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}',
+      }).then(response => response.json());
+      const { sessionToken } = await bootstrap();
+      const headers = {
+        Authorization: 'Bearer ' + sessionToken, 'Content-Type': 'application/json',
+        'X-Contract-Version': '1', 'Idempotency-Key': randomUUID(),
+      };
+      const post = (path, body, authHeaders = headers) => fetch(baseUrl + path, {
+        method: 'POST', headers: authHeaders, body: JSON.stringify(body),
+      });
+      const input = {
+        branchId: 'konni-main', items: [{ productId, qty: 1 }], fulfillmentMethod: 'counter_pickup',
+      };
+      const quote = await post('/api/v1/checkout/quote', input);
+      assert.equal(quote.status, 200);
+      const created = await post('/api/v1/orders', {
+        ...input, expectedFingerprint: (await quote.json()).fingerprint,
+        recipient: { name: 'Khách nghiệm thu', phone: '0912345678' },
+      });
+      assert.equal(created.status, 201);
+      id = (await created.json()).id;
+      const confirmPath = '/api/v1/orders/' + id + '/confirm-receipt';
+      assert.equal((await post(confirmPath, {})).status, 409);
+      await pool.query("UPDATE public.orders SET order_status='confirmed', fulfillment_status='delivered' WHERE id=$1", [id]);
+      const { sessionToken: secondToken } = await bootstrap();
+      const unauthorized = await post(confirmPath, {}, { ...headers, Authorization: 'Bearer ' + secondToken });
+      assert.equal(unauthorized.status, 404);
+      const results = await Promise.all([post(confirmPath, {}), post(confirmPath, {})]);
+      for (const response of results) {
+        assert.equal(response.status, 200);
+        const order = await response.json();
+        assert.equal(order.statuses.order, 'completed');
+        assert.equal(order.statuses.payment, 'unpaid');
+        assert.equal(order.statuses.codReconciliation, 'pending_collection');
+        assert.equal(order.history.filter((entry) => entry.status === 'completed').length, 1);
+      }
+    } finally {
+      if (id) {
+        await pool.query("UPDATE public.branch_products SET reserved_qty=reserved_qty-1 WHERE branch_id='konni-main' AND product_id=$1", [productId]);
+        await pool.query('DELETE FROM public.stock_movements WHERE reference_id=$1', [id]);
+        await pool.query('DELETE FROM public.outbox_events WHERE aggregate_id=$1', [id]);
+        await pool.query('DELETE FROM public.orders WHERE id=$1', [id]);
+      }
+      process.env.KONNI_SCHEDULED_DELIVERY = '1';
+    }
+  });
+
 });

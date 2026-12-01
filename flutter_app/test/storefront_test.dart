@@ -293,6 +293,76 @@ void main() {
     expect(submits, 1);
   });
 
+  test('Mua ngay giữ nguyên cả món cùng SKU đã có trong giỏ', () async {
+    final shop = Shop(StoreApi(
+        base: endpoint,
+        client: MockClient((request) async {
+          if (request.url.path.endsWith('/catalog'))
+            return json(exampleCatalog);
+          if (request.url.path.endsWith('/bootstrap'))
+            return json({'token': 'test-guest'});
+          final body = object(jsonDecode(request.body));
+          expect(rows(body['items']).single['qty'], 1);
+          return json({'id': 'KM261201-4'}, 201);
+        })));
+    await shop.initialize();
+    await shop.setQuantity('milk', 2);
+    const buyNow = ('milk', 1);
+    final order = await shop
+        .place({'items': shop.checkoutItems(buyNow: buyNow)}, buyNow: buyNow);
+    expect(orderId(order), 'KM261201-4');
+    expect(shop.cart, {'milk': 2});
+  });
+
+  test('Khôi phục checkout một phần chỉ bỏ món đã chọn', () async {
+    String? key;
+    final twoProducts = {
+      ...exampleCatalog,
+      'products': [
+        ...rows(exampleCatalog['products']),
+        {
+          'id': 'bread',
+          'name': 'Bánh mì',
+          'price_vnd': 65000,
+          'stock': 6,
+        }
+      ],
+    };
+    final client = MockClient((request) async {
+      final path = request.url.path;
+      if (path.endsWith('/catalog')) return json(twoProducts);
+      if (path.endsWith('/bootstrap')) return json({'token': 'test-guest'});
+      if (path.endsWith('/orders')) {
+        key = request.headers['idempotency-key'];
+        final body = object(jsonDecode(request.body));
+        expect(rows(body['items']).single['productId'], 'milk');
+        throw http.ClientException('response lost');
+      }
+      expect(path, '/api/v1/order-requests/$key');
+      return json({
+        'status': 'completed',
+        'order': {'id': 'KM261201-5'}
+      });
+    });
+    final shop = Shop(StoreApi(base: endpoint, client: client));
+    await shop.initialize();
+    await shop.setQuantity('milk', 2);
+    await shop.setQuantity('bread', 1);
+    await shop.selectCartItems(['bread'], false);
+    final selected = shop.selectedCartIds;
+    expect(selected, {'milk'});
+    await expectLater(
+        shop.place({'items': shop.checkoutItems(selected: selected)},
+            selected: selected),
+        throwsA(isA<ApiError>()));
+
+    final restored = Shop(StoreApi(base: endpoint, client: client));
+    await restored.initialize();
+    expect(orderId(restored.lastOrder ?? {}), 'KM261201-5');
+    expect(restored.cart, {'bread': 1});
+    expect(restored.selectedCartIds, isEmpty);
+  });
+
   test('Gửi lại khi máy chủ chưa nhận và giữ cùng khóa và nội dung', () async {
     String? key;
     String? body;

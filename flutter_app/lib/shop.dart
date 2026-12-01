@@ -16,6 +16,7 @@ class Shop extends ChangeNotifier {
   final Map<String, int> cart = {};
   final Set<String> favorites = {};
   final Set<String> mustHave = {};
+  final Set<String> uncheckedCartItems = {};
   String coupon = '';
   SharedPreferences? _preferences;
   Json? pending;
@@ -33,13 +34,32 @@ class Shop extends ChangeNotifier {
   int get subtotal => cart.entries.fold(
       0, (sum, line) => sum + (product(line.key)?.price ?? 0) * line.value);
 
-  List<Json> get items => [
-        for (final line in cart.entries)
+  Set<String> get selectedCartIds =>
+      cart.keys.where((id) => !uncheckedCartItems.contains(id)).toSet();
+
+  bool get checkoutLocked =>
+      pending != null || ordering || restoring || unavailablePending != null;
+
+  Map<String, int> checkoutQuantities(
+      {Set<String>? selected, (String, int)? buyNow}) {
+    if (buyNow != null) return {buyNow.$1: buyNow.$2};
+    return {
+      for (final line in cart.entries)
+        if (selected == null || selected.contains(line.key))
+          line.key: line.value
+    };
+  }
+
+  List<Json> get items => checkoutItems();
+
+  List<Json> checkoutItems({Set<String>? selected, (String, int)? buyNow}) => [
+        for (final line
+            in checkoutQuantities(selected: selected, buyNow: buyNow).entries)
           {
             'productId': line.key,
             'qty': line.value,
             'quantity': line.value,
-            'isMustHave': mustHave.contains(line.key),
+            'isMustHave': buyNow == null && mustHave.contains(line.key),
           },
       ];
 
@@ -55,6 +75,9 @@ class Shop extends ChangeNotifier {
           .map((line) => MapEntry(line.key, integer(line.value))));
       favorites.addAll(_preferences?.getStringList('konni.favorites') ?? []);
       mustHave.addAll(_preferences?.getStringList('konni.must-have') ?? []);
+      uncheckedCartItems.addAll(
+          (_preferences?.getStringList('konni.cart-unchecked') ?? [])
+              .where(cart.containsKey));
       coupon = _preferences?.getString('konni.coupon') ?? '';
     } catch (_) {
       // A corrupted local preference must not prevent public catalog access.
@@ -124,6 +147,21 @@ class Shop extends ChangeNotifier {
   Future<void> _saveCart() async {
     await _preferences?.setString('konni.cart', jsonEncode(cart));
     await _preferences?.setStringList('konni.must-have', mustHave.toList());
+    await _preferences?.setStringList(
+        'konni.cart-unchecked', uncheckedCartItems.toList());
+  }
+
+  Future<void> selectCartItems(Iterable<String> ids, bool selected) async {
+    if (checkoutLocked) return;
+    for (final id in ids.where(cart.containsKey)) {
+      if (selected) {
+        uncheckedCartItems.remove(id);
+      } else {
+        uncheckedCartItems.add(id);
+      }
+    }
+    notifyListeners();
+    await _saveCart();
   }
 
   Future<void> setQuantity(String id, int quantity) async {
@@ -132,6 +170,7 @@ class Shop extends ChangeNotifier {
     if (quantity <= 0) {
       cart.remove(id);
       mustHave.remove(id);
+      uncheckedCartItems.remove(id);
     } else if (quantity <= limit || quantity < (cart[id] ?? 0)) {
       cart[id] = quantity;
     }
@@ -187,14 +226,17 @@ class Shop extends ChangeNotifier {
     return added;
   }
 
-  Future<Json> place(Json body) async {
+  Future<Json> place(Json body,
+      {Set<String>? selected, (String, int)? buyNow}) async {
     if (pending != null ||
         ordering ||
         restoring ||
         unavailablePending != null) {
       throw const ApiError('Hãy kiểm tra yêu cầu đặt hàng đang chờ trước.');
     }
-    if (cart.isEmpty || jsonEncode(rows(body['items'])) != jsonEncode(items)) {
+    final current = checkoutItems(selected: selected, buyNow: buyNow);
+    if (current.isEmpty ||
+        jsonEncode(rows(body['items'])) != jsonEncode(current)) {
       throw const ApiError('Giỏ hàng đã thay đổi. Hãy kiểm tra lại báo giá.');
     }
     ordering = true;
@@ -206,6 +248,7 @@ class Shop extends ChangeNotifier {
         'version': 1,
         'key': requestKey(),
         'owner': owner,
+        'fromCart': buyNow == null,
         'body': body
       };
       await api.storage.write(key: _pendingKey, value: jsonEncode(intent));
@@ -266,12 +309,17 @@ class Shop extends ChangeNotifier {
   Future<void> _finish(Json order) async {
     lastOrder = order;
     checkoutDraft = null;
-    for (final line in rows(object(pending?['body'])['items'])) {
-      final id = str(line['productId']);
-      cart.remove(id);
-      mustHave.remove(id);
+    if (pending?['fromCart'] != false) {
+      for (final line in rows(object(pending?['body'])['items'])) {
+        final id = str(line['productId']);
+        if (cart[id] == integer(line['qty'] ?? line['quantity'])) {
+          cart.remove(id);
+          mustHave.remove(id);
+          uncheckedCartItems.remove(id);
+        }
+      }
+      await _saveCart();
     }
-    await _saveCart();
     await api.storage.delete(key: _pendingKey);
     pending = null;
     recoveryError = null;
@@ -340,6 +388,7 @@ class Shop extends ChangeNotifier {
     cart.clear();
     favorites.clear();
     mustHave.clear();
+    uncheckedCartItems.clear();
     coupon = '';
     await _saveCart();
     await _preferences?.remove('konni.favorites');

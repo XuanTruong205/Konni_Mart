@@ -184,122 +184,200 @@ class CartPage extends StatelessWidget {
   const CartPage({super.key, required this.shop, required this.browse});
   final Shop shop;
   final VoidCallback browse;
+
   @override
-  Widget build(BuildContext context) =>
-      ListView(padding: const EdgeInsets.all(16), children: [
-        PendingOrderCard(shop: shop),
-        if (shop.cart.isEmpty && shop.lastOrder != null && shop.pending == null)
-          Card(
-              child: ListTile(
-            title: const Text('Theo dõi đơn vừa đặt'),
-            subtitle: Text(orderId(shop.lastOrder!)),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () => Navigator.of(context).push<void>(MaterialPageRoute(
-              builder: (_) => OrderDetailPage(
-                  shop: shop,
-                  id: orderId(shop.lastOrder!),
-                  initial: shop.lastOrder),
-            )),
-          )),
-        if (shop.cart.isEmpty) ...[
-          const Padding(
-              padding: EdgeInsets.all(18),
-              child: Text('Giỏ hàng đang trống.', textAlign: TextAlign.center)),
-          OutlinedButton(onPressed: browse, child: const Text('Đi chợ')),
-        ] else ...[
-          for (final line in shop.cart.entries)
-            if (shop.product(line.key) case final Product product)
-              Card(
-                  child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 10),
-                      child: Column(children: [
-                        ListTile(
-                            title: Text(product.name),
-                            subtitle:
-                                Text('${product.unit} · ${vnd(product.price)}'),
-                            leading: SizedBox(
-                                width: 46,
-                                height: 46,
-                                child: ProductImage(src: product.image)),
-                            onTap: () => pushProduct(context, shop, product)),
-                        if (line.value > product.stock)
-                          const Text(
-                              'Giảm số lượng theo tồn kho trước khi đặt.'),
-                        QuantityControl(shop: shop, product: product),
-                        CheckboxListTile(
-                            dense: true,
-                            title: const Text('Món bắt buộc'),
-                            value: shop.mustHave.contains(product.id),
-                            onChanged: shop.pending == null
-                                ? (value) => shop.toggleMustHave(
-                                    product.id, value ?? false)
-                                : null),
-                      ])))
-            else
-              ListTile(
-                  title: const Text('Sản phẩm hiện không bán'),
-                  subtitle: Text(line.key),
-                  trailing: TextButton(
-                      onPressed: shop.pending == null
-                          ? () => shop.setQuantity(line.key, 0)
+  Widget build(BuildContext context) {
+    final selected = shop.selectedCartIds;
+    final allSelected = selected.length == shop.cart.length;
+    final lines = shop.checkoutQuantities(selected: selected);
+    final available = lines.entries
+        .every((entry) => entry.value <= (shop.product(entry.key)?.stock ?? 0));
+    final subtotal = lines.entries.fold(
+        0,
+        (sum, entry) =>
+            sum + (shop.product(entry.key)?.price ?? 0) * entry.value);
+    final theme = Theme.of(context);
+    final enabled = !shop.checkoutLocked &&
+        shop.catalog?.acceptingOrders == true &&
+        selected.isNotEmpty &&
+        available;
+
+    return Scaffold(
+      body: RefreshIndicator(
+        onRefresh: shop.refresh,
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+          children: [
+            PendingOrderCard(shop: shop),
+            if (shop.cart.isEmpty) ...[
+              if (shop.lastOrder case final Json order)
+                ListTile(
+                  title: const Text('Theo dõi đơn vừa đặt'),
+                  subtitle: Text(orderId(order)),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () =>
+                      Navigator.of(context).push<void>(MaterialPageRoute(
+                    builder: (_) => OrderDetailPage(
+                        shop: shop, id: orderId(order), initial: order),
+                  )),
+                ),
+              const SizedBox(height: 32),
+              const Center(child: Text('Giỏ hàng đang trống.')),
+              const SizedBox(height: 12),
+              OutlinedButton(onPressed: browse, child: const Text('Đi chợ')),
+            ] else ...[
+              Row(children: [
+                Checkbox(
+                  tristate: true,
+                  value: selected.isEmpty
+                      ? false
+                      : allSelected
+                          ? true
                           : null,
-                      child: const Text('Bỏ món'))),
-          ListTile(
-              contentPadding: EdgeInsets.zero,
-              title: const Text('Mã ưu đãi'),
-              subtitle:
-                  Text(shop.coupon.isEmpty ? 'Chưa áp dụng' : shop.coupon),
-              trailing: TextButton(
-                  onPressed: shop.pending != null
+                  semanticLabel: 'Chọn tất cả sản phẩm',
+                  onChanged: shop.checkoutLocked
                       ? null
-                      : () async {
-                          var coupon = shop.coupon;
-                          final value = await showDialog<String>(
-                              context: context,
-                              builder: (context) => AlertDialog(
-                                    title: const Text('Nhập mã ưu đãi'),
-                                    content: TextFormField(
-                                        initialValue: coupon,
-                                        decoration: const InputDecoration(
-                                            labelText: 'Mã ưu đãi'),
-                                        onChanged: (value) => coupon = value),
-                                    actions: [
-                                      TextButton(
-                                          onPressed: () =>
-                                              Navigator.pop(context, ''),
-                                          child: const Text('Bỏ mã')),
-                                      FilledButton(
-                                          onPressed: () =>
-                                              Navigator.pop(context, coupon),
-                                          child: const Text('Lưu'))
-                                    ],
-                                  ));
-                          if (value != null) await shop.setCoupon(value);
-                        },
-                  child: const Text('Đổi mã'))),
-          ListTile(
-              contentPadding: EdgeInsets.zero,
-              title: const Text('Tạm tính'),
-              trailing: Text(vnd(shop.subtotal))),
-          const Text('Phí giao và ưu đãi được tính khi kiểm tra đơn.'),
-          const SizedBox(height: 12),
-          FilledButton(
-            onPressed: shop.pending != null ||
-                    shop.unavailablePending != null ||
-                    shop.ordering ||
-                    shop.restoring ||
-                    shop.catalog?.acceptingOrders != true ||
-                    shop.cart.entries.any((line) =>
-                        line.value > (shop.product(line.key)?.stock ?? 0))
-                ? null
-                : () => Navigator.push<bool>(
-                    context,
-                    MaterialPageRoute(
-                        builder: (_) => CheckoutPage(shop: shop))),
-            child: const Text('Tiếp tục đặt hàng'),
-          ),
-        ],
-      ]);
+                      : (_) =>
+                          shop.selectCartItems(shop.cart.keys, !allSelected),
+                ),
+                Expanded(
+                    child:
+                        Text('Chọn tất cả', style: theme.textTheme.titleSmall)),
+                Text('${selected.length}/${shop.cart.length} món',
+                    style: theme.textTheme.bodySmall),
+              ]),
+              const Divider(height: 1),
+              for (final line in shop.cart.entries) ...[
+                if (shop.product(line.key) case final Product product)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Checkbox(
+                              value: selected.contains(line.key),
+                              semanticLabel: 'Chọn ${product.name}',
+                              onChanged: shop.checkoutLocked
+                                  ? null
+                                  : (value) => shop.selectCartItems(
+                                      [line.key], value == true)),
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(10),
+                            child: SizedBox(
+                                width: 54,
+                                height: 54,
+                                child: ProductImage(src: product.image)),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                              child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                InkWell(
+                                  onTap: () =>
+                                      pushProduct(context, shop, product),
+                                  child: Text(product.name,
+                                      style: theme.textTheme.titleSmall),
+                                ),
+                                if (product.unit.isNotEmpty)
+                                  Text(product.unit,
+                                      style: theme.textTheme.bodySmall),
+                                const SizedBox(height: 6),
+                                Text(vnd(product.price),
+                                    style: theme.textTheme.titleSmall
+                                        ?.copyWith(color: brand)),
+                                if (line.value > product.stock)
+                                  Text(
+                                      product.stock == 0
+                                          ? 'Món đã hết hàng'
+                                          : 'Chỉ còn ${product.stock} phần',
+                                      style: TextStyle(
+                                          color: theme.colorScheme.error)),
+                                QuantityControl(shop: shop, product: product),
+                                CheckboxListTile(
+                                  contentPadding: EdgeInsets.zero,
+                                  dense: true,
+                                  controlAffinity:
+                                      ListTileControlAffinity.leading,
+                                  title: const Text('Món bắt buộc'),
+                                  value: shop.mustHave.contains(product.id),
+                                  onChanged: shop.checkoutLocked
+                                      ? null
+                                      : (value) => shop.toggleMustHave(
+                                          product.id, value == true),
+                                ),
+                              ])),
+                        ]),
+                  )
+                else
+                  ListTile(
+                    title: const Text('Sản phẩm hiện không bán'),
+                    leading: Checkbox(
+                      value: selected.contains(line.key),
+                      semanticLabel: 'Chọn sản phẩm ngừng bán',
+                      onChanged: shop.checkoutLocked
+                          ? null
+                          : (value) =>
+                              shop.selectCartItems([line.key], value == true),
+                    ),
+                    trailing: TextButton(
+                        onPressed: shop.checkoutLocked
+                            ? null
+                            : () => shop.setQuantity(line.key, 0),
+                        child: const Text('Bỏ món')),
+                  ),
+                const Divider(height: 1),
+              ],
+              if (!available)
+                Padding(
+                  padding: const EdgeInsets.only(top: 12),
+                  child: Text(
+                      'Giảm số lượng hoặc bỏ chọn món hết hàng để tiếp tục.',
+                      style: TextStyle(color: theme.colorScheme.error)),
+                ),
+            ],
+          ],
+        ),
+      ),
+      bottomNavigationBar: shop.cart.isEmpty
+          ? null
+          : Material(
+              color: Colors.white,
+              child: Container(
+                padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+                decoration: BoxDecoration(
+                    border: Border(top: BorderSide(color: theme.dividerColor))),
+                child: Row(children: [
+                  Expanded(
+                      child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text('Tạm tính'),
+                      Text(vnd(subtotal),
+                          style: theme.textTheme.titleMedium?.copyWith(
+                              color: brand, fontWeight: FontWeight.w800)),
+                    ],
+                  )),
+                  const SizedBox(width: 12),
+                  Flexible(
+                      child: FilledButton(
+                    onPressed: enabled
+                        ? () =>
+                            Navigator.of(context).push<void>(MaterialPageRoute(
+                              builder: (_) =>
+                                  CheckoutPage(shop: shop, selected: selected),
+                            ))
+                        : null,
+                    child: Text('Mua hàng (${selected.length})',
+                        textAlign: TextAlign.center),
+                  )),
+                ]),
+              ),
+            ),
+    );
+  }
 }
 
 class AccountPage extends StatelessWidget {

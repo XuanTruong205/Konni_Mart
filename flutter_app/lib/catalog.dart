@@ -3,6 +3,7 @@
 import 'package:flutter/material.dart';
 
 import 'api.dart';
+import 'checkout.dart';
 import 'shop.dart';
 
 const brand = Color(0xffc8102e);
@@ -397,13 +398,65 @@ class ProductPage extends StatefulWidget {
 }
 
 class _ProductPageState extends State<ProductPage> {
+  Future<void> _buyNow(Product product) async {
+    var quantity = 1;
+    final selected = await showModalBottomSheet<int>(
+      context: context,
+      showDragHandle: true,
+      builder: (context) => StatefulBuilder(
+          builder: (context, update) => SafeArea(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 4, 20, 16),
+                  child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Text(product.name,
+                            style: Theme.of(context).textTheme.titleLarge),
+                        if (product.unit.isNotEmpty) Text(product.unit),
+                        const SizedBox(height: 8),
+                        Row(children: [
+                          const Expanded(child: Text('Số lượng')),
+                          IconButton(
+                              tooltip: 'Giảm số lượng',
+                              onPressed: quantity > 1
+                                  ? () => update(() => quantity--)
+                                  : null,
+                              icon: const Icon(Icons.remove_circle_outline)),
+                          Text('$quantity',
+                              style: Theme.of(context).textTheme.titleMedium),
+                          IconButton(
+                              tooltip: 'Tăng số lượng',
+                              onPressed: quantity < product.stock
+                                  ? () => update(() => quantity++)
+                                  : null,
+                              icon: const Icon(Icons.add_circle_outline)),
+                        ]),
+                        const SizedBox(height: 8),
+                        FilledButton(
+                            onPressed: () => Navigator.pop(context, quantity),
+                            child: Text(
+                                'Tiếp tục · ${vnd(product.price * quantity)}')),
+                      ]),
+                ),
+              )),
+    );
+    if (!mounted || selected == null || widget.shop.checkoutLocked) return;
+    await Navigator.of(context).push<void>(MaterialPageRoute(
+      builder: (_) =>
+          CheckoutPage(shop: widget.shop, buyNow: (product.id, selected)),
+    ));
+  }
+
   late final reviews = widget.shop.api
       .request('/products/${Uri.encodeComponent(widget.product.id)}/reviews');
   @override
   Widget build(BuildContext context) => ListenableBuilder(
       listenable: widget.shop,
       builder: (context, _) {
-        final item = widget.shop.product(widget.product.id) ?? widget.product;
+        final current = widget.shop.product(widget.product.id);
+        final inCatalog = current != null;
+        final item = current ?? widget.product;
         return Scaffold(
           appBar: AppBar(title: const Text('Chi tiết sản phẩm'), actions: [
             IconButton(
@@ -464,10 +517,45 @@ class _ProductPageState extends State<ProductPage> {
                   ]);
                 }),
           ]),
-          bottomNavigationBar: SafeArea(
-              child: Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 6, 16, 10),
-                  child: QuantityControl(shop: widget.shop, product: item))),
+          bottomNavigationBar: Material(
+            color: Colors.white,
+            child: SafeArea(
+                top: false,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 10),
+                  child: Row(children: [
+                    Expanded(
+                        child: OutlinedButton(
+                      onPressed: widget.shop.checkoutLocked ||
+                              !inCatalog ||
+                              (widget.shop.cart[item.id] ?? 0) >= item.stock
+                          ? null
+                          : () async {
+                              await widget.shop.setQuantity(item.id,
+                                  (widget.shop.cart[item.id] ?? 0) + 1);
+                              if (context.mounted)
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(
+                                      content: Text('Đã thêm vào giỏ')),
+                                );
+                            },
+                      child: const Text('Thêm vào giỏ',
+                          textAlign: TextAlign.center),
+                    )),
+                    const SizedBox(width: 10),
+                    Expanded(
+                        child: FilledButton(
+                      onPressed: !inCatalog ||
+                              widget.shop.checkoutLocked ||
+                              item.stock < 1 ||
+                              widget.shop.catalog?.acceptingOrders != true
+                          ? null
+                          : () => _buyNow(item),
+                      child: const Text('Mua ngay'),
+                    )),
+                  ]),
+                )),
+          ),
         );
       });
 }

@@ -12,8 +12,12 @@ import 'shop.dart';
 const _recipientKey = 'konni.saved-recipient';
 
 class CheckoutPage extends StatefulWidget {
-  const CheckoutPage({super.key, required this.shop});
+  const CheckoutPage(
+      {super.key, required this.shop, this.selected, this.buyNow})
+      : assert(selected == null || buyNow == null);
   final Shop shop;
+  final Set<String>? selected;
+  final (String, int)? buyNow;
 
   @override
   State<CheckoutPage> createState() => _CheckoutPageState();
@@ -25,6 +29,8 @@ class _CheckoutPageState extends State<CheckoutPage> {
   final phone = TextEditingController();
   final address = TextEditingController();
   final note = TextEditingController();
+  final promo = TextEditingController();
+  bool completed = false;
 
   bool pickup = false;
   bool remember = false;
@@ -48,8 +54,10 @@ class _CheckoutPageState extends State<CheckoutPage> {
   Shop get shop => widget.shop;
   bool get scheduled => integer(shop.catalog?.delivery['contractVersion']) == 1;
   bool get pending => shop.pending != null || shop.unavailablePending != null;
+  Map<String, int> get quantities =>
+      shop.checkoutQuantities(selected: widget.selected, buyNow: widget.buyNow);
   bool get byWeight =>
-      shop.cart.keys.any((id) => shop.product(id)?.byWeight == true);
+      quantities.keys.any((id) => shop.product(id)?.byWeight == true);
   String get branch => shop.catalog?.branchId ?? '';
   String get zone =>
       areas
@@ -72,6 +80,7 @@ class _CheckoutPageState extends State<CheckoutPage> {
   @override
   void initState() {
     super.initState();
+    if (widget.buyNow == null) promo.text = shop.coupon;
     final draft = shop.checkoutDraft;
     if (draft != null) {
       pickup = draft['pickup'] == true;
@@ -129,7 +138,7 @@ class _CheckoutPageState extends State<CheckoutPage> {
 
   @override
   void dispose() {
-    if (shop.cart.isNotEmpty) {
+    if (!completed && quantities.isNotEmpty) {
       shop.checkoutDraft = {
         ..._recipient(forOrder: false),
         'pickup': pickup,
@@ -139,7 +148,7 @@ class _CheckoutPageState extends State<CheckoutPage> {
         'note': note.text,
       };
     }
-    for (final field in [name, phone, address, note]) {
+    for (final field in [name, phone, address, note, promo]) {
       field.dispose();
     }
     super.dispose();
@@ -318,10 +327,19 @@ class _CheckoutPageState extends State<CheckoutPage> {
                 'expiresAt': addressCheck!['expiresAt'],
               }
             : null;
+        if (quantities.isEmpty ||
+            quantities.entries.any((line) =>
+                line.value < 1 ||
+                line.value > (shop.product(line.key)?.stock ?? 0))) {
+          throw const ApiError(
+              'Một số món vừa hết hàng hoặc không đủ số lượng. Hãy kiểm tra lại.',
+              code: 'INSUFFICIENT_STOCK');
+        }
         final body = {
           'branchId': branch,
-          'items': shop.items,
-          'promoCode': shop.coupon,
+          'items': shop.checkoutItems(
+              selected: widget.selected, buyNow: widget.buyNow),
+          'promoCode': promo.text.trim().toUpperCase(),
           'fulfillmentMethod': pickup ? 'counter_pickup' : 'delivery',
           'deliveryArea': pickup ? '' : zone,
           if (!pickup && !scheduled) 'deliveryAddress': deliveryAddress,
@@ -372,6 +390,7 @@ class _CheckoutPageState extends State<CheckoutPage> {
               'Báo giá đã hết hạn. Kiểm tra tổng tiền mới để đặt.');
         }
         setState(() => submitting = true);
+        final previousOrder = orderId(shop.lastOrder ?? {});
         try {
           if (remember) {
             try {
@@ -382,7 +401,8 @@ class _CheckoutPageState extends State<CheckoutPage> {
               // Saving the recipient is optional.
             }
           }
-          final order = await shop.place(body);
+          final order = await shop.place(body,
+              selected: widget.selected, buyNow: widget.buyNow);
           if (mounted) _receipt(order);
         } on ApiError catch (cause) {
           if (!mounted) return;
@@ -390,8 +410,8 @@ class _CheckoutPageState extends State<CheckoutPage> {
             await shop.checkPending();
             if (mounted &&
                 !pending &&
-                shop.cart.isEmpty &&
-                shop.lastOrder != null) {
+                shop.lastOrder != null &&
+                orderId(shop.lastOrder!) != previousOrder) {
               _receipt(shop.lastOrder!);
             }
             return;
@@ -418,6 +438,7 @@ class _CheckoutPageState extends State<CheckoutPage> {
 
   void _receipt(Json order) {
     if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
+    completed = true;
     Navigator.of(context).pushReplacement<void, void>(MaterialPageRoute(
         builder: (_) => OrderReceiptPage(shop: shop, order: order)));
   }
@@ -427,7 +448,7 @@ class _CheckoutPageState extends State<CheckoutPage> {
         listenable: shop,
         builder: (context, _) => Scaffold(
           appBar: AppBar(title: const Text('Đặt hàng')),
-          bottomNavigationBar: pending || shop.cart.isEmpty
+          bottomNavigationBar: pending || quantities.isEmpty
               ? null
               : SafeArea(
                   top: false,
@@ -683,12 +704,23 @@ class _CheckoutPageState extends State<CheckoutPage> {
   Widget _summary() =>
       Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         if (quote == null) ...[
-          for (final line in shop.cart.entries)
+          for (final line in quantities.entries)
             if (shop.product(line.key) case final Product product)
               _amount('${product.name} × ${line.value}',
                   product.price * line.value),
-          _amount('Tiền hàng tạm tính', shop.subtotal),
-          if (shop.coupon.isNotEmpty) Text('Mã ưu đãi · ${shop.coupon}'),
+          _amount(
+              'Tiền hàng tạm tính',
+              quantities.entries.fold(
+                  0,
+                  (total, line) =>
+                      total +
+                      (shop.product(line.key)?.price ?? 0) * line.value)),
+          TextField(
+              controller: promo,
+              enabled: !busy,
+              textCapitalization: TextCapitalization.characters,
+              decoration: const InputDecoration(
+                  labelText: 'Mã ưu đãi', hintText: 'Nhập mã nếu có')),
           const SizedBox(height: 8),
           DropdownButtonFormField<String>(
             initialValue: shortage,
@@ -764,7 +796,8 @@ class _CheckoutPageState extends State<CheckoutPage> {
                 onPressed: busy
                     ? null
                     : () async {
-                        await shop.setCoupon('');
+                        promo.clear();
+                        if (widget.buyNow == null) await shop.setCoupon('');
                         if (mounted) await _review();
                       },
                 child: const Text('Bỏ mã và tính lại')),

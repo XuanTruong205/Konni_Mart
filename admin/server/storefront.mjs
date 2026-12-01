@@ -251,7 +251,7 @@ export async function loadFormattedOrder(db, orderId) {
   const o = orderRows[0];
   if (!o) throw new DomainError('ORDER_NOT_FOUND', 'Không tìm thấy đơn hàng.', 404);
 
-  const [linesRes, confRes, retRes, tktRes, histRes, zoneRes] = await Promise.all([
+  const [linesRes, confRes, retRes, tktRes, histRes, zoneRes, shipmentsRes] = await Promise.all([
     db.query('SELECT * FROM public.order_items WHERE order_id = $1 ORDER BY line_no ASC', [orderId]),
     db.query('SELECT * FROM public.order_customer_confirmations WHERE order_id = $1 ORDER BY created_at DESC', [orderId]),
     db.query(
@@ -267,6 +267,8 @@ export async function loadFormattedOrder(db, orderId) {
     o.delivery_zone_id
       ? db.query('SELECT name FROM public.delivery_zones WHERE id = $1', [o.delivery_zone_id])
       : Promise.resolve({ rows: [] }),
+    db.query(`SELECT external_carrier, external_tracking_code, status, handed_over_at, completed_at
+      FROM public.delivery_shipments WHERE order_id = $1 ORDER BY shipment_seq DESC`, [orderId]),
   ]);
 
   return {
@@ -385,8 +387,16 @@ export async function loadFormattedOrder(db, orderId) {
       createdAt: t.created_at,
       updatedAt: t.updated_at,
     })),
+    shipments: shipmentsRes.rows.map((item) => ({
+      carrier: item.external_carrier,
+      trackingCode: item.external_tracking_code,
+      status: item.status,
+      handedOverAt: item.handed_over_at,
+      completedAt: item.completed_at,
+    })),
     history: histRes.rows.map((h) => ({
       status: h.to_order_status,
+      fulfillment: h.to_fulfillment_status,
       at: h.created_at,
       actor: h.actor_type,
       reason: h.reason || undefined,
@@ -1174,6 +1184,37 @@ export function storefrontRouter(pool) {
 
   // 12. Rebuy Preview & Support / Tickets / Returns / Reviews
   router.post(
+    '/orders/:id/confirm-receipt',
+    wrap(async (req, res) => {
+      const session = await resolveBuyerSession(pool, req, false);
+      const id = req.params.id;
+      await withTransaction(pool, async (db) => {
+        const { rows: [order] } = await db.query(
+          'SELECT * FROM public.orders WHERE id = $1 FOR UPDATE', [id]
+        );
+        if (!order) throw new DomainError('ORDER_NOT_FOUND', 'Không tìm thấy đơn hàng.', 404);
+        assertBuyerOwnsOrder(order, session);
+        if (order.order_status === 'completed') return;
+        if (order.fulfillment_status !== 'delivered' || order.order_status !== 'confirmed') {
+          throw new DomainError('ORDER_NOT_DELIVERED', 'Chỉ xác nhận sau khi cửa hàng ghi nhận đã giao.', 409);
+        }
+        await db.query(
+          `UPDATE public.orders SET order_status = 'completed', completed_at = now(),
+             updated_at = now(), version = version + 1 WHERE id = $1`, [id]
+        );
+        await db.query(
+          `INSERT INTO public.order_status_history (
+             order_id, from_order_status, to_order_status, from_fulfillment_status,
+             to_fulfillment_status, actor_type, actor_label, reason
+           ) VALUES ($1, 'confirmed', 'completed', 'delivered', 'delivered',
+                     'customer', 'Khách hàng', 'Khách xác nhận đã nhận hàng')`, [id]
+        );
+      });
+      res.json(await loadFormattedOrder(pool, id));
+    })
+  );
+
+  router.post(
     '/orders/:id/rebuy-preview',
     wrap(async (req, res) => {
       const session = await resolveBuyerSession(pool, req, false);
@@ -1302,7 +1343,7 @@ export function storefrontRouter(pool) {
       const order = rows[0];
       if (!order) throw new DomainError('ORDER_NOT_FOUND', 'Không tìm thấy đơn hàng.', 404);
       assertBuyerOwnsOrder(order, session);
-      if (order.order_status !== 'completed') {
+      if (order.order_status !== 'completed' && order.fulfillment_status !== 'delivered') {
         throw new DomainError('ORDER_NOT_COMPLETED', 'Chỉ mở yêu cầu đổi trả cho đơn đã giao.', 409);
       }
 
@@ -1347,6 +1388,12 @@ export function storefrontRouter(pool) {
           const qty = Number(it.claimedQty || 0);
           if (!line || !Number.isInteger(qty) || qty < 1 || qty > line.fulfilled_qty - line.refunded_qty) {
             throw new DomainError('RETURN_QTY_EXCEEDED', 'Số lượng yêu cầu hoàn vượt quá số lượng đã giao còn lại.', 409);
+          }
+          const { rows: [open] } = await db.query(`SELECT COALESCE(SUM(i.claimed_qty),0)::int AS quantity
+             FROM public.order_return_items i JOIN public.order_returns r ON r.id=i.return_id
+             WHERE i.order_item_id=$1 AND r.status IN ('pending', 'approved', 'awaiting_second_approver')`, [line.id]);
+          if (qty + open.quantity > line.fulfilled_qty - line.refunded_qty) {
+            throw new DomainError('RETURN_QTY_EXCEEDED', 'Một phần số lượng đang có yêu cầu đổi trả. Hãy kiểm tra lại.', 409);
           }
           await db.query(
             `INSERT INTO public.order_return_items (return_id, order_item_id, claimed_qty)

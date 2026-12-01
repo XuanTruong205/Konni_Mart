@@ -3,6 +3,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'api.dart';
 import 'shop.dart';
@@ -178,6 +179,39 @@ String orderWindow(Json order) {
   return '${vnStart.day}/${vnStart.month} · ${hour(vnStart)} – ${hour(vnEnd)}';
 }
 
+enum _OrderFilter {
+  all('Tất cả'),
+  pending('Chờ xác nhận'),
+  preparing('Đang xử lý'),
+  shipping('Giao nhận'),
+  done('Đã giao'),
+  support('Hủy và hỗ trợ');
+
+  const _OrderFilter(this.label);
+  final String label;
+
+  bool matches(Json order) {
+    final states = object(order['statuses']);
+    final status = str(states['order'] ?? order['status']);
+    final fulfillment = str(states['fulfillment']);
+    return switch (this) {
+      all => true,
+      pending => status == 'pending',
+      preparing => status == 'confirmed' &&
+          ['', 'unassigned', 'picking', 'awaiting_customer', 'packed']
+              .contains(fulfillment),
+      shipping => ['out_for_delivery', 'shipping', 'delivery_failed']
+              .contains(fulfillment) &&
+          status != 'cancelled',
+      done => status == 'completed' || fulfillment == 'delivered',
+      support => ['cancelled', 'cancel_requested'].contains(status) ||
+          (states['aftersales'] != null && states['aftersales'] != 'none') ||
+          rows(order['tickets']).isNotEmpty ||
+          rows(order['returns']).isNotEmpty,
+    };
+  }
+}
+
 class OrdersPage extends StatefulWidget {
   const OrdersPage({super.key, required this.shop});
   final Shop shop;
@@ -188,6 +222,7 @@ class OrdersPage extends StatefulWidget {
 class _OrdersPageState extends State<OrdersPage> {
   late Future<List<Json>> orders;
   String latestOrder = '';
+  _OrderFilter filter = _OrderFilter.all;
 
   @override
   void initState() {
@@ -221,44 +256,99 @@ class _OrdersPageState extends State<OrdersPage> {
   @override
   Widget build(BuildContext context) => FutureBuilder(
         future: orders,
-        builder: (context, snapshot) => RefreshIndicator(
-          onRefresh: _reload,
-          child: ListView(
-              physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.all(16),
-              children: [
-                PendingOrderCard(shop: widget.shop),
-                if (snapshot.connectionState == ConnectionState.waiting)
-                  const LinearProgressIndicator(),
-                if (snapshot.hasError) ...[
-                  Text(snapshot.error.toString()),
-                  OutlinedButton(
-                      onPressed: _reload,
-                      child: const Text('Tải lại đơn hàng')),
-                ] else if (snapshot.hasData) ...[
-                  if (snapshot.data!.isEmpty)
-                    const Padding(
-                        padding: EdgeInsets.symmetric(vertical: 24),
-                        child: Text('Bạn chưa có đơn hàng trong phiên này.',
-                            textAlign: TextAlign.center)),
-                  for (final order in snapshot.data!)
-                    Card(
-                        child: ListTile(
-                      title: Text(orderId(order)),
-                      subtitle: Text(orderStatus(order)),
-                      trailing: Text(vnd(orderAmount(order))),
-                      onTap: () async {
-                        await Navigator.push<void>(
-                            context,
-                            MaterialPageRoute(
-                                builder: (_) => OrderDetailPage(
-                                    shop: widget.shop, id: orderId(order))));
-                        if (mounted) await _reload();
-                      },
-                    )),
-                ],
+        builder: (context, snapshot) {
+          final all = snapshot.data ?? const <Json>[];
+          final visible = all.where(filter.matches);
+          final theme = Theme.of(context);
+          return Column(children: [
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+              child: Row(children: [
+                for (final option in _OrderFilter.values)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: ChoiceChip(
+                      label: Text(option.label),
+                      selected: filter == option,
+                      showCheckmark: false,
+                      onSelected: (_) => setState(() => filter = option),
+                    ),
+                  ),
               ]),
-        ),
+            ),
+            if (snapshot.connectionState == ConnectionState.waiting)
+              const LinearProgressIndicator(minHeight: 2),
+            Expanded(
+                child: RefreshIndicator(
+              onRefresh: _reload,
+              child: ListView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+                children: [
+                  PendingOrderCard(shop: widget.shop),
+                  if (snapshot.hasError) ...[
+                    Text(snapshot.error.toString()),
+                    OutlinedButton(
+                        onPressed: _reload,
+                        child: const Text('Tải lại đơn hàng')),
+                  ] else if (snapshot.hasData) ...[
+                    if (visible.isEmpty)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 36),
+                        child: Text(
+                            all.isEmpty
+                                ? 'Bạn chưa có đơn hàng trong phiên này.'
+                                : 'Không có đơn trong nhóm này.',
+                            textAlign: TextAlign.center),
+                      ),
+                    for (final order in visible)
+                      Card(
+                        color: Colors.white,
+                        elevation: 0,
+                        margin: const EdgeInsets.only(bottom: 10),
+                        shape: RoundedRectangleBorder(
+                          side: BorderSide(
+                              color: theme.colorScheme.outlineVariant),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: ListTile(
+                          contentPadding:
+                              const EdgeInsets.fromLTRB(14, 7, 12, 7),
+                          title: Text(orderId(order),
+                              style: theme.textTheme.titleSmall),
+                          subtitle: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(orderStatus(order),
+                                    style: TextStyle(
+                                        color: theme.colorScheme.primary)),
+                                if (rows(order['lines']).firstOrNull
+                                    case final Json item)
+                                  Text(str(item['name']),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis),
+                              ]),
+                          trailing: Text(vnd(orderAmount(order)),
+                              style: theme.textTheme.titleSmall),
+                          onTap: () async {
+                            await Navigator.push<void>(
+                                context,
+                                MaterialPageRoute(
+                                    builder: (_) => OrderDetailPage(
+                                        shop: widget.shop,
+                                        id: orderId(order),
+                                        initial: order)));
+                            if (mounted) await _reload();
+                          },
+                        ),
+                      ),
+                  ],
+                ],
+              ),
+            )),
+          ]);
+        },
       );
 }
 
@@ -411,6 +501,25 @@ class _OrderDetailPageState extends State<OrderDetailPage>
         }
       });
 
+  Future<void> _confirmReceipt() async {
+    final accepted = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+              title: const Text('Xác nhận đã nhận hàng'),
+              content:
+                  const Text('Xác nhận sau khi bạn đã nhận và kiểm tra đơn.'),
+              actions: [
+                TextButton(
+                    onPressed: () => Navigator.pop(context),
+                    child: const Text('Quay lại')),
+                FilledButton(
+                    onPressed: () => Navigator.pop(context, true),
+                    child: const Text('Xác nhận')),
+              ],
+            ));
+    if (accepted == true && mounted) await _post('confirm-receipt', {});
+  }
+
   Future<void> _rebuy() => _act(() async {
         final result = object(
             await api.request('$path/rebuy-preview', body: {}, buyer: true));
@@ -467,17 +576,109 @@ class _OrderDetailPageState extends State<OrderDetailPage>
   }
 
   Future<void> _return(Json line) async {
-    final text = await _ask('Yêu cầu đổi trả', 'Lý do (ví dụ: sai sản phẩm)',
-        minLength: 5);
-    if (text == null || !mounted) return;
-    await _post('returns', {
-      'returnType': 'return_and_refund',
-      'reasonCategory': 'wrong_item',
-      'customerNote': text,
-      'items': [
-        {'orderItemId': str(line['lineId'] ?? line['id']), 'claimedQty': 1}
-      ],
-    });
+    final delivered = object(line['fulfilled']);
+    final refunded = object(line['refund']);
+    final remaining = integer(delivered['qty'] ?? line['quantity']) -
+        integer(refunded['refundedQty']);
+    if (remaining < 1) return;
+    var reason = 'wrong_item';
+    var quantity = 1;
+    var method = 'refund_only';
+    var note = '';
+    final result = await showDialog<Json>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+          builder: (context, update) => AlertDialog(
+                title: const Text('Đổi trả hoặc hoàn tiền'),
+                content: SingleChildScrollView(
+                    child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  Align(
+                      alignment: Alignment.centerLeft,
+                      child: Text(_lineName(line))),
+                  const SizedBox(height: 10),
+                  DropdownButtonFormField<String>(
+                    isExpanded: true,
+                    initialValue: reason,
+                    decoration: const InputDecoration(labelText: 'Lý do'),
+                    items: const [
+                      DropdownMenuItem(
+                          value: 'wrong_item', child: Text('Giao sai món')),
+                      DropdownMenuItem(
+                          value: 'damaged_spoiled',
+                          child: Text('Hàng hư hoặc hỏng')),
+                      DropdownMenuItem(
+                          value: 'missing_item', child: Text('Thiếu sản phẩm')),
+                      DropdownMenuItem(
+                          value: 'weight_shortage',
+                          child: Text('Thiếu trọng lượng')),
+                    ],
+                    onChanged: (value) =>
+                        update(() => reason = value ?? reason),
+                  ),
+                  const SizedBox(height: 8),
+                  DropdownButtonFormField<String>(
+                    isExpanded: true,
+                    initialValue: method,
+                    decoration:
+                        const InputDecoration(labelText: 'Phương án mong muốn'),
+                    items: const [
+                      DropdownMenuItem(
+                          value: 'refund_only', child: Text('Hoàn tiền')),
+                      DropdownMenuItem(
+                          value: 'redelivery_replacement',
+                          child: Text('Giao bù hoặc đổi món')),
+                      DropdownMenuItem(
+                          value: 'return_and_refund',
+                          child: Text('Trả hàng và hoàn tiền')),
+                    ],
+                    onChanged: (value) =>
+                        update(() => method = value ?? method),
+                  ),
+                  Row(children: [
+                    const Expanded(child: Text('Số lượng')),
+                    IconButton(
+                        tooltip: 'Giảm số lượng',
+                        icon: const Icon(Icons.remove),
+                        onPressed: quantity > 1
+                            ? () => update(() => quantity--)
+                            : null),
+                    Text('$quantity'),
+                    IconButton(
+                        tooltip: 'Tăng số lượng',
+                        icon: const Icon(Icons.add),
+                        onPressed: quantity < remaining
+                            ? () => update(() => quantity++)
+                            : null),
+                  ]),
+                  TextField(
+                      maxLines: 2,
+                      maxLength: 500,
+                      decoration:
+                          const InputDecoration(labelText: 'Mô tả thêm'),
+                      onChanged: (value) => note = value.trim()),
+                ])),
+                actions: [
+                  TextButton(
+                      onPressed: () => Navigator.pop(context),
+                      child: const Text('Quay lại')),
+                  FilledButton(
+                      onPressed: () => Navigator.pop(context, {
+                            'returnType': method,
+                            'reasonCategory': reason,
+                            'customerNote': note,
+                            'items': [
+                              {
+                                'orderItemId':
+                                    str(line['lineId'] ?? line['id']),
+                                'claimedQty': quantity
+                              }
+                            ],
+                          }),
+                      child: const Text('Gửi yêu cầu')),
+                ],
+              )),
+    );
+    if (result != null && mounted) await _post('returns', result);
   }
 
   Future<void> _review(Json line) async {
@@ -534,6 +735,8 @@ class _OrderDetailPageState extends State<OrderDetailPage>
     final orderState = str(statuses['order'] ?? data?['status']);
     final fulfillment = str(statuses['fulfillment']);
     final done = orderState == 'completed' || fulfillment == 'delivered';
+    final canConfirmReceipt =
+        orderState == 'confirmed' && fulfillment == 'delivered';
     final canCancel = ['pending', 'confirmed'].contains(orderState) &&
         !done &&
         fulfillment != 'out_for_delivery' &&
@@ -562,14 +765,7 @@ class _OrderDetailPageState extends State<OrderDetailPage>
                     trailing: TextButton(
                         onPressed: _reload, child: const Text('Thử lại'))),
               if (data != null) ...[
-                Text(orderStatus(data),
-                    style: Theme.of(context).textTheme.headlineSmall),
-                if (orderWindow(data).isNotEmpty) Text(orderWindow(data)),
-                if (orderState == 'cancel_requested')
-                  const Text('Cửa hàng đang xem xét yêu cầu hủy của bạn.'),
-                if (fulfillment == 'delivery_failed')
-                  const Text(
-                      'Cần hỗ trợ để cập nhật địa chỉ hoặc hẹn giao lại.'),
+                _tracking(data),
                 if (agreed['payableVnd'] != null)
                   Text('Tổng lúc đặt · ${vnd(integer(agreed['payableVnd']))}'),
                 if (fulfilled['payableVnd'] != null &&
@@ -626,10 +822,13 @@ class _OrderDetailPageState extends State<OrderDetailPage>
                             '× ${object(line['fulfilled'])['qty'] ?? line['quantity'] ?? object(line['agreed'])['qty'] ?? '—'}')),
                     if (done)
                       Wrap(children: [
-                        if (str(line['lineId'] ?? line['id']).isNotEmpty)
+                        if (str(line['lineId'] ?? line['id']).isNotEmpty &&
+                            integer(object(line['fulfilled'])['qty'] ??
+                                    line['quantity']) >
+                                integer(object(line['refund'])['refundedQty']))
                           TextButton(
                               onPressed: busy ? null : () => _return(line),
-                              child: const Text('Báo sai sản phẩm')),
+                              child: const Text('Đổi trả / hoàn tiền')),
                         if (str(line['productId']).isNotEmpty)
                           TextButton(
                               onPressed: busy ? null : () => _review(line),
@@ -638,6 +837,10 @@ class _OrderDetailPageState extends State<OrderDetailPage>
                   ])),
                 const SizedBox(height: 12),
                 Wrap(spacing: 8, runSpacing: 8, children: [
+                  if (canConfirmReceipt)
+                    FilledButton(
+                        onPressed: busy ? null : _confirmReceipt,
+                        child: const Text('Đã nhận hàng')),
                   if (canCancel)
                     OutlinedButton(
                         onPressed: busy
@@ -672,17 +875,6 @@ class _OrderDetailPageState extends State<OrderDetailPage>
                             },
                       child: const Text('Cần hỗ trợ')),
                 ]),
-                if (rows(data['history']).isNotEmpty)
-                  ExpansionTile(
-                    tilePadding: EdgeInsets.zero,
-                    title: const Text('Lịch sử xử lý'),
-                    children: [
-                      for (final event in rows(data['history']))
-                        ListTile(
-                            title: Text(statusLabel(event['status'])),
-                            subtitle: Text(str(event['reason']))),
-                    ],
-                  ),
                 if (supportError != null)
                   Padding(
                       padding: const EdgeInsets.only(top: 12),
@@ -703,6 +895,139 @@ class _OrderDetailPageState extends State<OrderDetailPage>
             ]),
       )),
     );
+  }
+
+  Widget _tracking(Json data) {
+    final states = object(data['statuses']);
+    final status = str(states['order'] ?? data['status']);
+    final fulfillment = str(states['fulfillment']);
+    final shade = Theme.of(context).colorScheme;
+    final pickup = data['fulfillmentMethod'] == 'counter_pickup';
+    final events = rows(data['history']);
+    final shipment = rows(data['shipments']).firstOrNull;
+    final stage = status == 'completed'
+        ? 4
+        : switch (fulfillment) {
+            'delivered' => 3,
+            'shipping' ||
+            'out_for_delivery' ||
+            'delivery_failed' ||
+            'returned_to_branch' =>
+              2,
+            'packed' => pickup ? 2 : 1,
+            'picking' || 'awaiting_customer' => 1,
+            _ => status == 'confirmed' ? 1 : 0,
+          };
+    final labels = [
+      'Đơn đã được gửi',
+      'Cửa hàng tiếp nhận và chuẩn bị',
+      pickup ? 'Sẵn sàng tại quầy' : 'Bàn giao và giao hàng',
+      pickup ? 'Đã giao tại quầy' : 'Giao hàng thành công',
+      'Hoàn tất đơn',
+    ];
+    return Card(
+      color: shade.primaryContainer.withValues(alpha: 0.35),
+      elevation: 0,
+      margin: const EdgeInsets.only(bottom: 12),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(orderStatus(data),
+              style: Theme.of(context).textTheme.titleLarge),
+          if (orderWindow(data).isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Text(orderWindow(data)),
+            ),
+          if (status == 'cancel_requested')
+            const Text('Cửa hàng đang xem xét yêu cầu hủy của bạn.'),
+          if (fulfillment == 'delivery_failed')
+            const Text('Liên hệ hỗ trợ để cập nhật địa chỉ hoặc hẹn giao lại.'),
+          if (status != 'cancelled') ...[
+            const SizedBox(height: 12),
+            for (var index = 0; index < labels.length; index++)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 5),
+                child: Row(children: [
+                  Icon(
+                      index < stage || (status == 'completed' && index == stage)
+                          ? Icons.check_circle
+                          : index == stage
+                              ? Icons.radio_button_checked
+                              : Icons.radio_button_unchecked,
+                      size: 17,
+                      color: index <= stage ? shade.primary : shade.outline),
+                  const SizedBox(width: 10),
+                  Expanded(
+                      child: Text(labels[index],
+                          style: TextStyle(
+                            fontWeight: index == stage
+                                ? FontWeight.w700
+                                : FontWeight.normal,
+                            color: index <= stage
+                                ? shade.onSurface
+                                : shade.onSurfaceVariant,
+                          ))),
+                ]),
+              ),
+          ],
+          if (shipment != null &&
+              (str(shipment['carrier']).isNotEmpty ||
+                  str(shipment['trackingCode']).isNotEmpty)) ...[
+            const Divider(height: 24),
+            if (str(shipment['carrier']).isNotEmpty)
+              Text(str(shipment['carrier'])),
+            if (str(shipment['trackingCode']).isNotEmpty)
+              Row(children: [
+                Expanded(
+                    child: Text('Mã vận đơn · ${shipment['trackingCode']}')),
+                IconButton(
+                    tooltip: 'Sao chép mã vận đơn',
+                    icon: const Icon(Icons.copy_outlined),
+                    onPressed: () async {
+                      await Clipboard.setData(
+                          ClipboardData(text: str(shipment['trackingCode'])));
+                      if (mounted)
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                              content: Text('Đã sao chép mã vận đơn')),
+                        );
+                    }),
+              ]),
+          ],
+          if (events.isNotEmpty)
+            ExpansionTile(
+              title: const Text('Lịch sử xử lý'),
+              tilePadding: EdgeInsets.zero,
+              children: [
+                for (final event in events.reversed)
+                  ListTile(
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(statusLabel(event['status'] == 'confirmed' &&
+                            !['', 'unassigned']
+                                .contains(str(event['fulfillment']))
+                        ? event['fulfillment']
+                        : event['status'])),
+                    subtitle: Text([
+                      if (_eventTime(event['at']).isNotEmpty)
+                        _eventTime(event['at']),
+                      if (str(event['reason']).isNotEmpty) str(event['reason']),
+                    ].join(' · ')),
+                  ),
+              ],
+            ),
+        ]),
+      ),
+    );
+  }
+
+  String _eventTime(Object? value) {
+    final date =
+        DateTime.tryParse(str(value))?.toUtc().add(const Duration(hours: 7));
+    if (date == null) return '';
+    final hour = date.toIso8601String().substring(11, 16);
+    return '${date.day}/${date.month} · $hour';
   }
 
   Widget _confirmation(Json proposal) {
