@@ -42,7 +42,7 @@ export function mountOverview(router, pool, requireBranch, handler) {
           ORDER BY o.order_number DESC LIMIT 8
         ) delivery) AS deliveries,
         count(*) FILTER (WHERE order_status='pending')::int AS pending,
-        count(*) FILTER (WHERE order_status='pending' AND payment_method='cod' AND created_at<=now()-interval '10 minutes')::int AS overdue,
+        count(*) FILTER (WHERE order_status='pending' AND payment_method='cod' AND confirm_due_at<=now())::int AS overdue,
         count(*) FILTER (WHERE fulfillment_status='picking' AND order_status<>'cancelled')::int AS picking,
         count(*) FILTER (WHERE fulfillment_status='out_for_delivery')::int AS delivering,
         count(*) FILTER (WHERE fulfillment_status='awaiting_customer')::int AS waiting,

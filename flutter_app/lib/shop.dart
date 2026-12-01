@@ -19,6 +19,10 @@ class Shop extends ChangeNotifier {
   String coupon = '';
   SharedPreferences? _preferences;
   Json? pending;
+  Json? checkoutDraft;
+  Json? lastOrder;
+  ApiError? recoveryError;
+  bool restoring = true;
   bool ordering = false;
   String? unavailablePending;
   final Map<String, Product> _products = {};
@@ -60,19 +64,39 @@ class Shop extends ChangeNotifier {
       if (stored != null) {
         final value = object(jsonDecode(stored));
         final key = str(value['key']);
-        if (key.isEmpty ||
-            key.startsWith('LOCAL-') ||
-            integer(value['version']) != 1 ||
-            value['body'] is! Map) {
-          throw const FormatException('Unsupported pending order');
+        if (key.startsWith('LOCAL-') ||
+            value['trial'] == true ||
+            object(value['body'])['trial'] == true) {
+          await api.storage.delete(key: _pendingKey);
+        } else {
+          if (key.isEmpty ||
+              integer(value['version']) != 1 ||
+              value['body'] is! Map) {
+            throw const FormatException('Unsupported pending order');
+          }
+          final owner = await api.sessionFingerprint(create: false);
+          if (value['owner'] != null && value['owner'] != owner) {
+            throw const ApiError(
+                'Phiên mua hàng hiện tại khác phiên đã gửi đơn.');
+          }
+          pending = value;
         }
-        pending = value;
       }
     } catch (_) {
       unavailablePending =
           'Không đọc được yêu cầu đặt hàng đang lưu trên thiết bị.';
     }
-    await refresh();
+    restoring = false;
+    await Future.wait([refresh(), checkPending()]);
+  }
+
+  Future<void> checkPending() async {
+    if (pending == null || ordering) return;
+    try {
+      await recover();
+    } on ApiError {
+      // PendingOrderCard displays the latest result and available action.
+    }
   }
 
   String get _pendingKey =>
@@ -103,7 +127,7 @@ class Shop extends ChangeNotifier {
   }
 
   Future<void> setQuantity(String id, int quantity) async {
-    if (pending != null || ordering) return;
+    if (pending != null || ordering || restoring) return;
     final limit = product(id)?.stock ?? 0;
     if (quantity <= 0) {
       cart.remove(id);
@@ -164,17 +188,26 @@ class Shop extends ChangeNotifier {
   }
 
   Future<Json> place(Json body) async {
-    if (pending != null || ordering || unavailablePending != null) {
+    if (pending != null ||
+        ordering ||
+        restoring ||
+        unavailablePending != null) {
       throw const ApiError('Hãy kiểm tra yêu cầu đặt hàng đang chờ trước.');
     }
     if (cart.isEmpty || jsonEncode(rows(body['items'])) != jsonEncode(items)) {
       throw const ApiError('Giỏ hàng đã thay đổi. Hãy kiểm tra lại báo giá.');
     }
-    final intent = {'version': 1, 'key': requestKey(), 'body': body};
     ordering = true;
+    recoveryError = null;
     notifyListeners();
     try {
-      await api.prepareSession();
+      final owner = await api.sessionFingerprint();
+      final intent = {
+        'version': 1,
+        'key': requestKey(),
+        'owner': owner,
+        'body': body
+      };
       await api.storage.write(key: _pendingKey, value: jsonEncode(intent));
       pending = intent;
       return await _send(intent);
@@ -199,6 +232,17 @@ class Shop extends ChangeNotifier {
         'PROMO_EXHAUSTED',
         'QUOTE_CHANGED',
         'QUOTE_EXPIRED',
+        'QUOTE_REQUIRED',
+        'INSUFFICIENT_STOCK',
+        'INVALID_ITEM_QTY',
+        'SKU_NOT_IN_BRANCH',
+        'BRANCH_NOT_FOUND',
+        'PROMO_MIN_NOT_MET',
+        'DELIVERY_ZONE_UNAVAILABLE',
+        'MIN_ORDER_NOT_MET',
+        'DELIVERY_SLOT_UNAVAILABLE',
+        'SLOT_UNAVAILABLE',
+        'ADDRESS_VERIFICATION_EXPIRED',
       };
       if (definitiveRejections.contains(error.code) &&
           error.status >= 400 &&
@@ -208,15 +252,19 @@ class Shop extends ChangeNotifier {
       }
       rethrow;
     }
-    if (orderId(order).isEmpty) {
+    if (!_confirmedOrder(order)) {
       throw const ApiError(
           'Chưa nhận được mã đơn. Hãy kiểm tra trạng thái yêu cầu.');
     }
-    await _finish();
+    await _finish(order);
     return order;
   }
 
-  Future<void> _finish() async {
+  bool _confirmedOrder(Json order) => orderId(order).startsWith('KM');
+
+  Future<void> _finish(Json order) async {
+    lastOrder = order;
+    checkoutDraft = null;
     for (final line in rows(object(pending?['body'])['items'])) {
       final id = str(line['productId']);
       cart.remove(id);
@@ -225,6 +273,7 @@ class Shop extends ChangeNotifier {
     await _saveCart();
     await api.storage.delete(key: _pendingKey);
     pending = null;
+    recoveryError = null;
   }
 
   Future<Json> recover({bool resend = false, bool dismiss = false}) async {
@@ -233,10 +282,15 @@ class Shop extends ChangeNotifier {
     ordering = true;
     notifyListeners();
     try {
+      final owner = await api.sessionFingerprint(create: false);
+      if (intent['owner'] != null && intent['owner'] != owner) {
+        throw const ApiError('Cần phiên mua hàng ban đầu để tra đơn đã gửi.',
+            code: 'ORDER_SESSION_UNAVAILABLE');
+      }
       final response = await api.orderRequest(str(intent['key']));
       final order = object(response['order']);
-      if (orderId(order).isNotEmpty) {
-        await _finish();
+      if (_confirmedOrder(order)) {
+        await _finish(order);
         return order;
       }
       final missing = ['missing', 'not_found'].contains(response['status']);
@@ -245,6 +299,7 @@ class Shop extends ChangeNotifier {
       if (dismiss && rejected) {
         await api.storage.delete(key: _pendingKey);
         pending = null;
+        recoveryError = null;
         return {};
       }
       throw ApiError(
@@ -259,6 +314,13 @@ class Shop extends ChangeNotifier {
                 ? 'REJECTED'
                 : 'PENDING',
       );
+    } on ApiError catch (error) {
+      recoveryError = error;
+      rethrow;
+    } catch (_) {
+      const error = ApiError('Chưa đọc được trạng thái đơn. Hãy thử lại.');
+      recoveryError = error;
+      throw error;
     } finally {
       ordering = false;
       notifyListeners();
@@ -272,6 +334,8 @@ class Shop extends ChangeNotifier {
     }
     await api.resetSession();
     await api.storage.delete(key: 'konni.saved-recipient');
+    checkoutDraft = null;
+    lastOrder = null;
     cart.clear();
     favorites.clear();
     mustHave.clear();

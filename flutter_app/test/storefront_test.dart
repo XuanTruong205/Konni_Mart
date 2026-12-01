@@ -1,11 +1,14 @@
 import 'dart:convert';
 
+// ignore_for_file: deprecated_member_use
+import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:konni_mart/api.dart';
 import 'package:konni_mart/catalog.dart';
+import 'package:konni_mart/checkout.dart';
 import 'package:konni_mart/main.dart';
 import 'package:konni_mart/shop.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -88,11 +91,139 @@ void main() {
     expect(before.pending?['key'], key);
     final restored = Shop(StoreApi(base: endpoint, client: client));
     await restored.initialize();
-    expect(restored.pending?['key'], key);
-    expect(orderId(await restored.recover()), 'KM261201-1');
+    expect(orderId(restored.lastOrder ?? {}), 'KM261201-1');
     expect(restored.pending, isNull);
     expect(restored.cart, isEmpty);
     expect(sends, 1);
+  });
+
+  testWidgets('Dùng lại người nhận, xác nhận COD và mở đơn vừa đặt',
+      (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    const order = {
+      'id': 'KM261201-3',
+      'statuses': {'order': 'pending', 'fulfillment': 'unassigned'},
+      'amounts': {
+        'agreed': {'payableVnd': 45000}
+      },
+      'recipient': {'name': 'Nguyễn An', 'address': '42 Nguyễn Đức Cảnh'},
+    };
+    var sent = 0;
+    final shop = Shop(StoreApi(
+        base: endpoint,
+        client: MockClient((request) async {
+          switch (request.url.path) {
+            case '/api/v1/catalog':
+              return json(exampleCatalog);
+            case '/api/v1/sessions/bootstrap':
+              return json({'sessionToken': 'test-guest'}, 201);
+            case '/api/v1/checkout/quote':
+              return json({
+                'fingerprint': 'test-quote',
+                'total': 45000,
+                'subtotal': 30000,
+                'shipping': 15000,
+                'discount': 0
+              });
+            case '/api/v1/orders':
+              sent++;
+              final body = object(jsonDecode(request.body));
+              expect(body['expectedFingerprint'], 'test-quote');
+              expect(body['paymentMethod'], 'cod');
+              final recipient = object(body['recipient']);
+              expect(recipient['phone'], '0912345678');
+              expect(recipient['address'], '42 Nguyễn Đức Cảnh');
+              return json(order, 201);
+            case '/api/v1/orders/KM261201-3':
+              return json(order);
+            case '/api/v1/orders/KM261201-3/support':
+              return json({'tickets': [], 'returns': []});
+            default:
+              fail('Unexpected request: ${request.url.path}');
+          }
+        })));
+    await tester.runAsync(() async {
+      await shop.initialize();
+      await shop.setQuantity('milk', 1);
+      await shop.api.storage.write(
+          key: 'konni.saved-recipient',
+          value: jsonEncode({
+            'name': 'Nguyễn An',
+            'phone': '+84 912 345 678',
+            'address': '42 Nguyễn Đức Cảnh',
+          }));
+    });
+    await tester.pumpWidget(MaterialApp(home: CheckoutPage(shop: shop)));
+    await tester.pumpAndSettle();
+    expect(find.text('Nguyễn An · 0912345678'), findsOneWidget);
+    expect(find.text('Họ và tên'), findsNothing);
+    await tester.tap(find.text('Kiểm tra phí và tổng tiền'));
+    await tester.pumpAndSettle();
+    expect(find.text('Đặt hàng · 45.000 ₫'), findsOneWidget);
+    expect(sent, 0);
+    await tester.tap(find.text('Đặt hàng · 45.000 ₫'));
+    await tester.pumpAndSettle();
+    expect(sent, 1);
+    expect(find.text('Đã gửi đơn'), findsOneWidget);
+    expect(find.text('Chờ cửa hàng xác nhận'), findsOneWidget);
+    await tester.tap(find.text('Theo dõi đơn'));
+    await tester.pumpAndSettle();
+    expect(find.text('KM261201-3'), findsOneWidget);
+    expect(find.text('Hủy đơn'), findsOneWidget);
+  });
+
+  test('Tồn thay đổi sau báo giá giữ nguyên giỏ và gỡ yêu cầu đã bị từ chối',
+      () async {
+    final shop = Shop(StoreApi(
+        base: endpoint,
+        client: MockClient((request) async {
+          if (request.url.path.endsWith('/catalog'))
+            return json(exampleCatalog);
+          if (request.url.path.endsWith('/bootstrap'))
+            return json({'token': 'test-guest'});
+          return json({
+            'error': {
+              'code': 'INSUFFICIENT_STOCK',
+              'message': 'Sữa còn 1 phần.'
+            }
+          }, 409);
+        })));
+    await shop.initialize();
+    await shop.setQuantity('milk', 2);
+    await expectLater(
+        shop.place({'items': shop.items}),
+        throwsA(isA<ApiError>()
+            .having((error) => error.code, 'code', 'INSUFFICIENT_STOCK')));
+    expect(shop.cart, {'milk': 2});
+    expect(shop.pending, isNull);
+  });
+
+  test('Yêu cầu đang chờ không được gửi lại bằng một phiên khách khác',
+      () async {
+    var submits = 0;
+    final client = MockClient((request) async {
+      if (request.url.path.endsWith('/catalog')) return json(exampleCatalog);
+      if (request.url.path.endsWith('/bootstrap'))
+        return json({'token': 'test-guest'});
+      submits++;
+      throw http.ClientException('response lost');
+    });
+    final original = Shop(StoreApi(base: endpoint, client: client));
+    await original.initialize();
+    await original.setQuantity('milk', 1);
+    await expectLater(
+        original.place({'items': original.items}), throwsA(isA<ApiError>()));
+    await original.api.storage.write(
+        key: 'konni.buyer.session.storefront.example.invalid',
+        value: 'another-session');
+    final restored = Shop(StoreApi(base: endpoint, client: client));
+    await restored.initialize();
+    expect(restored.unavailablePending, isNotNull);
+    expect(restored.cart, {'milk': 1});
+    expect(submits, 1);
   });
 
   test('Gửi lại khi máy chủ chưa nhận và giữ cùng khóa và nội dung', () async {

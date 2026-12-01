@@ -7,7 +7,7 @@ const resources = [
   ['refunds',["accountant"], 'SELECT id,order_id,payout_method,amount_vnd,status FROM public.refund_payouts WHERE branch_id=$1 ORDER BY id'],
   ['reviews',["cskh"], 'SELECT r.id,r.product_id,r.rating,r.comment,r.status FROM public.product_reviews r JOIN public.orders o ON o.id=r.order_id WHERE o.branch_id=$1 ORDER BY r.created_at DESC,r.id'],
   ['logs',[], 'SELECT id,actor_label,action,target_type,created_at FROM public.audit_logs WHERE branch_id=$1 ORDER BY id DESC'],
-  ['orders',['picker','cskh','accountant'], 'SELECT id, order_status, fulfillment_status, payment_status FROM public.orders WHERE branch_id=$1 ORDER BY order_number DESC'],
+  ['orders',['picker','cskh','accountant'], 'SELECT id, order_status, fulfillment_status, payment_status, version FROM public.orders WHERE branch_id=$1 ORDER BY order_number DESC'],
   ['shipments',['warehouse','shipper'], 'SELECT s.id,s.order_id,s.shipment_type,s.cod_expected_vnd FROM public.delivery_shipments s JOIN public.orders o ON o.id=s.order_id WHERE o.branch_id=$1 ORDER BY s.id DESC'],
   ['promotions',['content_editor'], 'SELECT code,title,promo_type FROM public.promotions WHERE applicable_branch_ids IS NULL OR $1=ANY(applicable_branch_ids) ORDER BY code'],
   ['tickets',['cskh'], 'SELECT id,order_id,category,priority,status FROM public.support_tickets WHERE branch_id=$1 ORDER BY created_at DESC,id'],

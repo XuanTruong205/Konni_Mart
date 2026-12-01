@@ -82,6 +82,44 @@ export function staffRouter(pool) {
     });
     res.json({items});
   }));
+  router.post('/orders/:id/claim', requireBranch(['owner', 'branch_manager', 'picker']), handler(async (req, res) => {
+    const expectedVersion = req.body?.expectedVersion;
+    if (req.branchId === 'all' || !Number.isSafeInteger(expectedVersion) || expectedVersion < 1) {
+      throw new DomainError('INVALID_ORDER_VERSION', 'Chọn chi nhánh và tải lại đơn trước khi nhận.', 400);
+    }
+    const result = await withTransaction(pool, async (db) => {
+      const { rows: [before] } = await db.query(
+        `SELECT id, order_status, fulfillment_status, version
+         FROM public.orders WHERE id = $1 AND branch_id = $2 FOR UPDATE`,
+        [req.params.id, req.branchId]
+      );
+      if (!before) throw new DomainError('ORDER_NOT_FOUND', 'Không tìm thấy đơn trong chi nhánh này.', 404);
+      if (before.version !== expectedVersion) {
+        throw new DomainError('VERSION_CONFLICT', 'Đơn vừa được cập nhật. Hãy tải lại.', 409, { current: before });
+      }
+      if (before.order_status !== 'pending' || before.fulfillment_status !== 'unassigned') {
+        throw new DomainError('CANNOT_CLAIM_STAGE', 'Đơn hiện không còn chờ xác nhận.', 409, { current: before });
+      }
+      const { rows: [after] } = await db.query(
+        `UPDATE public.orders SET order_status = 'confirmed', confirmed_at = now(),
+           updated_at = now(), version = version + 1
+         WHERE id = $1 AND branch_id = $2
+         RETURNING id, order_status, fulfillment_status, version`,
+        [before.id, req.branchId]
+      );
+      const reason = 'Nhân viên tiếp nhận đơn COD';
+      await db.query(
+        `INSERT INTO public.order_status_history (
+           order_id, from_order_status, to_order_status, from_fulfillment_status,
+           to_fulfillment_status, actor_type, actor_staff_id, actor_label, reason
+         ) VALUES ($1, 'pending', 'confirmed', 'unassigned', 'unassigned', 'staff', $2, $3, $4)`,
+        [before.id, req.staff.id, req.staff.full_name, reason]
+      );
+      await audit(db, req.staff, 'order.claim', 'order', before.id, reason, before, after, req.branchId);
+      return after;
+    });
+    res.json(result);
+  }));
   mountOverview(router,pool,requireBranch,handler);
   mountLists(router,pool,requireBranch,handler);
   return router;

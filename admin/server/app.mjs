@@ -1,5 +1,7 @@
 import express from 'express';
 import { staffRouter } from './staff.mjs';
+import { storefrontRouter } from './storefront.mjs';
+import { scheduledDeliveryEnabled } from './delivery.mjs';
 import cors from 'cors';
 import helmet from 'helmet';
 import { DomainError } from './stock-ledger.mjs';
@@ -11,6 +13,7 @@ export function createApp(pool) {
   app.use(express.json({ limit: '1mb' }));
 
   app.use('/api/v1/admin',staffRouter(pool));
+  app.use('/api/v1', storefrontRouter(pool));
 
   app.get('/api/v1/system/health', async (_req, res, next) => {
     try {
@@ -92,6 +95,7 @@ export function createApp(pool) {
         categories: categoriesRes.rows,
         products: productsRes.rows,
         deliveryZones: zonesRes.rows,
+        ...(scheduledDeliveryEnabled() && { delivery: { contractVersion: 1 } }),
         slotTemplates: slotsRes.rows,
         cms: cmsRes.rows[0] || null,
       });

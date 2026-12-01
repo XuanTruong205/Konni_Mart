@@ -15,7 +15,7 @@ flutter run -d chrome --dart-define=KONNI_API_BASE_URL=http://127.0.0.1:4000
 
 Địa chỉ trên dùng cho trình duyệt trên cùng máy với API. Nếu chạy Android emulator, dùng `http://10.0.2.2:4000` trong môi trường debug. Với thiết bị thật hoặc bản phát hành, trỏ `KONNI_API_BASE_URL` tới API HTTPS có thể truy cập từ thiết bị. Đây là URL công khai, dùng biến phía máy chủ cho bí mật.
 
-Backend phát triển nằm trong repo Admin hiện có. Chạy `npm run dev:api` tại repo đó để phục vụ các route Storefront đã cài đặt cục bộ. Khi để mặc định, Flutter thử đọc endpoint Vercel hiện có. Endpoint công khai đã phục vụ danh mục nhưng còn cần triển khai các route phiên, đặt đơn và tra cứu cho bản bán hàng.
+Backend phát triển nằm trong thư mục `admin/` của kho KONNI MART. Chạy `npm run dev:api` tại thư mục đó để phục vụ các route Storefront đã cài đặt cục bộ. Khi để mặc định, Flutter thử đọc endpoint Vercel hiện có. Backend trong repo Admin cần triển khai các route Storefront tại `/api/v1` để phiên khách, báo giá và đặt đơn dùng cùng nguồn dữ liệu với Admin. Bật `KONNI_SCHEDULED_DELIVERY=1` ở backend thử nghiệm để kiểm tra vùng phục vụ, xác minh địa chỉ theo từ khóa của cửa hàng và sức chứa khung giao trước khi mở cho khách.
 
 ```powershell
 flutter build web --dart-define=KONNI_API_BASE_URL=https://your-store-api.example

@@ -27,11 +27,24 @@ class KonniMart extends StatefulWidget {
   State<KonniMart> createState() => _KonniMartState();
 }
 
-class _KonniMartState extends State<KonniMart> {
+class _KonniMartState extends State<KonniMart> with WidgetsBindingObserver {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     unawaited(widget.shop.initialize());
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed)
+      unawaited(widget.shop.checkPending());
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
   }
 
   @override
@@ -135,7 +148,9 @@ class _StoreShellState extends State<StoreShell> {
                       initialCategory: category,
                       initialSale: sale),
                   2 => CartPage(shop: shop, browse: browse),
-                  3 => OrdersPage(shop: shop),
+                  3 => shop.restoring
+                      ? const Center(child: CircularProgressIndicator())
+                      : OrdersPage(shop: shop),
                   _ => AccountPage(shop: shop),
                 }),
             bottomNavigationBar: NavigationBar(
@@ -173,6 +188,19 @@ class CartPage extends StatelessWidget {
   Widget build(BuildContext context) =>
       ListView(padding: const EdgeInsets.all(16), children: [
         PendingOrderCard(shop: shop),
+        if (shop.cart.isEmpty && shop.lastOrder != null && shop.pending == null)
+          Card(
+              child: ListTile(
+            title: const Text('Theo dõi đơn vừa đặt'),
+            subtitle: Text(orderId(shop.lastOrder!)),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.of(context).push<void>(MaterialPageRoute(
+              builder: (_) => OrderDetailPage(
+                  shop: shop,
+                  id: orderId(shop.lastOrder!),
+                  initial: shop.lastOrder),
+            )),
+          )),
         if (shop.cart.isEmpty) ...[
           const Padding(
               padding: EdgeInsets.all(18),
@@ -258,6 +286,8 @@ class CartPage extends StatelessWidget {
           FilledButton(
             onPressed: shop.pending != null ||
                     shop.unavailablePending != null ||
+                    shop.ordering ||
+                    shop.restoring ||
                     shop.catalog?.acceptingOrders != true ||
                     shop.cart.entries.any((line) =>
                         line.value > (shop.product(line.key)?.stock ?? 0))

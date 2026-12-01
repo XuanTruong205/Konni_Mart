@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 
+import 'package:crypto/crypto.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 
@@ -107,6 +108,20 @@ class StoreApi {
   Future<void> prepareSession() async {
     if (_token != null) return;
     await (_bootstrap ??= _restoreOrCreate());
+  }
+
+  Future<String> sessionFingerprint({bool create = true}) async {
+    if (create) {
+      await prepareSession();
+    } else {
+      _token ??= await storage.read(key: _sessionKey);
+    }
+    final token = _token;
+    if (token == null || token.isEmpty) {
+      throw const ApiError('Cần phiên mua hàng ban đầu để tra đơn đã gửi.',
+          code: 'ORDER_SESSION_UNAVAILABLE');
+    }
+    return sha256.convert(utf8.encode(token)).toString();
   }
 
   Future<void> _restoreOrCreate() async {
@@ -251,8 +266,15 @@ class Catalog {
 
 String orderId(Json order) => str(order['id'] ?? order['orderId']);
 
+bool orderIsClosed(Json order) {
+  final statuses = object(order['statuses']);
+  return ['completed', 'cancelled']
+          .contains(statuses['order'] ?? order['status']) ||
+      statuses['fulfillment'] == 'delivered';
+}
+
 String statusLabel(Object? value) => switch (str(value)) {
-      'pending' => 'Chờ xác nhận',
+      'pending' => 'Chờ cửa hàng xác nhận',
       'confirmed' => 'Đã xác nhận',
       'picking' => 'Đang soạn',
       'packed' => 'Đã đóng gói',
@@ -263,6 +285,11 @@ String statusLabel(Object? value) => switch (str(value)) {
       'cancel_requested' => 'Đã gửi yêu cầu hủy',
       'cancelled' => 'Đã hủy',
       'paid' => 'Đã thanh toán',
+      'requested' => 'Đã gửi yêu cầu',
+      'approved' => 'Đã duyệt',
+      'rejected' => 'Đã từ chối',
+      'awaiting_second_approver' => 'Chờ duyệt bổ sung',
+      'refunded' => 'Đã hoàn tiền',
       'unpaid' => 'Chưa thanh toán',
       'pending_collection' => 'Chờ thu tiền',
       'not_applicable' || 'none' || '' => '—',

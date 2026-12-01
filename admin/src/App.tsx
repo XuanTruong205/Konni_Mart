@@ -21,6 +21,7 @@ const branchLabel = (id: string) => id === defaultBranch ? 'Konni Main' : id;
 interface Profile {
   full_name?: string;
   email?: string;
+  is_owner?: boolean;
   roles?: { branch_id: string; role: string }[];
 }
 
@@ -151,7 +152,9 @@ export function App() {
               </div>
               {page === 'Sản phẩm & kho'
                 ? <CatalogPanel key={branch} branch={branch} />
-                : <AdminList key={page + ':' + branch} page={page} token={token} branch={branch} onExpired={expired} />}
+                : <AdminList key={page + ':' + branch} page={page} token={token} branch={branch} onExpired={expired}
+                    canClaimOrders={profile.is_owner || profile.roles?.some(role =>
+                      role.branch_id === branch && ['owner', 'branch_manager', 'picker'].includes(role.role))} />}
             </>}
       </main>
     </div>
