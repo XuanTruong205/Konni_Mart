@@ -1,7 +1,7 @@
 import { createApp } from '../server/app.mjs';
 import { createPool } from '../server/db.mjs';
 
-const validAdminRoute = /^(?:[a-z-]+(?:\/[a-z-]+)*|orders\/KM\d{6}-\d+\/(?:detail|claim|start-picking|propose-confirmation|pack|dispatch|complete|cancel)|products\/[a-z0-9_-]+\/branch-update|tickets\/[A-Za-z0-9_-]+\/status|returns\/[A-Za-z0-9_-]+\/review|refunds\/[0-9a-fA-F-]+\/execute|reviews\/[0-9a-fA-F-]+\/moderate)$/;
+const validAdminRoute = /^(?:[a-z-]+(?:\/[a-z-]+)*|oms\/orders\/KM\d{6}-\d+(?:\/(?:reveal-phone|weigh-item|handle-cancel-request|delivery-failed))?|orders\/KM\d{6}-\d+\/(?:detail|claim|start-picking|propose-confirmation|pack|dispatch|complete|cancel)|products\/[a-z0-9_-]+\/branch-update|tickets\/[A-Za-z0-9_-]+\/status|returns\/[A-Za-z0-9_-]+\/review|refunds\/[0-9a-fA-F-]+\/execute|reviews\/[0-9a-fA-F-]+\/moderate)$/;
 
 let app;
 export default function admin(req, res) {
