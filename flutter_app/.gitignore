@@ -1,0 +1,12 @@
+.dart_tool/
+.flutter-plugins-dependencies
+build/
+coverage/
+.idea/
+*.iml
+android/local.properties
+android/key.properties
+*.jks
+ios/Flutter/ephemeral/
+ios/.symlinks/
+ios/Pods/

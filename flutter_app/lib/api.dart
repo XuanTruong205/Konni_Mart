@@ -1,0 +1,278 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:math';
+
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:http/http.dart' as http;
+
+typedef Json = Map<String, dynamic>;
+
+Json object(Object? value) =>
+    value is Map ? Map<String, dynamic>.from(value) : <String, dynamic>{};
+
+List<Json> rows(Object? value) =>
+    value is List ? value.whereType<Map>().map(object).toList() : [];
+
+String str(Object? value) => value?.toString() ?? '';
+int integer(Object? value) =>
+    value is num ? value.toInt() : int.tryParse(str(value)) ?? 0;
+
+String vnd(int amount) =>
+    '${amount.toString().replaceAllMapped(RegExp(r'\B(?=(\d{3})+(?!\d))'), (_) => '.')} ₫';
+
+String requestKey() {
+  final random = Random.secure();
+  return List.generate(
+      24, (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0')).join();
+}
+
+class ApiError implements Exception {
+  const ApiError(this.message, {this.status = 0, this.code = ''});
+  final String message;
+  final int status;
+  final String code;
+  @override
+  String toString() => message;
+}
+
+class StoreApi {
+  StoreApi({
+    required this.base,
+    http.Client? client,
+    FlutterSecureStorage? storage,
+  })  : client = client ?? http.Client(),
+        storage = storage ?? const FlutterSecureStorage();
+
+  final String base;
+  final http.Client client;
+  final FlutterSecureStorage storage;
+  String get _sessionKey => 'konni.buyer.session.${Uri.parse(base).authority}';
+  String? _token;
+  Future<void>? _bootstrap;
+
+  Future<dynamic> request(
+    String path, {
+    Json? body,
+    Map<String, String>? query,
+    String? key,
+    bool buyer = false,
+  }) async {
+    if (buyer) await prepareSession();
+    final url =
+        Uri.parse('${base.replaceFirst(RegExp(r'/+$'), '')}/api/v1$path')
+            .replace(queryParameters: query);
+    final headers = {
+      'Accept': 'application/json',
+      'X-Contract-Version': '1',
+      if (_token != null) 'Authorization': 'Bearer $_token',
+      if (key != null) 'Idempotency-Key': key,
+      if (body != null) 'Content-Type': 'application/json',
+    };
+    final http.Response response;
+    try {
+      response = await (body == null
+              ? client.get(url, headers: headers)
+              : client.post(url, headers: headers, body: jsonEncode(body)))
+          .timeout(const Duration(seconds: 18));
+    } on TimeoutException {
+      throw const ApiError('Máy chủ phản hồi chậm. Vui lòng thử lại.',
+          code: 'TIMEOUT');
+    } on http.ClientException {
+      throw const ApiError('Không kết nối được với cửa hàng.',
+          code: 'NETWORK_ERROR');
+    }
+    dynamic value;
+    try {
+      if (response.bodyBytes.isNotEmpty) {
+        value = jsonDecode(utf8.decode(response.bodyBytes));
+      }
+    } on FormatException {
+      if (response.statusCode >= 200 && response.statusCode < 300) {
+        throw const ApiError('Máy chủ trả dữ liệu không hợp lệ.', status: 502);
+      }
+    }
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      final data = object(value);
+      final error = object(data['error']);
+      final message = str(error['message'] ?? data['message']);
+      throw ApiError(
+        message.isNotEmpty ? message : 'Cửa hàng chưa xử lý được yêu cầu.',
+        status: response.statusCode,
+        code: str(error['code'] ?? data['code']),
+      );
+    }
+    return value;
+  }
+
+  Future<void> prepareSession() async {
+    if (_token != null) return;
+    await (_bootstrap ??= _restoreOrCreate());
+  }
+
+  Future<void> _restoreOrCreate() async {
+    try {
+      final saved = await storage.read(key: _sessionKey);
+      if (saved != null && saved.isNotEmpty) {
+        _token = saved;
+        return;
+      }
+      final result = object(await request('/sessions/bootstrap',
+          body: {'channel': 'web_mobile'}));
+      final token = str(result['sessionToken'] ?? result['token']);
+      if (token.isEmpty)
+        throw const ApiError('Cửa hàng chưa cấp được phiên mua hàng.');
+      await storage.write(key: _sessionKey, value: token);
+      _token = token;
+    } finally {
+      _bootstrap = null;
+    }
+  }
+
+  Future<void> resetSession() async {
+    await storage.delete(key: _sessionKey);
+    _token = null;
+    _bootstrap = null;
+  }
+
+  Future<Catalog> catalog() async =>
+      Catalog.fromJson(object(await request('/catalog')), Uri.parse(base));
+
+  Future<List<Product>> suggest(String text, String branchId) async {
+    final result = object(await request('/products/suggest', query: {
+      'q': text,
+      'limit': '5',
+      if (branchId.isNotEmpty) 'branch_id': branchId,
+    }));
+    return rows(result['items'])
+        .map((item) => Product.fromJson(item, Uri.parse(base)))
+        .toList();
+  }
+
+  Future<List<Json>> orders() async {
+    final result = await request('/orders', buyer: true);
+    return rows(result is List ? result : object(result)['orders'])
+        .where((order) => !str(order['id']).startsWith('LOCAL-'))
+        .toList();
+  }
+
+  Future<Json> orderRequest(String key) async =>
+      object(await request('/order-requests/${Uri.encodeComponent(key)}',
+          buyer: true));
+
+  Future<Json> submitOrder(Json payload, String key) async {
+    if (key.isEmpty || key.startsWith('LOCAL-')) {
+      throw const ApiError('Mã yêu cầu đặt hàng không hợp lệ.');
+    }
+    final result =
+        object(await request('/orders', body: payload, key: key, buyer: true));
+    return object(result['order'] ?? result);
+  }
+}
+
+class Product {
+  const Product({
+    required this.id,
+    required this.name,
+    required this.categoryId,
+    required this.price,
+    required this.originalPrice,
+    required this.unit,
+    required this.image,
+    required this.stock,
+    required this.description,
+    required this.origin,
+    required this.byWeight,
+    required this.pricePerKg,
+    required this.estimatedGrams,
+  });
+
+  factory Product.fromJson(Json json, [Uri? base]) => Product(
+        id: str(json['id']),
+        name: str(json['name']),
+        categoryId: str(json['category_id'] ?? json['categoryId']),
+        price: integer(json['price_vnd'] ?? json['price']),
+        originalPrice:
+            integer(json['compare_at_price_vnd'] ?? json['originalPrice']),
+        unit: str(json['unit_label'] ?? json['unit']),
+        image: imageUrl(json['image_url'] ?? json['image'], base),
+        stock: integer(json['stock'] ?? json['online_available_qty']),
+        description: str(json['description']),
+        origin: str(json['origin']),
+        byWeight: (json['sale_mode'] ?? json['saleMode']) == 'weight',
+        pricePerKg: integer(json['price_per_kg_vnd'] ?? json['pricePerKgVnd']),
+        estimatedGrams: integer(
+            json['estimated_weight_grams'] ?? json['estimatedWeightGrams']),
+      );
+
+  final String id, name, categoryId, unit, image, description, origin;
+  final int price, originalPrice, stock, pricePerKg, estimatedGrams;
+  final bool byWeight;
+}
+
+String imageUrl(Object? raw, Uri? base) {
+  final text = str(raw);
+  if (text.isEmpty || base == null) return text;
+  return base.resolve(text).toString();
+}
+
+List<String> deliveryAreas(Json json) {
+  final legacy = object(json['delivery'])['areas'];
+  if (legacy is List)
+    return legacy.whereType<String>().where((name) => name.isNotEmpty).toList();
+  return rows(json['deliveryZones'])
+      .map((zone) => str(zone['name']))
+      .where((name) => name.isNotEmpty)
+      .toList();
+}
+
+class Catalog {
+  Catalog.fromJson(Json json, [Uri? base])
+      : products = rows(json['products'])
+            .where((p) => p['active'] != false)
+            .map((item) => Product.fromJson(item, base))
+            .where((p) => p.id.isNotEmpty)
+            .toList(),
+        categories = rows(json['categories']),
+        promotions = rows(json['promotions']),
+        cms = object(object(json['cms'])['content_json'] ?? json['storefront']),
+        delivery = object(json['delivery']),
+        areas = deliveryAreas(json),
+        branchId = str(object(json['branch'])['id'] ?? json['branchId']),
+        supportPhone = str(object(json['branch'])['supportPhone'] ??
+            object(json['delivery'])['supportPhone']),
+        acceptingOrders = object(json['branch'])['acceptingNewOrders'] != false;
+  final List<Product> products;
+  final List<Json> categories, promotions;
+  final Json cms, delivery;
+  final List<String> areas;
+  final String branchId, supportPhone;
+  final bool acceptingOrders;
+}
+
+String orderId(Json order) => str(order['id'] ?? order['orderId']);
+
+String statusLabel(Object? value) => switch (str(value)) {
+      'pending' => 'Chờ xác nhận',
+      'confirmed' => 'Đã xác nhận',
+      'picking' => 'Đang soạn',
+      'packed' => 'Đã đóng gói',
+      'awaiting_customer' => 'Chờ bạn xác nhận',
+      'out_for_delivery' || 'shipping' => 'Đang giao',
+      'delivered' || 'completed' => 'Hoàn thành',
+      'delivery_failed' => 'Giao thất bại',
+      'cancel_requested' => 'Đã gửi yêu cầu hủy',
+      'cancelled' => 'Đã hủy',
+      'paid' => 'Đã thanh toán',
+      'unpaid' => 'Chưa thanh toán',
+      'pending_collection' => 'Chờ thu tiền',
+      'not_applicable' || 'none' || '' => '—',
+      String other => other,
+    };
+
+int orderAmount(Json order) {
+  final amounts = object(order['amounts']);
+  final fulfilled = object(amounts['fulfilled']);
+  final agreed = object(amounts['agreed']);
+  return integer(
+      fulfilled['payableVnd'] ?? order['total'] ?? agreed['payableVnd']);
+}
