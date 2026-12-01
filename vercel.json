@@ -1,1 +1,17 @@
-{"framework":"vite","rewrites":[{"source":"/api/v1/catalog","destination":"/api/catalog"},{"source":"/api/v1/admin/:adminRoute*","destination":"/api/admin?adminRoute=:adminRoute*"}]}
+{
+  "framework": "vite",
+  "rewrites": [
+    {
+      "source": "/api/v1/catalog",
+      "destination": "/api/catalog"
+    },
+    {
+      "source": "/api/v1/admin/:adminRoute*",
+      "destination": "/api/admin?adminRoute=:adminRoute*"
+    },
+    {
+      "source": "/api/v1/:storeRoute*",
+      "destination": "/api/storefront?storeRoute=:storeRoute*"
+    }
+  ]
+}
