@@ -18,7 +18,6 @@
     "test:build:zalo": "node scripts/check-zalo-build.mjs"
   },
   "dependencies": {
-    "@fontsource/be-vietnam-pro": "^5.2.0",
     "@phosphor-icons/react": "^2.1.10",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
