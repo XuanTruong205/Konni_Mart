@@ -7,6 +7,7 @@ import { RbacMatrix } from './RbacMatrix';
 import { OperationsConfig } from './OperationsConfig';
 import { OrdersWorkspace } from './OrdersWorkspace';
 import { formatRoleLabel } from './admin-format';
+import { getPagePath, isPlainLeftClick, parseAdminLocation } from './routes';
 import './admin.css';
 
 type NavIconName =
@@ -291,6 +292,7 @@ const pageDescriptions: Record<string, string> = {
 };
 
 const sessionKey = 'konni.staff.session';
+const branchStorageKey = 'konni.staff.branch';
 const defaultBranch = 'konni-main';
 
 const normalize = (value: string) =>
@@ -316,8 +318,22 @@ export function App() {
   const [profile, setProfile] = useState<Profile>();
   const [retry, setRetry] = useState(0);
   const [error, setError] = useState('');
-  const [branch, setBranch] = useState(defaultBranch);
-  const [page, setPage] = useState('Tổng quan');
+  const [branch, setBranchState] = useState(
+    () => localStorage.getItem(branchStorageKey) || defaultBranch
+  );
+  const [routeState, setRouteState] = useState(() =>
+    parseAdminLocation(window.location.pathname)
+  );
+  const page = routeState.page;
+  const routeOrderId = routeState.orderId;
+
+  const setBranch = useCallback((next: string | ((prev: string) => string)) => {
+    setBranchState((prev) => {
+      const resolved = typeof next === 'function' ? next(prev) : next;
+      localStorage.setItem(branchStorageKey, resolved);
+      return resolved;
+    });
+  }, []);
   const [expanded, setExpanded] = useState<Record<string, boolean>>({
     'orders-fulfillment': true,
   });
@@ -368,6 +384,54 @@ export function App() {
     return () => controller.abort();
   }, [token, retry, expired]);
 
+  const navigateToPath = useCallback((targetPath: string, replace = false) => {
+    const currentFull = window.location.pathname + window.location.search;
+    if (currentFull !== targetPath) {
+      if (replace) {
+        window.history.replaceState(null, '', targetPath);
+      } else {
+        window.history.pushState(null, '', targetPath);
+      }
+    }
+    const urlObj = new URL(targetPath, window.location.origin);
+    setRouteState(parseAdminLocation(urlObj.pathname));
+  }, []);
+
+  // Listen to Browser Back / Forward buttons
+  useEffect(() => {
+    function onPopState() {
+      setRouteState(parseAdminLocation(window.location.pathname));
+    }
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
+
+  // Enforce /login URL when unauthenticated, and normalize unknown / /login URLs when authenticated
+  useEffect(() => {
+    if (!token) {
+      if (window.location.pathname !== '/login') {
+        const returnTo = window.location.pathname + window.location.search;
+        const loginUrl =
+          returnTo && returnTo !== '/'
+            ? `/login?redirect=${encodeURIComponent(returnTo)}`
+            : '/login';
+        window.history.replaceState(null, '', loginUrl);
+        setRouteState(parseAdminLocation('/login'));
+      }
+      document.title = 'Đăng nhập — Konni Mart Admin';
+      return;
+    }
+
+    const parsed = parseAdminLocation(window.location.pathname);
+    if (parsed.isLogin || parsed.notFound) {
+      navigateToPath('/', true);
+      return;
+    }
+    document.title = parsed.orderId
+      ? `${parsed.orderId} · Đơn hàng — Konni Mart Admin`
+      : `${parsed.page} — Konni Mart Admin`;
+  }, [token, routeState.page, routeState.orderId, routeState.isLogin, routeState.notFound, navigateToPath]);
+
   useEffect(() => {
     for (const section of navSections) {
       for (const node of section.items) {
@@ -408,7 +472,8 @@ export function App() {
   }, [mobile]);
 
   function open(name: string) {
-    setPage(name);
+    const targetPath = getPagePath(name);
+    navigateToPath(targetPath);
     setMobile(false);
     setQuery('');
     window.scrollTo(0, 0);
@@ -423,7 +488,14 @@ export function App() {
       <StaffLogin
         onLogin={(value, remember) => {
           (remember ? localStorage : sessionStorage).setItem(sessionKey, value);
+          const params = new URLSearchParams(window.location.search);
+          const redirectRaw = params.get('redirect') || '/';
+          const safeRedirect =
+            redirectRaw.startsWith('/') && !redirectRaw.startsWith('//') && !redirectRaw.startsWith('/login')
+              ? redirectRaw
+              : '/';
           setToken(value);
+          navigateToPath(safeRedirect, true);
         }}
       />
     );
@@ -500,13 +572,22 @@ export function App() {
         id="admin-navigation"
         className={mobile ? 'admin-sidebar is-open' : 'admin-sidebar'}
       >
-        <button className="mld-brand-card" onClick={() => open('Tổng quan')}>
+        <a
+          href="/"
+          className="mld-brand-card"
+          onClick={(e) => {
+            if (isPlainLeftClick(e)) {
+              e.preventDefault();
+              open('Tổng quan');
+            }
+          }}
+        >
           <img src="/konni-mart-logo.jpg" width="40" height="40" alt="" />
           <span className="mld-brand-wordmark">
             <strong>KONNI</strong>
             <small>MART ADMIN</small>
           </span>
-        </button>
+        </a>
 
         <div className="sidebar-workspace-label">
           KHÔNG GIAN QUẢN TRỊ
@@ -521,26 +602,32 @@ export function App() {
                 {section.items.map((node) => {
                   if (!node.children) {
                     const targetPage = node.page!;
+                    const href = getPagePath(targetPage);
                     const isActive = page === targetPage;
                     const badge = badgeByPage[targetPage];
                     return (
-                      <button
+                      <a
                         key={node.id}
-                        type="button"
+                        href={href}
                         className={
                           isActive
                             ? 'mld-parent-item is-standalone-active'
                             : 'mld-parent-item'
                         }
                         aria-current={isActive ? 'page' : undefined}
-                        onClick={() => open(targetPage)}
+                        onClick={(e) => {
+                          if (isPlainLeftClick(e)) {
+                            e.preventDefault();
+                            open(targetPage);
+                          }
+                        }}
                       >
                         <NavIcon name={node.icon} />
                         <span className="mld-item-text">{node.label}</span>
                         {badge != null && badge > 0 && (
                           <span className="nav-badge">{badge}</span>
                         )}
-                      </button>
+                      </a>
                     );
                   }
 
@@ -574,26 +661,32 @@ export function App() {
                       {isOpen && (
                         <div className="mld-submenu">
                           {node.children.map((child) => {
+                            const href = getPagePath(child);
                             const isChildActive = page === child;
                             const childBadge = badgeByPage[child];
                             return (
-                              <button
+                              <a
                                 key={child}
-                                type="button"
+                                href={href}
                                 className={
                                   isChildActive
                                     ? 'mld-subitem is-active'
                                     : 'mld-subitem'
                                 }
                                 aria-current={isChildActive ? 'page' : undefined}
-                                onClick={() => open(child)}
+                                onClick={(e) => {
+                                  if (isPlainLeftClick(e)) {
+                                    e.preventDefault();
+                                    open(child);
+                                  }
+                                }}
                               >
                                 <span className="mld-subdot" aria-hidden="true" />
                                 <span className="mld-item-text">{child}</span>
                                 {childBadge != null && childBadge > 0 && (
                                   <span className="nav-badge">{childBadge}</span>
                                 )}
-                              </button>
+                              </a>
                             );
                           })}
                         </div>
@@ -802,6 +895,14 @@ export function App() {
               key={'oms:' + branch}
               branch={branch}
               token={token}
+              routeOrderId={routeOrderId}
+              onSelectOrder={(nextId) => {
+                const searchStr = window.location.search;
+                const nextPath = nextId
+                  ? `/orders/${encodeURIComponent(nextId)}${searchStr}`
+                  : `/orders${searchStr}`;
+                navigateToPath(nextPath);
+              }}
               onExpired={expired}
               onOpenModule={open}
             />

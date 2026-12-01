@@ -168,6 +168,12 @@ small {
   background: #c7beb3;
 }
 
+.mld-brand-card,
+.mld-parent-item,
+.mld-subitem {
+  text-decoration: none;
+}
+
 .mld-brand-card {
   flex: none;
   width: 100%;

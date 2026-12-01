@@ -181,11 +181,15 @@ function getPrimaryRowAction(row: OmsRow): { label: string; endpoint: string } |
 export function OrdersWorkspace({
   branch,
   token,
+  routeOrderId = null,
+  onSelectOrder,
   onExpired,
   onOpenModule,
 }: {
   branch: string;
   token: string;
+  routeOrderId?: string | null;
+  onSelectOrder?: (orderId: string | null) => void;
   onExpired: () => void;
   onOpenModule: (page: string) => void;
 }) {
@@ -218,10 +222,18 @@ export function OrdersWorkspace({
   const [lastSyncText, setLastSyncText] = useState('');
   const [newOrderDelta, setNewOrderDelta] = useState(0);
 
-  // Bulk & Drawer state
+  // Bulk & Drawer state (synced with URL /orders/:orderId when provided)
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [bulkShipper, setBulkShipper] = useState('');
-  const [drawerOrderId, setDrawerOrderId] = useState<string | null>(null);
+  const [localOrderId, setLocalOrderId] = useState<string | null>(routeOrderId);
+  const drawerOrderId = onSelectOrder ? routeOrderId : localOrderId;
+  const setDrawerOrderId = useCallback(
+    (nextId: string | null) => {
+      if (onSelectOrder) onSelectOrder(nextId);
+      else setLocalOrderId(nextId);
+    },
+    [onSelectOrder]
+  );
 
   const datePopRef = useRef<HTMLDivElement>(null);
   const knownAllCountRef = useRef<number | null>(null);
@@ -266,7 +278,8 @@ export function OrdersWorkspace({
     if (extraFilter !== 'all') params.set('oms_ef', extraFilter);
     if (sort !== 'newest') params.set('oms_sort', sort);
     const qs = params.toString();
-    window.history.replaceState(null, '', qs ? `?${qs}` : window.location.pathname);
+    const basePath = window.location.pathname;
+    window.history.replaceState(null, '', qs ? `${basePath}?${qs}` : basePath);
   }, [tab, debouncedQ, datePreset, customFrom, customTo, fulfillmentMethod, paymentMethod, paymentStatus, extraFilter, sort]);
 
   const buildQueryParams = useCallback(
