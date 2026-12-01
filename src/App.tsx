@@ -11,7 +11,6 @@ import './admin.css';
 type NavIconName =
   | 'grid'
   | 'sla'
-  | 'pos'
   | 'orders'
   | 'tag'
   | 'box'
@@ -45,12 +44,6 @@ const navSections: NavSection[] = [
         label: 'Trung tâm SLA & Cảnh báo',
         icon: 'sla',
         page: 'Trung tâm SLA & Cảnh báo',
-      },
-      {
-        id: 'pos-counter',
-        label: 'Bán hàng tại quầy (POS)',
-        icon: 'pos',
-        page: 'Bán hàng tại quầy (POS)',
       },
     ],
   },
@@ -175,14 +168,6 @@ function NavIcon({ name }: { name: NavIconName }) {
           <line x1="9" y1="2.5" x2="15" y2="2.5" />
         </svg>
       );
-    case 'pos':
-      return (
-        <svg className="nav-icon" viewBox="0 0 24 24" aria-hidden="true">
-          <rect x="3" y="5" width="18" height="14" rx="2.4" />
-          <line x1="3" y1="9.5" x2="21" y2="9.5" />
-          <line x1="7" y1="14.5" x2="11" y2="14.5" />
-        </svg>
-      );
     case 'orders':
       return (
         <svg className="nav-icon" viewBox="0 0 24 24" aria-hidden="true">
@@ -274,7 +259,6 @@ function ChevronIcon({ open }: { open: boolean }) {
 
 const pageDescriptions: Record<string, string> = {
   'Trung tâm SLA & Cảnh báo': 'Giám sát tập trung đơn COD sát hạn 10 phút, đơn chờ khách xác nhận lệch cân ký và yêu cầu hủy khẩn.',
-  'Bán hàng tại quầy (POS)': 'Quản lý hóa đơn bán lẻ trực tiếp tại cửa hàng đồng bộ tức thì với sổ tồn trung tâm.',
   'Đơn hàng': 'Theo dõi đơn hàng đa kênh theo 5 trục trạng thái độc lập và đối chiếu 3 giá trị Đặt / Thực giao / Thực thu.',
   'Soạn hàng & Cân ký': 'Điều phối nhặt hàng chuẩn FEFO, kiểm soát dung sai cân ký -5% và trạng thái chờ khách xác nhận thay món.',
   'Giao vận': 'Quản lý các chuyến giao đi, giao lại, thu hồi hàng hoàn và hạn mức tiền mặt COD shipper đang giữ.',
@@ -301,7 +285,7 @@ const pageDescriptions: Record<string, string> = {
   'Kỳ kế toán & Khóa sổ': 'Quản lý đóng/mở kỳ kế toán chi nhánh nhằm bảo vệ toàn vẹn số liệu doanh thu sau chốt sổ.',
   'Chi nhánh & Ngưỡng SLA': 'Cấu hình thông tin cửa hàng, trạng thái mở nhận đơn Online và các ngưỡng SLA / dung sai vận hành.',
   'Nhân viên & quyền': 'Quản lý tài khoản nhân sự, phân quyền vai trò theo từng chi nhánh và thu hồi phiên đăng nhập từ xa.',
-  'Ma trận Phân quyền (RBAC)': 'Bảng phân quyền chi tiết 9 vai trò vận hành trên toàn bộ 31 phân hệ, hạn mức phê duyệt và quyền dữ liệu nhạy cảm.',
+  'Ma trận Phân quyền (RBAC)': 'Bảng phân quyền chi tiết các vai trò vận hành trên toàn bộ 30 phân hệ, hạn mức phê duyệt và quyền dữ liệu nhạy cảm.',
   'Nhật ký hoạt động': 'Nhật ký kiểm toán hệ thống (Audit Logs) lưu vết toàn bộ thao tác nhạy cảm của nhân sự theo thời gian thực.',
 };
 

@@ -45,23 +45,6 @@ const MODULE_BLUEPRINTS: Record<string, ModuleBlueprint> = {
       { label: 'Yêu cầu hủy chờ duyệt', value: numFmt.format(items.filter((r) => r.order_status === 'cancel_requested').length), tone: 'danger' },
     ],
   },
-  'Bán hàng tại quầy (POS)': {
-    path: 'pos-orders',
-    roles: ['Owner', 'QL Chi nhánh', 'Thu ngân POS', 'Kế toán'],
-    guardrail: 'Đơn POS khóa trực tiếp branch_products theo thứ tự product_id ASC chống âm kho khi đụng đơn Online.',
-    primaryAction: 'Tạo đơn POS mới',
-    actionFields: [
-      'Quét mã vạch SKU hoặc chọn sản phẩm cân ký trực tiếp tại quầy',
-      'Chọn phương thức thu: Tiền mặt tại quầy / VietQR chuyển khoản',
-      'Trừ tức thì tồn vật lý (on_hand_qty) kèm Idempotency-Key chống tạo trùng',
-    ],
-    computeKpis: (items) => [
-      { label: 'Đơn POS hiển thị', value: numFmt.format(items.length) },
-      { label: 'Đã hoàn tất thu tiền', value: numFmt.format(items.filter((r) => r.payment_status === 'paid').length), tone: 'emerald' },
-      { label: 'Tổng giá trị đơn POS', value: formatMoneyVnd(sumCol(items, 'agreed_payable_vnd')), tone: 'emerald' },
-      { label: 'Đơn đã hủy', value: numFmt.format(items.filter((r) => r.order_status === 'cancelled').length) },
-    ],
-  },
   'Đơn hàng': {
     path: 'orders',
     roles: ['Owner', 'QL Chi nhánh', 'Soạn hàng', 'CSKH', 'Kế toán'],

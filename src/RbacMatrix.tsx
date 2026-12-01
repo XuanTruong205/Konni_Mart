@@ -128,12 +128,6 @@ const MATRIX_ROWS: MatrixRow[] = [
     sensitiveRule: 'Theo dõi đơn COD > 10 phút, không tự động hủy đơn khách',
     perms: { owner: 'full', branch_manager: 'full', cashier: 'none', picker: 'write', warehouse: 'read', shipper: 'none', cskh: 'write', accountant: 'none', content_editor: 'none' },
   },
-  {
-    domain: 'Điều hành trung tâm',
-    module: 'Bán hàng tại quầy (POS)',
-    sensitiveRule: 'Khóa dòng sổ tồn trung tâm chống âm kho khi trùng đơn Online',
-    perms: { owner: 'full', branch_manager: 'full', cashier: 'write', picker: 'none', warehouse: 'none', shipper: 'none', cskh: 'read', accountant: 'read', content_editor: 'none' },
-  },
   // 2. Đơn hàng & Giao vận
   {
     domain: 'Đơn hàng & Giao vận',
