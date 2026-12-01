@@ -177,12 +177,15 @@ void main() {
   });
 
   testWidgets(
-      'Địa chỉ Hà Nội và vùng Quận 7 hiện lỗi riêng, vẫn nhận tại quầy được',
+      'Checkout chỉ giao tận nơi, cho sửa địa chỉ sai và bỏ tùy chọn cũ',
       (tester) async {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
+    SharedPreferences.setMockInitialValues({
+      'konni.must-have': ['milk']
+    });
     var quotes = 0;
     final shop = Shop(StoreApi(
         base: endpoint,
@@ -191,6 +194,14 @@ void main() {
             case '/api/v1/catalog':
               return json({
                 ...exampleCatalog,
+                'products': [
+                  {
+                    ...(exampleCatalog['products'] as List<Map<String, Object>>)
+                        .first,
+                    'sale_mode': 'weight',
+                    'estimated_weight_grams': 500,
+                  },
+                ],
                 'deliveryZones': [
                   {
                     'name': 'Phường Tân Phong, Quận 7',
@@ -202,6 +213,13 @@ void main() {
               return json({'sessionToken': 'test-guest'}, 201);
             case '/api/v1/checkout/quote':
               quotes++;
+              final body = object(jsonDecode(request.body));
+              expect(body['fulfillmentMethod'], 'delivery');
+              expect(body['deliveryAddress'],
+                  '42 Nguyễn Đức Cảnh, Phường Tân Phong, Quận 7');
+              expect(body['defaultOosAction'], 'remove_item');
+              expect(body['allowUnderweightPct'], 0);
+              expect(rows(body['items']).single['isMustHave'], isFalse);
               return json({
                 'fingerprint': 'test-quote',
                 'total': 30000,
@@ -216,15 +234,16 @@ void main() {
     await tester.runAsync(() async {
       await shop.initialize();
       await shop.setQuantity('milk', 1);
-      await shop.api.storage.write(
-          key: 'konni.saved-recipient',
-          value: jsonEncode({
-            'name': 'Nguyễn An',
-            'phone': '0912345678',
-            'address': '25 Đường thử, Hà Đông, Hà Nội',
-            'area': 'Phường Tân Phong, Quận 7',
-            'branch': 'konni-main',
-          }));
+      shop.checkoutDraft = {
+        'name': 'Nguyễn An',
+        'phone': '0912345678',
+        'address': '25 Đường thử, Hà Đông, Hà Nội',
+        'area': 'Phường Tân Phong, Quận 7',
+        'branch': 'konni-main',
+        'pickup': true,
+        'underweight': true,
+        'shortage': 'ask_me',
+      };
     });
     await tester.pumpWidget(MaterialApp(home: CheckoutPage(shop: shop)));
     await tester.pumpAndSettle();
@@ -234,12 +253,18 @@ void main() {
     expect(
         find.textContaining('Địa chỉ chưa khớp khu vực giao'), findsOneWidget);
     expect(find.text('25 Đường thử, Hà Đông, Hà Nội'), findsOneWidget);
-    await tester.tap(find.text('Nhận tại quầy'));
+    expect(find.text('Nhận tại quầy'), findsNothing);
+    expect(find.text('Thanh toán'), findsNothing);
+    expect(find.text('Khi cửa hàng thiếu món'), findsNothing);
+    expect(find.textContaining('Đồng ý nhận cân nhẹ'), findsNothing);
+    await tester.enterText(find.byType(TextFormField).at(2),
+        '42 Nguyễn Đức Cảnh, Phường Tân Phong, Quận 7');
     await tester.pumpAndSettle();
     await tester.tap(find.text('Kiểm tra phí và tổng tiền'));
     await tester.pumpAndSettle();
     expect(quotes, 1);
     expect(find.text('Đặt hàng · 30.000 ₫'), findsOneWidget);
+    expect(find.text('Dự kiến trả khi nhận'), findsOneWidget);
   });
 
   test('Tồn thay đổi sau báo giá giữ nguyên giỏ và gỡ yêu cầu đã bị từ chối',

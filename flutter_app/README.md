@@ -27,8 +27,8 @@ Build Android cần Android SDK và JDK. Build iOS cần macOS, Xcode và cấu 
 ## Phạm vi
 
 - Trang chủ theo thứ tự khối CMS, ưu đãi, danh mục, tìm kiếm, chi tiết sản phẩm và yêu thích.
-- Giỏ hàng lưu trên thiết bị, số lượng theo tồn khả dụng và đánh dấu món bắt buộc.
-- Báo giá, giao tận nơi hoặc nhận tại quầy, COD, thông tin người nhận lưu theo lựa chọn. Khi API công bố hợp đồng giao hàng v1, ứng dụng xác minh địa chỉ và chọn khung giao.
+- Giỏ hàng lưu trên thiết bị, số lượng theo tồn khả dụng.
+- Báo giá, giao tận nơi, thu tiền khi giao, thông tin người nhận lưu theo lựa chọn. Khi API công bố hợp đồng giao hàng v1, ứng dụng xác minh địa chỉ và chọn khung giao.
 - Lưu yêu cầu đang gửi trong kho bảo mật. Khi mất phản hồi, tra cứu mã yêu cầu trước khi gửi lại bằng cùng khóa và nội dung.
 - Lịch sử và chi tiết đơn, hủy, mua lại, xác nhận thực cân hoặc thay món, hỗ trợ, đổi trả cơ bản, đánh giá và xem chính sách qua các endpoint tương ứng.
 - Bản Flutter hiện hỗ trợ phiên khách. Luồng định danh Zalo, liên kết lịch sử tài khoản, điểm thành viên và nhập đơn thử từ bộ nhớ trình duyệt còn cần triển khai riêng.

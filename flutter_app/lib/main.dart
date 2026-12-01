@@ -422,20 +422,7 @@ class CartPage extends StatelessWidget {
       const SizedBox(height: 8),
       Padding(
         padding: const EdgeInsets.only(left: 10),
-        child: Wrap(
-          spacing: 8,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            QuantityControl(shop: shop, product: product),
-            FilterChip(
-              label: const Text('Món bắt buộc'),
-              selected: shop.mustHave.contains(product.id),
-              onSelected: shop.checkoutLocked
-                  ? null
-                  : (value) => shop.toggleMustHave(product.id, value),
-            ),
-          ],
-        ),
+        child: QuantityControl(shop: shop, product: product),
       ),
     ]);
   }

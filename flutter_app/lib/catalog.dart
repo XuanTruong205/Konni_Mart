@@ -183,7 +183,7 @@ class HomePage extends StatelessWidget {
                     const ListTile(
                         contentPadding: EdgeInsets.zero,
                         leading: Icon(Icons.local_shipping_outlined),
-                        title: Text('Giao tận nơi hoặc nhận tại quầy'),
+                        title: Text('Giao hàng tận nơi'),
                         subtitle:
                             Text('Xem tổng tiền trước khi xác nhận đơn.')),
                   ],

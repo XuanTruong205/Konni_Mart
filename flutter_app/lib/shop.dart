@@ -15,7 +15,6 @@ class Shop extends ChangeNotifier {
   String? error;
   final Map<String, int> cart = {};
   final Set<String> favorites = {};
-  final Set<String> mustHave = {};
   final Set<String> uncheckedCartItems = {};
   String coupon = '';
   SharedPreferences? _preferences;
@@ -59,7 +58,7 @@ class Shop extends ChangeNotifier {
             'productId': line.key,
             'qty': line.value,
             'quantity': line.value,
-            'isMustHave': buyNow == null && mustHave.contains(line.key),
+            'isMustHave': false,
           },
       ];
 
@@ -74,7 +73,6 @@ class Shop extends ChangeNotifier {
           .where((line) => integer(line.value) > 0)
           .map((line) => MapEntry(line.key, integer(line.value))));
       favorites.addAll(_preferences?.getStringList('konni.favorites') ?? []);
-      mustHave.addAll(_preferences?.getStringList('konni.must-have') ?? []);
       uncheckedCartItems.addAll(
           (_preferences?.getStringList('konni.cart-unchecked') ?? [])
               .where(cart.containsKey));
@@ -146,7 +144,6 @@ class Shop extends ChangeNotifier {
 
   Future<void> _saveCart() async {
     await _preferences?.setString('konni.cart', jsonEncode(cart));
-    await _preferences?.setStringList('konni.must-have', mustHave.toList());
     await _preferences?.setStringList(
         'konni.cart-unchecked', uncheckedCartItems.toList());
   }
@@ -169,21 +166,9 @@ class Shop extends ChangeNotifier {
     final limit = product(id)?.stock ?? 0;
     if (quantity <= 0) {
       cart.remove(id);
-      mustHave.remove(id);
       uncheckedCartItems.remove(id);
     } else if (quantity <= limit || quantity < (cart[id] ?? 0)) {
       cart[id] = quantity;
-    }
-    notifyListeners();
-    await _saveCart();
-  }
-
-  Future<void> toggleMustHave(String id, bool value) async {
-    if (pending != null || ordering || !cart.containsKey(id)) return;
-    if (value) {
-      mustHave.add(id);
-    } else {
-      mustHave.remove(id);
     }
     notifyListeners();
     await _saveCart();
@@ -314,7 +299,6 @@ class Shop extends ChangeNotifier {
         final id = str(line['productId']);
         if (cart[id] == integer(line['qty'] ?? line['quantity'])) {
           cart.remove(id);
-          mustHave.remove(id);
           uncheckedCartItems.remove(id);
         }
       }
@@ -387,10 +371,10 @@ class Shop extends ChangeNotifier {
     lastOrder = null;
     cart.clear();
     favorites.clear();
-    mustHave.clear();
     uncheckedCartItems.clear();
     coupon = '';
     await _saveCart();
+    await _preferences?.remove('konni.must-have');
     await _preferences?.remove('konni.favorites');
     await _preferences?.remove('konni.coupon');
     notifyListeners();
