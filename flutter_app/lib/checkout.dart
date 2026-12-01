@@ -6,8 +6,9 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 
 import 'api.dart';
-import 'catalog.dart' show ProductImage, brand, blush, cream;
+import 'catalog.dart' show ProductImage;
 import 'orders.dart';
+import 'purchase_ui.dart';
 import 'shop.dart';
 
 const _recipientKey = 'konni.saved-recipient';
@@ -575,28 +576,20 @@ class _CheckoutPageState extends State<CheckoutPage> {
     return Padding(
       key: key,
       padding: const EdgeInsets.only(bottom: 12),
-      child: Material(
-        color: Colors.white,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
-          side: BorderSide(color: theme.colorScheme.outlineVariant),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child:
-              Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Row(children: [
-              Expanded(
-                  child: Text(title,
-                      style: theme.textTheme.titleMedium
-                          ?.copyWith(fontWeight: FontWeight.w800))),
-              if (trailing != null) trailing,
-            ]),
-            const SizedBox(height: 12),
-            child,
+      child: PurchasePanel(
+        child:
+            Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Row(children: [
+            Expanded(
+              child: Text(title,
+                  style: theme.textTheme.titleMedium
+                      ?.copyWith(fontWeight: FontWeight.w800)),
+            ),
+            if (trailing != null) trailing,
           ]),
-        ),
+          const SizedBox(height: 12),
+          child,
+        ]),
       ),
     );
   }

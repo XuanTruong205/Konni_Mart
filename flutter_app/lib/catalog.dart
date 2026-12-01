@@ -4,11 +4,8 @@ import 'package:flutter/material.dart';
 
 import 'api.dart';
 import 'checkout.dart';
+import 'purchase_ui.dart';
 import 'shop.dart';
-
-const brand = Color(0xffc8102e);
-const blush = Color(0xfff8e8eb);
-const cream = Color(0xfffffdfb);
 
 class HomePage extends StatelessWidget {
   const HomePage({super.key, required this.shop, required this.onBrowse});
@@ -69,6 +66,8 @@ class HomePage extends StatelessWidget {
           physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.fromLTRB(16, 6, 16, 28),
           children: [
+            _BrowseSearch(shop: shop),
+            const SizedBox(height: 10),
             if (str(cms['announcement']).isNotEmpty)
               Padding(
                   padding: const EdgeInsets.only(bottom: 10),
@@ -193,6 +192,23 @@ class HomePage extends StatelessWidget {
           ],
         ));
   }
+}
+
+class _BrowseSearch extends StatelessWidget {
+  const _BrowseSearch({required this.shop});
+  final Shop shop;
+
+  @override
+  Widget build(BuildContext context) => PurchasePanel(
+        color: purchaseTint,
+        padding: EdgeInsets.zero,
+        child: ListTile(
+          leading: const Icon(Icons.search, color: brand),
+          title: const Text('Tìm sản phẩm'),
+          onTap: () =>
+              showSearch<void>(context: context, delegate: ProductSearch(shop)),
+        ),
+      );
 }
 
 class SectionHeading extends StatelessWidget {
@@ -398,22 +414,51 @@ class ProductPage extends StatefulWidget {
 }
 
 class _ProductPageState extends State<ProductPage> {
+  final _messenger = GlobalKey<ScaffoldMessengerState>();
   Future<void> _buyNow(Product product) async {
     var quantity = 1;
     final selected = await showModalBottomSheet<int>(
       context: context,
       showDragHandle: true,
+      isScrollControlled: true,
       builder: (context) => StatefulBuilder(
           builder: (context, update) => SafeArea(
-                child: Padding(
+                child: SingleChildScrollView(
                   padding: const EdgeInsets.fromLTRB(20, 4, 20, 16),
                   child: Column(
                       mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Text(product.name,
+                        Text('Chọn số lượng',
                             style: Theme.of(context).textTheme.titleLarge),
-                        if (product.unit.isNotEmpty) Text(product.unit),
+                        const SizedBox(height: 12),
+                        PurchasePanel(
+                          padding: const EdgeInsets.all(10),
+                          child: Row(children: [
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(8),
+                              child: SizedBox(
+                                  width: 52,
+                                  height: 52,
+                                  child: ProductImage(src: product.image)),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                                child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(product.name,
+                                    style:
+                                        Theme.of(context).textTheme.titleSmall),
+                                if (product.unit.isNotEmpty) Text(product.unit),
+                              ],
+                            )),
+                            const SizedBox(width: 8),
+                            Text(vnd(product.price),
+                                style: const TextStyle(
+                                    color: brand, fontWeight: FontWeight.w700)),
+                          ]),
+                        ),
                         const SizedBox(height: 8),
                         Row(children: [
                           const Expanded(child: Text('Số lượng')),
@@ -457,106 +502,188 @@ class _ProductPageState extends State<ProductPage> {
         final current = widget.shop.product(widget.product.id);
         final inCatalog = current != null;
         final item = current ?? widget.product;
-        return Scaffold(
-          appBar: AppBar(title: const Text('Chi tiết sản phẩm'), actions: [
-            IconButton(
-                tooltip: 'Yêu thích',
-                onPressed: () => widget.shop.toggleFavorite(item.id),
-                icon: Icon(
-                    widget.shop.favorites.contains(item.id)
-                        ? Icons.favorite
-                        : Icons.favorite_border,
-                    color: brand)),
-          ]),
-          body: ListView(padding: const EdgeInsets.all(16), children: [
-            SizedBox(
-                height: 250,
-                child: ClipRRect(
-                    borderRadius: BorderRadius.circular(18),
-                    child: ProductImage(src: item.image))),
-            const SizedBox(height: 16),
-            Text(item.name,
-                style: Theme.of(context)
-                    .textTheme
-                    .headlineSmall
-                    ?.copyWith(fontWeight: FontWeight.bold)),
-            Text([item.origin, item.unit]
-                .where((text) => text.isNotEmpty)
-                .join(' · ')),
-            Text(vnd(item.price),
-                style: Theme.of(context)
-                    .textTheme
-                    .titleLarge
-                    ?.copyWith(color: brand)),
-            if (item.byWeight)
-              Text(
-                  'Ước tính ${item.estimatedGrams} g · ${vnd(item.pricePerKg)}/kg'),
-            if (item.description.isNotEmpty)
-              Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 10),
-                  child: Text(item.description)),
-            Text(item.stock > 0 ? 'Còn ${item.stock} phần' : 'Hết hàng'),
-            const SectionHeading('Đánh giá'),
-            FutureBuilder(
-                future: reviews,
-                builder: (context, snapshot) {
-                  final reviews = rows(object(snapshot.data)['reviews']);
-                  if (snapshot.connectionState == ConnectionState.waiting)
-                    return const LinearProgressIndicator();
-                  if (snapshot.hasError)
-                    return const Text('Chưa tải được đánh giá.');
-                  if (reviews.isEmpty)
-                    return const Text('Sản phẩm chưa có đánh giá.');
-                  return Column(children: [
-                    for (final review in reviews)
-                      ListTile(
-                          contentPadding: EdgeInsets.zero,
-                          title: Text(
-                              '${review['displayName'] ?? review['display_name'] ?? 'Khách hàng'} · ${review['rating']} sao'),
-                          subtitle: Text(str(review['comment']))),
-                  ]);
-                }),
-          ]),
-          bottomNavigationBar: Material(
-            color: Colors.white,
-            child: SafeArea(
-                top: false,
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 10),
-                  child: Row(children: [
-                    Expanded(
-                        child: OutlinedButton(
-                      onPressed: widget.shop.checkoutLocked ||
-                              !inCatalog ||
-                              (widget.shop.cart[item.id] ?? 0) >= item.stock
-                          ? null
-                          : () async {
+        final theme = Theme.of(context);
+        final canAdd = inCatalog &&
+            !widget.shop.checkoutLocked &&
+            (widget.shop.cart[item.id] ?? 0) < item.stock;
+        final canBuy = inCatalog &&
+            !widget.shop.checkoutLocked &&
+            item.stock > 0 &&
+            widget.shop.catalog?.acceptingOrders == true;
+        final details = [item.origin, item.unit]
+            .where((value) => value.isNotEmpty)
+            .join(' · ');
+        return ScaffoldMessenger(
+            key: _messenger,
+            child: Scaffold(
+              appBar: AppBar(title: const Text('Chi tiết sản phẩm'), actions: [
+                IconButton(
+                    tooltip: widget.shop.favorites.contains(item.id)
+                        ? 'Bỏ yêu thích'
+                        : 'Yêu thích',
+                    onPressed: () => widget.shop.toggleFavorite(item.id),
+                    icon: Icon(
+                        widget.shop.favorites.contains(item.id)
+                            ? Icons.favorite
+                            : Icons.favorite_border,
+                        color: brand)),
+              ]),
+              body: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 600),
+                  child: ListView(
+                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 20),
+                      children: [
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(18),
+                          child: AspectRatio(
+                              aspectRatio: 1.35,
+                              child: ProductImage(src: item.image)),
+                        ),
+                        const SizedBox(height: 12),
+                        PurchasePanel(
+                          child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(item.name,
+                                    style: theme.textTheme.headlineSmall
+                                        ?.copyWith(
+                                            fontWeight: FontWeight.w800)),
+                                if (details.isNotEmpty) ...[
+                                  const SizedBox(height: 4),
+                                  Text(details,
+                                      style: theme.textTheme.bodyMedium
+                                          ?.copyWith(
+                                              color: theme.colorScheme
+                                                  .onSurfaceVariant)),
+                                ],
+                                const SizedBox(height: 12),
+                                Wrap(
+                                    spacing: 10,
+                                    crossAxisAlignment:
+                                        WrapCrossAlignment.center,
+                                    children: [
+                                      Text(vnd(item.price),
+                                          style: theme.textTheme.headlineSmall
+                                              ?.copyWith(
+                                                  color: brand,
+                                                  fontWeight: FontWeight.w800)),
+                                      if (item.originalPrice > item.price)
+                                        Text(vnd(item.originalPrice),
+                                            style: theme.textTheme.bodyMedium
+                                                ?.copyWith(
+                                                    color: theme.colorScheme
+                                                        .onSurfaceVariant,
+                                                    decoration: TextDecoration
+                                                        .lineThrough)),
+                                    ]),
+                                if (item.byWeight) ...[
+                                  const SizedBox(height: 4),
+                                  Text(
+                                      'Ước tính ${item.estimatedGrams} g · ${vnd(item.pricePerKg)}/kg'),
+                                ],
+                                const SizedBox(height: 12),
+                                DecoratedBox(
+                                  decoration: BoxDecoration(
+                                      color: purchaseTint,
+                                      borderRadius: BorderRadius.circular(8)),
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 10, vertical: 6),
+                                    child: Text(
+                                        !inCatalog
+                                            ? 'Sản phẩm hiện không bán'
+                                            : item.stock > 0
+                                                ? 'Còn ${item.stock} phần'
+                                                : 'Hết hàng',
+                                        style: theme.textTheme.labelLarge),
+                                  ),
+                                ),
+                              ]),
+                        ),
+                        if (item.description.isNotEmpty) ...[
+                          const SizedBox(height: 12),
+                          PurchasePanel(
+                              child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text('Thông tin sản phẩm',
+                                  style: theme.textTheme.titleMedium),
+                              const SizedBox(height: 8),
+                              Text(item.description),
+                            ],
+                          )),
+                        ],
+                        const SizedBox(height: 12),
+                        PurchasePanel(
+                            child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Text('Đánh giá',
+                                style: theme.textTheme.titleMedium),
+                            const SizedBox(height: 8),
+                            FutureBuilder(
+                              future: reviews,
+                              builder: (context, snapshot) {
+                                final items =
+                                    rows(object(snapshot.data)['reviews']);
+                                if (snapshot.connectionState ==
+                                    ConnectionState.waiting)
+                                  return const LinearProgressIndicator(
+                                      minHeight: 2);
+                                if (snapshot.hasError)
+                                  return const Text('Chưa tải được đánh giá.');
+                                if (items.isEmpty)
+                                  return const Text(
+                                      'Sản phẩm chưa có đánh giá.');
+                                return Column(children: [
+                                  for (final review in items)
+                                    ListTile(
+                                      contentPadding: EdgeInsets.zero,
+                                      title: Text(
+                                          "${review['displayName'] ?? review['display_name'] ?? 'Khách hàng'} · ${review['rating']} sao"),
+                                      subtitle: Text(str(review['comment'])),
+                                    ),
+                                ]);
+                              },
+                            ),
+                          ],
+                        )),
+                      ]),
+                ),
+              ),
+              bottomNavigationBar: PurchaseBar(
+                child: Row(children: [
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed: canAdd
+                          ? () async {
                               await widget.shop.setQuantity(item.id,
                                   (widget.shop.cart[item.id] ?? 0) + 1);
                               if (context.mounted)
-                                ScaffoldMessenger.of(context).showSnackBar(
+                                _messenger.currentState?.showSnackBar(
                                   const SnackBar(
-                                      content: Text('Đã thêm vào giỏ')),
+                                    behavior: SnackBarBehavior.floating,
+                                    content: Text('Đã thêm vào giỏ'),
+                                  ),
                                 );
-                            },
+                            }
+                          : null,
                       child: const Text('Thêm vào giỏ',
                           textAlign: TextAlign.center),
-                    )),
-                    const SizedBox(width: 10),
-                    Expanded(
-                        child: FilledButton(
-                      onPressed: !inCatalog ||
-                              widget.shop.checkoutLocked ||
-                              item.stock < 1 ||
-                              widget.shop.catalog?.acceptingOrders != true
-                          ? null
-                          : () => _buyNow(item),
-                      child: const Text('Mua ngay'),
-                    )),
-                  ]),
-                )),
-          ),
-        );
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: FilledButton(
+                      onPressed: canBuy ? () => _buyNow(item) : null,
+                      child:
+                          const Text('Mua ngay', textAlign: TextAlign.center),
+                    ),
+                  ),
+                ]),
+              ),
+            ));
       });
 }
 
@@ -593,7 +720,13 @@ class ProductSearch extends SearchDelegate<void> {
             matchText(product.name, input) || matchText(product.origin, input))
         .toList();
     if (input.isEmpty)
-      return const Center(child: Text('Nhập tên sản phẩm để tìm.'));
+      return const Padding(
+        padding: EdgeInsets.all(16),
+        child: Align(
+          alignment: Alignment.topCenter,
+          child: PurchaseEmpty('Nhập tên sản phẩm để tìm.', icon: Icons.search),
+        ),
+      );
     if (!suggest) return _list(local);
     if (_lastInput != input) {
       _lastInput = input;
@@ -608,28 +741,54 @@ class ProductSearch extends SearchDelegate<void> {
     return FutureBuilder<List<Product>>(
       key: ValueKey(input),
       future: _suggestions,
-      builder: (context, snapshot) => _list(snapshot.data?.isNotEmpty == true
-          ? snapshot.data!
-          : local.take(5).toList()),
+      builder: (context, snapshot) => _list(
+        snapshot.data?.isNotEmpty == true
+            ? snapshot.data!
+            : local.take(5).toList(),
+        loading: snapshot.connectionState == ConnectionState.waiting &&
+            local.isEmpty,
+      ),
     );
   }
 
-  Widget _list(List<Product> products) => products.isEmpty
-      ? const Center(child: Text('Không tìm thấy sản phẩm phù hợp.'))
-      : ListView(children: [
+  Widget _list(List<Product> products, {bool loading = false}) => ListView(
+        padding: const EdgeInsets.fromLTRB(16, 10, 16, 16),
+        children: [
+          if (loading) const LinearProgressIndicator(minHeight: 2),
+          if (products.isEmpty && !loading)
+            const PurchaseEmpty('Không tìm thấy sản phẩm phù hợp.',
+                icon: Icons.search_off,
+                message: 'Thử tìm bằng tên món ngắn hơn.'),
           for (final product in products)
-            Builder(
-                builder: (context) => ListTile(
-                      leading: SizedBox(
-                          width: 44,
-                          height: 44,
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: PurchasePanel(
+                padding: EdgeInsets.zero,
+                child: Builder(
+                  builder: (context) => ListTile(
+                    leading: ClipRRect(
+                      borderRadius: BorderRadius.circular(8),
+                      child: SizedBox(
+                          width: 48,
+                          height: 48,
                           child: ProductImage(src: product.image)),
-                      title: Text(product.name),
-                      subtitle: Text(product.unit),
-                      trailing: Text(vnd(product.price)),
-                      onTap: () => pushProduct(context, shop, product),
-                    )),
-        ]);
+                    ),
+                    title: Text(product.name,
+                        maxLines: 2, overflow: TextOverflow.ellipsis),
+                    subtitle: Text([
+                      product.unit,
+                      if (product.stock == 0) 'Hết hàng',
+                    ].where((text) => text.isNotEmpty).join(' · ')),
+                    trailing: Text(vnd(product.price),
+                        style: const TextStyle(
+                            color: brand, fontWeight: FontWeight.w700)),
+                    onTap: () => pushProduct(context, shop, product),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      );
 }
 
 class CatalogPage extends StatefulWidget {
@@ -668,6 +827,8 @@ class _CatalogPageState extends State<CatalogPage> {
           physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.all(16),
           children: [
+            _BrowseSearch(shop: shop),
+            const SizedBox(height: 12),
             SingleChildScrollView(
                 scrollDirection: Axis.horizontal,
                 child: Row(children: [
@@ -708,8 +869,25 @@ class _CatalogPageState extends State<CatalogPage> {
                       ]),
                 ]),
             const SizedBox(height: 8),
+            if (products.isNotEmpty) ...[
+              Text('${products.length} sản phẩm',
+                  style: Theme.of(context).textTheme.labelLarge),
+              const SizedBox(height: 8),
+            ],
             if (products.isEmpty)
-              const Text('Không có sản phẩm phù hợp với bộ lọc.'),
+              PurchaseEmpty(
+                'Không có sản phẩm phù hợp với bộ lọc.',
+                icon: Icons.filter_alt_off_outlined,
+                action: TextButton(
+                  onPressed: () => setState(() {
+                    category = '';
+                    sale = false;
+                    inStock = false;
+                    sort = 0;
+                  }),
+                  child: const Text('Xóa bộ lọc'),
+                ),
+              ),
             ProductGrid(products: products, shop: shop),
           ],
         ));
@@ -730,7 +908,10 @@ class FavoritesPage extends StatelessWidget {
                   .toList();
               return ListView(padding: const EdgeInsets.all(16), children: [
                 if (products.isEmpty)
-                  const Text('Bạn chưa lưu sản phẩm yêu thích.'),
+                  const PurchaseEmpty('Bạn chưa lưu sản phẩm yêu thích.',
+                      icon: Icons.favorite_border,
+                      message:
+                          'Chạm vào biểu tượng trái tim trên món bạn muốn lưu.'),
                 ProductGrid(products: products, shop: shop),
               ]);
             }),

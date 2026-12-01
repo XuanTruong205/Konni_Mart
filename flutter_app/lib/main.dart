@@ -9,6 +9,7 @@ import 'api.dart';
 import 'catalog.dart';
 import 'checkout.dart';
 import 'orders.dart';
+import 'purchase_ui.dart';
 import 'shop.dart';
 
 void main() {
@@ -60,7 +61,26 @@ class _KonniMartState extends State<KonniMart> with WidgetsBindingObserver {
           scaffoldBackgroundColor: cream,
           useMaterial3: true,
           appBarTheme: const AppBarTheme(
-              backgroundColor: cream, surfaceTintColor: Colors.transparent),
+            backgroundColor: cream,
+            surfaceTintColor: Colors.transparent,
+            centerTitle: false,
+            titleTextStyle: TextStyle(
+              color: Color(0xff2d2528),
+              fontSize: 20,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+          dialogTheme: DialogThemeData(
+            backgroundColor: Colors.white,
+            shape:
+                RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+          ),
+          bottomSheetTheme: const BottomSheetThemeData(
+            backgroundColor: cream,
+            constraints: BoxConstraints(maxWidth: 600),
+          ),
+          snackBarTheme:
+              const SnackBarThemeData(behavior: SnackBarBehavior.floating),
           navigationBarTheme: const NavigationBarThemeData(
               backgroundColor: Colors.white, indicatorColor: blush),
           inputDecorationTheme: InputDecorationTheme(
@@ -71,7 +91,17 @@ class _KonniMartState extends State<KonniMart> with WidgetsBindingObserver {
                 const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
           ),
           filledButtonTheme: FilledButtonThemeData(
-              style: FilledButton.styleFrom(minimumSize: const Size(0, 46))),
+              style: FilledButton.styleFrom(
+            minimumSize: const Size(0, 46),
+            shape:
+                RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          )),
+          outlinedButtonTheme: OutlinedButtonThemeData(
+              style: OutlinedButton.styleFrom(
+            minimumSize: const Size(0, 46),
+            shape:
+                RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          )),
         ),
         home: StoreShell(shop: widget.shop),
       );
@@ -122,12 +152,6 @@ class _StoreShellState extends State<StoreShell> {
                     ])
                   : Text(title),
               actions: [
-                if (index <= 1)
-                  IconButton(
-                      tooltip: 'Tìm sản phẩm',
-                      icon: const Icon(Icons.search),
-                      onPressed: () => showSearch<void>(
-                          context: context, delegate: ProductSearch(shop))),
                 if (index == 0)
                   IconButton(
                       tooltip: 'Yêu thích',
@@ -150,7 +174,12 @@ class _StoreShellState extends State<StoreShell> {
                   2 => CartPage(shop: shop, browse: browse),
                   3 => shop.restoring
                       ? const Center(child: CircularProgressIndicator())
-                      : OrdersPage(shop: shop),
+                      : Center(
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 600),
+                            child: OrdersPage(shop: shop),
+                          ),
+                        ),
                   _ => AccountPage(shop: shop),
                 }),
             bottomNavigationBar: NavigationBar(
@@ -197,172 +226,122 @@ class CartPage extends StatelessWidget {
         (sum, entry) =>
             sum + (shop.product(entry.key)?.price ?? 0) * entry.value);
     final theme = Theme.of(context);
-    final enabled = !shop.checkoutLocked &&
-        shop.catalog?.acceptingOrders == true &&
-        selected.isNotEmpty &&
-        available;
+    final accepting = shop.catalog?.acceptingOrders == true;
+    final enabled =
+        !shop.checkoutLocked && accepting && selected.isNotEmpty && available;
+    final last = shop.lastOrder;
 
     return Scaffold(
-      body: RefreshIndicator(
-        onRefresh: shop.refresh,
-        child: ListView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-          children: [
-            PendingOrderCard(shop: shop),
-            if (shop.cart.isEmpty) ...[
-              if (shop.lastOrder case final Json order)
-                ListTile(
-                  title: const Text('Theo dõi đơn vừa đặt'),
-                  subtitle: Text(orderId(order)),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: () =>
-                      Navigator.of(context).push<void>(MaterialPageRoute(
-                    builder: (_) => OrderDetailPage(
-                        shop: shop, id: orderId(order), initial: order),
-                  )),
-                ),
-              const SizedBox(height: 32),
-              const Center(child: Text('Giỏ hàng đang trống.')),
-              const SizedBox(height: 12),
-              OutlinedButton(onPressed: browse, child: const Text('Đi chợ')),
-            ] else ...[
-              Row(children: [
-                Checkbox(
-                  tristate: true,
-                  value: selected.isEmpty
-                      ? false
-                      : allSelected
-                          ? true
-                          : null,
-                  semanticLabel: 'Chọn tất cả sản phẩm',
-                  onChanged: shop.checkoutLocked
-                      ? null
-                      : (_) =>
-                          shop.selectCartItems(shop.cart.keys, !allSelected),
-                ),
-                Expanded(
-                    child:
-                        Text('Chọn tất cả', style: theme.textTheme.titleSmall)),
-                Text('${selected.length}/${shop.cart.length} món',
-                    style: theme.textTheme.bodySmall),
-              ]),
-              const Divider(height: 1),
-              for (final line in shop.cart.entries) ...[
-                if (shop.product(line.key) case final Product product)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 12),
-                    child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Checkbox(
-                              value: selected.contains(line.key),
-                              semanticLabel: 'Chọn ${product.name}',
-                              onChanged: shop.checkoutLocked
-                                  ? null
-                                  : (value) => shop.selectCartItems(
-                                      [line.key], value == true)),
-                          ClipRRect(
-                            borderRadius: BorderRadius.circular(10),
-                            child: SizedBox(
-                                width: 54,
-                                height: 54,
-                                child: ProductImage(src: product.image)),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                              child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                InkWell(
-                                  onTap: () =>
-                                      pushProduct(context, shop, product),
-                                  child: Text(product.name,
-                                      style: theme.textTheme.titleSmall),
-                                ),
-                                if (product.unit.isNotEmpty)
-                                  Text(product.unit,
-                                      style: theme.textTheme.bodySmall),
-                                const SizedBox(height: 6),
-                                Text(vnd(product.price),
-                                    style: theme.textTheme.titleSmall
-                                        ?.copyWith(color: brand)),
-                                if (line.value > product.stock)
-                                  Text(
-                                      product.stock == 0
-                                          ? 'Món đã hết hàng'
-                                          : 'Chỉ còn ${product.stock} phần',
-                                      style: TextStyle(
-                                          color: theme.colorScheme.error)),
-                                QuantityControl(shop: shop, product: product),
-                                CheckboxListTile(
-                                  contentPadding: EdgeInsets.zero,
-                                  dense: true,
-                                  controlAffinity:
-                                      ListTileControlAffinity.leading,
-                                  title: const Text('Món bắt buộc'),
-                                  value: shop.mustHave.contains(product.id),
-                                  onChanged: shop.checkoutLocked
-                                      ? null
-                                      : (value) => shop.toggleMustHave(
-                                          product.id, value == true),
-                                ),
-                              ])),
-                        ]),
-                  )
-                else
-                  ListTile(
-                    title: const Text('Sản phẩm hiện không bán'),
-                    leading: Checkbox(
-                      value: selected.contains(line.key),
-                      semanticLabel: 'Chọn sản phẩm ngừng bán',
-                      onChanged: shop.checkoutLocked
-                          ? null
-                          : (value) =>
-                              shop.selectCartItems([line.key], value == true),
-                    ),
-                    trailing: TextButton(
-                        onPressed: shop.checkoutLocked
-                            ? null
-                            : () => shop.setQuantity(line.key, 0),
-                        child: const Text('Bỏ món')),
+      body: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 600),
+          child: RefreshIndicator(
+            onRefresh: shop.refresh,
+            child: ListView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+              children: [
+                PendingOrderCard(shop: shop),
+                if (shop.cart.isEmpty) ...[
+                  const SizedBox(height: 8),
+                  PurchaseEmpty(
+                    'Giỏ hàng đang trống.',
+                    icon: Icons.shopping_basket_outlined,
+                    message: 'Chọn món bạn muốn mua tại gian hàng.',
+                    action: FilledButton(
+                        onPressed: browse, child: const Text('Đi chợ')),
                   ),
-                const Divider(height: 1),
+                  if (last != null) ...[
+                    const SizedBox(height: 12),
+                    PurchasePanel(
+                      padding: EdgeInsets.zero,
+                      child: ListTile(
+                        leading: const Icon(Icons.receipt_long_outlined),
+                        title: const Text('Theo dõi đơn vừa đặt'),
+                        subtitle: Text(orderId(last)),
+                        trailing: const Icon(Icons.chevron_right),
+                        onTap: () => Navigator.of(context).push<void>(
+                          MaterialPageRoute(
+                            builder: (_) => OrderDetailPage(
+                                shop: shop, id: orderId(last), initial: last),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ] else ...[
+                  PurchasePanel(
+                    color: purchaseTint,
+                    padding: const EdgeInsets.fromLTRB(4, 0, 14, 0),
+                    child: Row(children: [
+                      Checkbox(
+                        tristate: true,
+                        value: selected.isEmpty
+                            ? false
+                            : allSelected
+                                ? true
+                                : null,
+                        semanticLabel: 'Chọn tất cả sản phẩm',
+                        onChanged: shop.checkoutLocked
+                            ? null
+                            : (_) => shop.selectCartItems(
+                                shop.cart.keys, !allSelected),
+                      ),
+                      Expanded(
+                        child: Text('Chọn tất cả',
+                            style: theme.textTheme.titleSmall),
+                      ),
+                      Text('${selected.length}/${shop.cart.length} món',
+                          style: theme.textTheme.bodySmall),
+                    ]),
+                  ),
+                  const SizedBox(height: 10),
+                  if (!accepting || !available) ...[
+                    PurchasePanel(
+                      child: Text(
+                        accepting
+                            ? 'Giảm số lượng hoặc bỏ chọn món hết hàng để tiếp tục.'
+                            : 'Cửa hàng hiện chưa nhận đơn mới. Kéo xuống để làm mới.',
+                        style: TextStyle(color: theme.colorScheme.error),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                  ],
+                  for (final line in shop.cart.entries)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 10),
+                      child: PurchasePanel(
+                        padding: const EdgeInsets.fromLTRB(4, 12, 12, 8),
+                        child:
+                            _line(context, line, selected.contains(line.key)),
+                      ),
+                    ),
+                ],
               ],
-              if (!available)
-                Padding(
-                  padding: const EdgeInsets.only(top: 12),
-                  child: Text(
-                      'Giảm số lượng hoặc bỏ chọn món hết hàng để tiếp tục.',
-                      style: TextStyle(color: theme.colorScheme.error)),
-                ),
-            ],
-          ],
+            ),
+          ),
         ),
       ),
       bottomNavigationBar: shop.cart.isEmpty
           ? null
-          : Material(
-              color: Colors.white,
-              child: Container(
-                padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
-                decoration: BoxDecoration(
-                    border: Border(top: BorderSide(color: theme.dividerColor))),
-                child: Row(children: [
-                  Expanded(
-                      child: Column(
+          : PurchaseBar(
+              safeArea: false,
+              child: Row(children: [
+                Expanded(
+                  child: Column(
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text('Tạm tính'),
+                      Text('Tạm tính', style: theme.textTheme.bodySmall),
                       Text(vnd(subtotal),
                           style: theme.textTheme.titleMedium?.copyWith(
                               color: brand, fontWeight: FontWeight.w800)),
                     ],
-                  )),
-                  const SizedBox(width: 12),
-                  Flexible(
-                      child: FilledButton(
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Flexible(
+                  child: FilledButton(
                     onPressed: enabled
                         ? () =>
                             Navigator.of(context).push<void>(MaterialPageRoute(
@@ -372,11 +351,93 @@ class CartPage extends StatelessWidget {
                         : null,
                     child: Text('Mua hàng (${selected.length})',
                         textAlign: TextAlign.center),
-                  )),
-                ]),
-              ),
+                  ),
+                ),
+              ]),
             ),
     );
+  }
+
+  Widget _line(
+      BuildContext context, MapEntry<String, int> line, bool selected) {
+    final product = shop.product(line.key);
+    final theme = Theme.of(context);
+    final toggle = Checkbox(
+      value: selected,
+      semanticLabel: 'Chọn ${product?.name ?? 'sản phẩm ngừng bán'}',
+      onChanged: shop.checkoutLocked
+          ? null
+          : (value) => shop.selectCartItems([line.key], value == true),
+    );
+    if (product == null) {
+      return Row(children: [
+        toggle,
+        const Expanded(child: Text('Sản phẩm hiện không bán')),
+        TextButton(
+          onPressed:
+              shop.checkoutLocked ? null : () => shop.setQuantity(line.key, 0),
+          child: const Text('Bỏ món'),
+        ),
+      ]);
+    }
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        toggle,
+        ClipRRect(
+          borderRadius: BorderRadius.circular(10),
+          child: SizedBox(
+              width: 62, height: 62, child: ProductImage(src: product.image)),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: InkWell(
+            onTap: () => pushProduct(context, shop, product),
+            child:
+                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(product.name,
+                  style: theme.textTheme.titleSmall
+                      ?.copyWith(fontWeight: FontWeight.w800)),
+              if (product.unit.isNotEmpty)
+                Text(product.unit, style: theme.textTheme.bodySmall),
+              const SizedBox(height: 4),
+              Text(vnd(product.price),
+                  style: theme.textTheme.titleSmall?.copyWith(color: brand)),
+              if (line.value > product.stock)
+                Text(
+                  product.stock == 0
+                      ? 'Món đã hết hàng'
+                      : 'Chỉ còn ${product.stock} phần',
+                  style: TextStyle(color: theme.colorScheme.error),
+                ),
+            ]),
+          ),
+        ),
+        IconButton(
+          tooltip: 'Bỏ ${product.name}',
+          icon: const Icon(Icons.delete_outline, size: 20),
+          onPressed:
+              shop.checkoutLocked ? null : () => shop.setQuantity(line.key, 0),
+        ),
+      ]),
+      const SizedBox(height: 8),
+      Padding(
+        padding: const EdgeInsets.only(left: 10),
+        child: Wrap(
+          spacing: 8,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            QuantityControl(shop: shop, product: product),
+            FilterChip(
+              label: const Text('Món bắt buộc'),
+              selected: shop.mustHave.contains(product.id),
+              onSelected: shop.checkoutLocked
+                  ? null
+                  : (value) => shop.toggleMustHave(product.id, value),
+            ),
+          ],
+        ),
+      ),
+    ]);
   }
 }
 
@@ -391,12 +452,17 @@ class AccountPage extends StatelessWidget {
         builder: (context) => StatefulBuilder(
             builder: (context, update) => AlertDialog(
                   title: const Text('Tra cứu đơn hàng'),
+                  scrollable: true,
                   content: Column(mainAxisSize: MainAxisSize.min, children: [
+                    const Text(
+                        'Dùng mã đơn và số điện thoại đã nhập khi đặt hàng.'),
+                    const SizedBox(height: 14),
                     TextField(
                         decoration:
                             const InputDecoration(labelText: 'Mã đơn hàng'),
                         onChanged: (value) =>
                             update(() => id = value.trim().toUpperCase())),
+                    const SizedBox(height: 12),
                     TextField(
                         decoration: const InputDecoration(
                             labelText: 'Số điện thoại người nhận'),
@@ -440,9 +506,16 @@ class AccountPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) =>
       ListView(padding: const EdgeInsets.all(16), children: [
-        const ListTile(
+        const PurchasePanel(
+          color: purchaseTint,
+          child: ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: Icon(Icons.person_outline, color: brand),
             title: Text('Khách mua hàng'),
-            subtitle: Text('Đơn hàng gắn với phiên mua hàng trên thiết bị.')),
+            subtitle: Text('Đơn hàng gắn với phiên mua hàng trên thiết bị.'),
+          ),
+        ),
+        const SizedBox(height: 12),
         ListTile(
             title: const Text('Sản phẩm yêu thích'),
             trailing: const Icon(Icons.chevron_right),
