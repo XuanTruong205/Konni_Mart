@@ -157,7 +157,10 @@ class _CheckoutPageState extends State<CheckoutPage> {
       if (mounted) {
         setState(() {
           error = cause;
-          if (cause.code == 'INVALID_RECIPIENT') editing = true;
+          if (['INVALID_RECIPIENT', 'ADDRESS_OUT_OF_ZONE']
+              .contains(cause.code)) {
+            editing = true;
+          }
           if (cause.code == 'DELIVERY_ZONE_UNAVAILABLE') area = null;
         });
         if ([
@@ -249,7 +252,8 @@ class _CheckoutPageState extends State<CheckoutPage> {
         !_unexpired(result['expiresAt'])) {
       final message = str(result['message']);
       throw ApiError(
-          message.isEmpty ? 'Chưa xác minh được địa chỉ giao.' : message);
+          message.isEmpty ? 'Chưa xác minh được địa chỉ giao.' : message,
+          code: result['status'] == 'out_of_zone' ? 'ADDRESS_OUT_OF_ZONE' : '');
     }
     setState(() => addressCheck = result);
     for (var offset = 0; offset < 3; offset++) {
@@ -295,6 +299,14 @@ class _CheckoutPageState extends State<CheckoutPage> {
           await _verify();
           if (!mounted || candidates.isNotEmpty) return;
         }
+        if (!pickup &&
+            !scheduled &&
+            shop.catalog?.matchesDeliveryArea(deliveryAddress, zone) == false) {
+          throw const ApiError(
+            'Địa chỉ chưa khớp khu vực giao đã chọn. Sửa địa chỉ, đổi khu vực hoặc chọn Nhận tại quầy.',
+            code: 'ADDRESS_OUT_OF_ZONE',
+          );
+        }
         if (!pickup && scheduled && slot == null) {
           throw const ApiError('Chọn một khung giờ giao còn chỗ.');
         }
@@ -312,6 +324,7 @@ class _CheckoutPageState extends State<CheckoutPage> {
           'promoCode': shop.coupon,
           'fulfillmentMethod': pickup ? 'counter_pickup' : 'delivery',
           'deliveryArea': pickup ? '' : zone,
+          if (!pickup && !scheduled) 'deliveryAddress': deliveryAddress,
           'defaultOosAction': shortage,
           'allowUnderweightPct': allowUnderweight ? 5 : 0,
           'allowOverweightPct': 0,

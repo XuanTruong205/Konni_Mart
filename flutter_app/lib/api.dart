@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:math';
 
 import 'package:crypto/crypto.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 
@@ -20,6 +21,23 @@ int integer(Object? value) =>
 
 String vnd(int amount) =>
     '${amount.toString().replaceAllMapped(RegExp(r'\B(?=(\d{3})+(?!\d))'), (_) => '.')} ₫';
+
+String foldVietnamese(String input) {
+  const accents = [
+    ('a', 'àáảãạăằắẳẵặâầấẩẫậ'),
+    ('e', 'èéẻẽẹêềếểễệ'),
+    ('i', 'ìíỉĩị'),
+    ('o', 'òóỏõọôồốổỗộơờớởỡợ'),
+    ('u', 'ùúủũụưừứửữự'),
+    ('y', 'ỳýỷỹỵ'),
+    ('d', 'đ'),
+  ];
+  var value = input.toLowerCase();
+  for (final pair in accents) {
+    value = value.replaceAll(RegExp('[${pair.$2}]'), pair.$1);
+  }
+  return value;
+}
 
 String requestKey() {
   final random = Random.secure();
@@ -114,7 +132,7 @@ class StoreApi {
     if (create) {
       await prepareSession();
     } else {
-      _token ??= await storage.read(key: _sessionKey);
+      _token ??= await _sessionStorage(() => storage.read(key: _sessionKey));
     }
     final token = _token;
     if (token == null || token.isEmpty) {
@@ -126,7 +144,7 @@ class StoreApi {
 
   Future<void> _restoreOrCreate() async {
     try {
-      final saved = await storage.read(key: _sessionKey);
+      final saved = await _sessionStorage(() => storage.read(key: _sessionKey));
       if (saved != null && saved.isNotEmpty) {
         _token = saved;
         return;
@@ -136,10 +154,23 @@ class StoreApi {
       final token = str(result['sessionToken'] ?? result['token']);
       if (token.isEmpty)
         throw const ApiError('Cửa hàng chưa cấp được phiên mua hàng.');
-      await storage.write(key: _sessionKey, value: token);
+      await _sessionStorage(
+          () => storage.write(key: _sessionKey, value: token));
       _token = token;
     } finally {
       _bootstrap = null;
+    }
+  }
+
+  Future<T> _sessionStorage<T>(Future<T> Function() operation) async {
+    try {
+      return await operation();
+    } catch (_) {
+      throw const ApiError(
+          kIsWeb
+              ? 'Không lưu được phiên mua hàng. Hãy mở lại app qua HTTPS và cho phép lưu trữ.'
+              : 'Không lưu được phiên mua hàng. Mở lại app rồi thử lại.',
+          code: 'BUYER_STORAGE_UNAVAILABLE');
     }
   }
 
@@ -252,16 +283,34 @@ class Catalog {
         cms = object(object(json['cms'])['content_json'] ?? json['storefront']),
         delivery = object(json['delivery']),
         areas = deliveryAreas(json),
+        deliveryZones = rows(json['deliveryZones']),
         branchId = str(object(json['branch'])['id'] ?? json['branchId']),
         supportPhone = str(object(json['branch'])['supportPhone'] ??
             object(json['delivery'])['supportPhone']),
         acceptingOrders = object(json['branch'])['acceptingNewOrders'] != false;
   final List<Product> products;
-  final List<Json> categories, promotions;
+  final List<Json> categories, promotions, deliveryZones;
   final Json cms, delivery;
   final List<String> areas;
   final String branchId, supportPhone;
   final bool acceptingOrders;
+
+  bool matchesDeliveryArea(String address, String zoneName) {
+    final zone =
+        deliveryZones.where((row) => row['name'] == zoneName).firstOrNull;
+    if (zone == null) return true;
+    String normalize(String text) => foldVietnamese(text)
+        .replaceAll(RegExp(r'[\u0300-\u036f]'), '')
+        .replaceAll(RegExp(r'[^a-z0-9]+'), ' ')
+        .trim();
+    final ward = normalize(zoneName.split(',').first)
+        .replaceFirst(RegExp(r'^(phuong|xa|thi tran) '), '');
+    final keywords = zone['ward_keywords'];
+    final addressWords = ' ${normalize(address)} ';
+    return [ward, if (keywords is List) ...keywords.whereType<String>()]
+        .map(normalize)
+        .any((key) => key.isNotEmpty && addressWords.contains(' $key '));
+  }
 }
 
 String orderId(Json order) => str(order['id'] ?? order['orderId']);

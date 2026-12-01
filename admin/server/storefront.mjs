@@ -1,7 +1,7 @@
 import { randomBytes, createHash } from 'node:crypto';
 import { Router } from 'express';
 import { withTransaction } from './db.mjs';
-import { mountDelivery, releaseDeliverySlot, reserveDeliverySlot, scheduledDeliveryEnabled, validateDelivery } from './delivery.mjs';
+import { addressMatchesZone, mountDelivery, releaseDeliverySlot, reserveDeliverySlot, scheduledDeliveryEnabled, validateDelivery } from './delivery.mjs';
 import {
   DomainError,
   reserveOnlineStock,
@@ -63,7 +63,7 @@ async function resolveBuyerSession(db, req, autoCreate = false) {
   return { ...rows[0], rawToken };
 }
 
-async function computeQuoteData(db, { branchId, items, promoCode, fulfillmentMethod = 'delivery', deliveryArea = '', delivery = null, lockStock = false }) {
+async function computeQuoteData(db, { branchId, items, promoCode, fulfillmentMethod = 'delivery', deliveryArea = '', delivery = null, deliveryAddress, lockStock = false }) {
   if (!Array.isArray(items) || items.length === 0 || items.length > 50) {
     throw new DomainError('EMPTY_CART', 'Giỏ hàng trống hoặc vượt số dòng cho phép.', 400);
   }
@@ -195,6 +195,9 @@ async function computeQuoteData(db, { branchId, items, promoCode, fulfillmentMet
   const zone = zoneRows[0];
   if (!isPickup && deliveryArea && !zone) {
     throw new DomainError('DELIVERY_ZONE_UNAVAILABLE', 'Khu vực giao hàng đã thay đổi. Vui lòng chọn lại.', 409);
+  }
+  if (!isPickup && !delivery && zone && deliveryAddress !== undefined && !addressMatchesZone(deliveryAddress, zone)) {
+    throw new DomainError('ADDRESS_OUT_OF_ZONE', 'Địa chỉ chưa khớp khu vực giao đã chọn. Sửa địa chỉ, đổi khu vực hoặc chọn Nhận tại quầy.', 409);
   }
   if (!isPickup && zone && subtotal < zone.min_order_vnd) {
     throw new DomainError(
@@ -531,6 +534,7 @@ export function storefrontRouter(pool) {
         promoCode: req.body?.promoCode ?? req.body?.coupon ?? '',
         fulfillmentMethod,
         deliveryArea: delivery?.areaName ?? req.body?.deliveryArea ?? '',
+        deliveryAddress: req.body?.deliveryAddress,
         delivery,
       });
 
@@ -695,6 +699,7 @@ export function storefrontRouter(pool) {
           promoCode: req.body?.promoCode ?? req.body?.coupon ?? '',
           fulfillmentMethod,
           deliveryArea: delivery?.areaName ?? req.body?.deliveryArea ?? '',
+          deliveryAddress: address,
           delivery,
           lockStock: true,
         });

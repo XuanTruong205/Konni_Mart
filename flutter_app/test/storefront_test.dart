@@ -176,6 +176,72 @@ void main() {
     expect(find.text('Hủy đơn'), findsOneWidget);
   });
 
+  testWidgets(
+      'Địa chỉ Hà Nội và vùng Quận 7 hiện lỗi riêng, vẫn nhận tại quầy được',
+      (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    var quotes = 0;
+    final shop = Shop(StoreApi(
+        base: endpoint,
+        client: MockClient((request) async {
+          switch (request.url.path) {
+            case '/api/v1/catalog':
+              return json({
+                ...exampleCatalog,
+                'deliveryZones': [
+                  {
+                    'name': 'Phường Tân Phong, Quận 7',
+                    'ward_keywords': ['tan phong', 'nguyen duc canh']
+                  },
+                ]
+              });
+            case '/api/v1/sessions/bootstrap':
+              return json({'sessionToken': 'test-guest'}, 201);
+            case '/api/v1/checkout/quote':
+              quotes++;
+              return json({
+                'fingerprint': 'test-quote',
+                'total': 30000,
+                'subtotal': 30000,
+                'shipping': 0,
+                'discount': 0
+              });
+            default:
+              fail('Unexpected request: ${request.url.path}');
+          }
+        })));
+    await tester.runAsync(() async {
+      await shop.initialize();
+      await shop.setQuantity('milk', 1);
+      await shop.api.storage.write(
+          key: 'konni.saved-recipient',
+          value: jsonEncode({
+            'name': 'Nguyễn An',
+            'phone': '0912345678',
+            'address': '25 Đường thử, Hà Đông, Hà Nội',
+            'area': 'Phường Tân Phong, Quận 7',
+            'branch': 'konni-main',
+          }));
+    });
+    await tester.pumpWidget(MaterialApp(home: CheckoutPage(shop: shop)));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Kiểm tra phí và tổng tiền'));
+    await tester.pumpAndSettle();
+    expect(quotes, 0);
+    expect(
+        find.textContaining('Địa chỉ chưa khớp khu vực giao'), findsOneWidget);
+    expect(find.text('25 Đường thử, Hà Đông, Hà Nội'), findsOneWidget);
+    await tester.tap(find.text('Nhận tại quầy'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Kiểm tra phí và tổng tiền'));
+    await tester.pumpAndSettle();
+    expect(quotes, 1);
+    expect(find.text('Đặt hàng · 30.000 ₫'), findsOneWidget);
+  });
+
   test('Tồn thay đổi sau báo giá giữ nguyên giỏ và gỡ yêu cầu đã bị từ chối',
       () async {
     final shop = Shop(StoreApi(

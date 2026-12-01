@@ -239,6 +239,7 @@ class Shop extends ChangeNotifier {
         'BRANCH_NOT_FOUND',
         'PROMO_MIN_NOT_MET',
         'DELIVERY_ZONE_UNAVAILABLE',
+        'ADDRESS_OUT_OF_ZONE',
         'MIN_ORDER_NOT_MET',
         'DELIVERY_SLOT_UNAVAILABLE',
         'SLOT_UNAVAILABLE',

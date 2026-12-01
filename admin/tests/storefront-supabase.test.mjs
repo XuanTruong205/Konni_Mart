@@ -257,4 +257,37 @@ describe('Storefront /api/v1 trên PostgreSQL cách ly', { skip: !isolatedDataba
     const released = await pool.query('SELECT booked_count FROM public.delivery_slot_capacities WHERE id=$1', [booked.rows[0].id]);
     assert.equal(released.rows[0].booked_count, 0);
   });
+  it('kiểm địa chỉ khớp vùng cả khi giao hàng chưa bật khung giờ', async () => {
+    process.env.KONNI_SCHEDULED_DELIVERY = '0';
+    try {
+      const start = await fetch(baseUrl + '/api/v1/sessions/bootstrap', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}',
+      });
+      const { sessionToken } = await start.json();
+      const headers = {
+        Authorization: 'Bearer ' + sessionToken,
+        'Content-Type': 'application/json',
+        'X-Contract-Version': '1',
+      };
+      const quote = (input) => fetch(baseUrl + '/api/v1/checkout/quote', {
+        method: 'POST', headers, body: JSON.stringify(input),
+      });
+      const input = {
+        branchId: 'konni-main', items: [{ productId: 'sku-ca-rot-500g', qty: 3 }],
+        fulfillmentMethod: 'delivery', deliveryArea: 'Phường Tân Phong, Quận 7',
+      };
+      const invalid = await quote({ ...input, deliveryAddress: '25 Đường thử, Hà Đông, Hà Nội' });
+      assert.equal(invalid.status, 409);
+      assert.equal((await invalid.json()).error.code, 'ADDRESS_OUT_OF_ZONE');
+      const valid = await quote({ ...input, deliveryAddress: '25 Nguyen Duc Canh, Tan Phong, Q.7' });
+      assert.equal(valid.status, 200);
+      assert.equal((await valid.json()).shipping, 15000);
+      const pickup = await quote({ ...input, fulfillmentMethod: 'counter_pickup' });
+      assert.equal(pickup.status, 200);
+      assert.equal((await pickup.json()).shipping, 0);
+    } finally {
+      process.env.KONNI_SCHEDULED_DELIVERY = '1';
+    }
+  });
+
 });

@@ -472,26 +472,8 @@ class _ProductPageState extends State<ProductPage> {
       });
 }
 
-bool matchText(String text, String query) {
-  const accents = [
-    ('a', 'àáảãạăằắẳẵặâầấẩẫậ'),
-    ('e', 'èéẻẽẹêềếểễệ'),
-    ('i', 'ìíỉĩị'),
-    ('o', 'òóỏõọôồốổỗộơờớởỡợ'),
-    ('u', 'ùúủũụưừứửữự'),
-    ('y', 'ỳýỷỹỵ'),
-    ('d', 'đ'),
-  ];
-  String fold(String input) {
-    var value = input.toLowerCase();
-    for (final pair in accents) {
-      value = value.replaceAll(RegExp('[${pair.$2}]'), pair.$1);
-    }
-    return value;
-  }
-
-  return fold(text).contains(fold(query.trim()));
-}
+bool matchText(String text, String query) =>
+    foldVietnamese(text).contains(foldVietnamese(query.trim()));
 
 class ProductSearch extends SearchDelegate<void> {
   ProductSearch(this.shop) : super(searchFieldLabel: 'Tìm sản phẩm');
