@@ -1,253 +1,325 @@
-.signin-layout {
+/* ==========================================================================
+   Konni Mart Store Operations Sign-In — Warm Architectural Paper & Crimson
+   ========================================================================== */
+
+.km-login-shell {
+  position: relative;
   min-height: 100svh;
   display: grid;
-  grid-template-columns: minmax(380px, 46%) minmax(0, 1fr);
-  background: var(--canvas);
+  grid-template-columns: minmax(380px, 45%) minmax(0, 1fr);
+  background: #f8f1e8;
+  color: #2c241e;
   font-family: var(--font-sans);
 }
 
-.signin-showcase {
+.km-login-shell::before {
+  content: '';
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  z-index: 10;
+  background: var(--brand);
+}
+
+/* Left Studio Column: Grounded Store Readiness Ledger */
+.km-login-editorial {
+  position: relative;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  gap: 36px;
+  gap: 40px;
   padding: clamp(32px, 4.5vw, 56px);
-  color: #f8fafc;
-  background:
-    radial-gradient(circle at 12% 18%, rgba(190, 18, 60, 0.34), transparent 48%),
-    radial-gradient(circle at 88% 85%, rgba(67, 56, 202, 0.22), transparent 45%),
-    #0f172a;
-  border-right: 1px solid rgba(255, 255, 255, 0.08);
+  background: #efe6da;
+  border-right: 1px solid #dfd3c3;
 }
 
-.signin-brand-header {
+.km-login-brand {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 13px;
 }
 
-.signin-brand-header img {
+.km-login-brand img {
   width: 44px;
   height: 44px;
-  border-radius: 11px;
+  border-radius: 50%;
   object-fit: cover;
-  border: 1px solid rgba(255, 255, 255, 0.18);
+  border: 1px solid #d8cab8;
+  background: #ffffff;
+  flex: none;
 }
 
-.signin-brand-header strong {
-  display: block;
-  font-size: 16px;
-  font-weight: 700;
+.km-login-brand-text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.km-login-brand-text strong {
+  font-size: 18px;
+  font-weight: 800;
   letter-spacing: -0.02em;
-  color: #ffffff;
-}
-
-.signin-brand-header span {
-  display: block;
-  font-size: 12px;
-  color: #94a3b8;
-}
-
-.signin-hero-copy {
-  max-width: 480px;
-  display: grid;
-  gap: 14px;
-}
-
-.signin-kicker {
-  display: inline-block;
-  width: fit-content;
-  padding: 4px 10px;
-  border-radius: 999px;
-  background: rgba(190, 18, 60, 0.24);
-  border: 1px solid rgba(254, 205, 211, 0.24);
-  color: #fda4af;
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-}
-
-.signin-hero-copy h2 {
-  font-size: clamp(24px, 2.3vw, 32px);
-  font-weight: 700;
-  line-height: 1.24;
-  letter-spacing: -0.03em;
-  color: #ffffff;
-}
-
-.signin-hero-copy p {
-  font-size: 14px;
-  line-height: 1.6;
-  color: #cbd5e1;
-}
-
-.signin-pillars {
-  margin: 0;
-  display: grid;
-  gap: 14px;
-  padding-top: 24px;
-  border-top: 1px solid rgba(255, 255, 255, 0.1);
-}
-
-.signin-pillars div {
-  display: grid;
-  gap: 3px;
-}
-
-.signin-pillars dt {
-  font-size: 12.5px;
-  font-weight: 700;
-  color: #f8fafc;
-  font-variant-numeric: tabular-nums;
-}
-
-.signin-pillars dd {
-  margin: 0;
-  font-size: 12.5px;
-  color: #94a3b8;
-  line-height: 1.5;
-}
-
-.signin-form-panel {
-  display: grid;
-  place-items: center;
-  padding: clamp(24px, 4vw, 48px);
-}
-
-.signin-card {
-  width: min(430px, 100%);
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 16px;
-  box-shadow: var(--shadow-float);
-  padding: clamp(26px, 3.2vw, 40px);
-  display: grid;
-  gap: 18px;
-}
-
-.signin-mobile-brand {
-  display: none;
-  align-items: center;
-  gap: 10px;
-  padding-bottom: 12px;
-  border-bottom: 1px solid var(--border);
-}
-
-.signin-mobile-brand img {
-  border-radius: 9px;
-  object-fit: cover;
-}
-
-.signin-mobile-brand strong {
-  display: block;
   color: var(--brand);
-  font-size: 15px;
+  line-height: 1.15;
 }
 
-.signin-mobile-brand span {
-  display: block;
-  color: var(--muted);
-  font-size: 12px;
-}
-
-.signin-card-head {
-  display: grid;
-  gap: 6px;
-}
-
-.signin-card-head h1 {
-  font-size: 24px;
-  font-weight: 700;
-  letter-spacing: -0.025em;
-  color: var(--ink);
-}
-
-.signin-card-head p {
-  color: var(--muted);
-  font-size: 13px;
-}
-
-.signin-field {
-  display: grid;
-  gap: 6px;
-}
-
-.signin-field label {
+.km-login-brand-text span {
   font-size: 12.5px;
-  font-weight: 600;
-  color: var(--ink-2);
+  font-weight: 500;
+  color: #6b5d52;
 }
 
-.signin-card input:not([type='checkbox']) {
-  width: 100%;
-  height: 42px;
-  padding: 0 13px;
-  border: 1px solid var(--border-strong);
-  border-radius: 9px;
-  background: var(--surface);
-  color: var(--ink);
-  font-size: 13.5px;
-  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+.km-login-statement {
+  max-width: 460px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
 }
 
-.signin-card input:not([type='checkbox']):focus {
-  outline: none;
-  border-color: var(--brand);
-  box-shadow: 0 0 0 3px rgba(190, 18, 60, 0.12);
+.km-login-statement h2 {
+  font-size: clamp(25px, 2.3vw, 33px);
+  font-weight: 700;
+  line-height: 1.26;
+  letter-spacing: -0.02em;
+  color: #231b15;
 }
 
-.password-box {
-  position: relative;
+.km-login-statement p {
+  font-size: 14.5px;
+  line-height: 1.6;
+  color: #5c5046;
+  max-width: 54ch;
 }
 
-.password-box input {
-  padding-right: 64px !important;
+/* Live Store Readiness Ledger */
+.km-store-ledger {
+  max-width: 460px;
+  background: #faf6f0;
+  border: 1px solid #ded2c1;
+  border-radius: 14px;
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
 }
 
-.password-toggle {
-  position: absolute;
-  right: 6px;
-  top: 50%;
-  transform: translateY(-50%);
-  height: 30px;
-  padding: 0 10px;
-  border: 0;
-  border-radius: 6px;
-  background: var(--surface-muted);
-  color: var(--ink-2);
-  font-size: 11.5px;
-  font-weight: 600;
-}
-
-.password-toggle:hover {
-  background: var(--border);
-  color: var(--ink);
-}
-
-.signin-options {
+.km-ledger-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 8px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid #e7ddd0;
 }
 
-.signin-remember {
+.km-ledger-head strong {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: #261e18;
+}
+
+.km-ledger-live,
+.km-ledger-paused {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.km-ledger-live {
+  color: #0f7b43;
+}
+
+.km-ledger-paused {
+  color: #b45309;
+}
+
+.km-ledger-live i,
+.km-ledger-paused i {
+  width: 6.5px;
+  height: 6.5px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.km-ledger-rows {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.km-ledger-rows div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
   font-size: 12.5px;
-  color: var(--ink-2);
-  cursor: pointer;
 }
 
-.signin-remember input {
-  width: 16px;
-  height: 16px;
-  accent-color: var(--brand);
+.km-ledger-rows dt {
+  color: #76685c;
+  font-weight: 500;
+  flex: none;
 }
 
-.signin-help-trigger {
+.km-ledger-rows dd {
+  margin: 0;
+  color: #2c241e;
+  font-weight: 600;
+  text-align: right;
+}
+
+.km-tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Right Stage: Distraction-Free Sign-In Sheet */
+.km-login-stage {
+  display: grid;
+  place-items: center;
+  padding: clamp(24px, 4vw, 56px);
+  background: #fbf8f4;
+}
+
+.km-login-sheet {
+  position: relative;
+  width: min(416px, 100%);
+  background: #ffffff;
+  border: 1px solid #e6dcd0;
+  border-radius: 18px;
+  box-shadow: 0 14px 36px -12px rgba(42, 28, 16, 0.08), 0 2px 6px rgba(42, 28, 16, 0.03);
+  padding: clamp(28px, 3.4vw, 40px);
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.km-mobile-brand {
+  display: none;
+  align-items: center;
+  gap: 11px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--border);
+}
+
+.km-mobile-brand img {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 1px solid var(--border);
+}
+
+.km-mobile-brand strong {
+  display: block;
+  font-size: 16px;
+  font-weight: 800;
+  color: var(--brand);
+}
+
+.km-mobile-brand span {
+  display: block;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.km-sheet-header {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.km-sheet-header h1 {
+  font-size: 25px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.24;
+  color: #231b15;
+}
+
+.km-sheet-header p {
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: #6e6258;
+}
+
+.km-field {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.km-field-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.km-field label {
+  font-size: 13px;
+  font-weight: 600;
+  color: #362d26;
+}
+
+.km-login-sheet input:not([type='checkbox']) {
+  width: 100%;
+  height: 44px;
+  padding: 0 14px;
+  border-radius: 11px;
+  border: 1px solid #d9cec0;
+  background: #fcfaf7;
+  color: #231b15;
+  font-size: 14px;
+  transition: border-color 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.km-login-sheet input:not([type='checkbox'])::placeholder {
+  color: #a89b8e;
+}
+
+.km-login-sheet input:not([type='checkbox']):focus {
+  outline: none;
+  background: #ffffff;
+  border-color: var(--brand);
+  box-shadow: 0 0 0 3px rgba(158, 27, 50, 0.1);
+}
+
+.km-password-wrap {
+  position: relative;
+}
+
+.km-password-wrap input {
+  padding-right: 64px !important;
+}
+
+.km-visibility-btn {
+  position: absolute;
+  right: 7px;
+  top: 50%;
+  transform: translateY(-50%);
+  height: 30px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #6e6258;
+  font-size: 12px;
+  font-weight: 600;
+  transition: background-color 0.14s ease, color 0.14s ease;
+}
+
+.km-visibility-btn:hover {
+  background: #f2ebe2;
+  color: #231b15;
+}
+
+.km-text-action {
   padding: 0;
   border: 0;
   background: transparent;
@@ -256,53 +328,90 @@
   font-weight: 600;
 }
 
-.signin-help-trigger:hover {
+.km-text-action:hover {
   text-decoration: underline;
 }
 
-.signin-notice {
-  padding: 10px 12px;
-  border-radius: 9px;
-  background: var(--surface-subtle);
-  border: 1px solid var(--border);
-  color: var(--ink-2);
+.km-help-note {
+  padding: 11px 13px;
+  border-radius: 11px;
+  background: #faf6f0;
+  border: 1px solid #e5dacb;
+  color: #4f443b;
   font-size: 12.5px;
+  line-height: 1.5;
 }
 
-.signin-error {
-  padding: 10px 12px;
-  border-radius: 9px;
+.km-remember {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 13px;
+  color: #4f443b;
+  cursor: pointer;
+  user-select: none;
+}
+
+.km-remember input {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--brand);
+  margin: 0;
+}
+
+.km-error-box {
+  padding: 11px 13px;
+  border-radius: 11px;
   background: var(--danger-soft);
   border: 1px solid var(--danger-border);
   color: var(--danger);
   font-size: 12.5px;
-  font-weight: 500;
+  font-weight: 600;
+  line-height: 1.45;
 }
 
-.signin-submit {
-  height: 44px;
+.km-submit-btn {
+  height: 46px;
   border: 0;
-  border-radius: 9px;
+  border-radius: 12px;
   background: var(--brand);
   color: #ffffff;
-  font-size: 13.5px;
-  font-weight: 600;
-  box-shadow: 0 2px 6px rgba(190, 18, 60, 0.24);
-  transition: background-color 0.15s ease;
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  box-shadow: 0 4px 12px rgba(158, 27, 50, 0.2);
+  transition: background-color 0.15s ease, transform 0.12s ease;
 }
 
-.signin-submit:hover:not(:disabled) {
+.km-submit-btn:hover:not(:disabled) {
   background: var(--brand-strong);
 }
 
-@media (max-width: 900px) {
-  .signin-layout {
+.km-submit-btn:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+@media (max-width: 920px) {
+  .km-login-shell {
     grid-template-columns: minmax(0, 1fr);
+    background: #f8f1e8;
   }
-  .signin-showcase {
+  .km-login-editorial {
     display: none;
   }
-  .signin-mobile-brand {
+  .km-login-stage {
+    background: #f8f1e8;
+    padding: 20px 16px;
+  }
+  .km-mobile-brand {
     display: flex;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .km-login-sheet input:not([type='checkbox']),
+  .km-visibility-btn,
+  .km-submit-btn {
+    transition: none;
   }
 }

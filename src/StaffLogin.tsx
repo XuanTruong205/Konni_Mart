@@ -1,5 +1,27 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import './login.css';
+
+interface StoreSnapshot {
+  branchName: string;
+  supportPhone: string;
+  acceptingOrders: boolean;
+  confirmSlaMinutes: number;
+  online: boolean;
+}
+
+const clockFmt = new Intl.DateTimeFormat('vi-VN', {
+  timeZone: 'Asia/Ho_Chi_Minh',
+  hour: '2-digit',
+  minute: '2-digit',
+});
+
+const dateFmt = new Intl.DateTimeFormat('vi-VN', {
+  timeZone: 'Asia/Ho_Chi_Minh',
+  weekday: 'long',
+  day: '2-digit',
+  month: '2-digit',
+  year: 'numeric',
+});
 
 export function StaffLogin({
   onLogin,
@@ -11,45 +33,99 @@ export function StaffLogin({
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [help, setHelp] = useState(false);
+  const [now, setNow] = useState(() => new Date());
+  const [store, setStore] = useState<StoreSnapshot>({
+    branchName: 'Konni Mart Phú Mỹ Hưng',
+    supportPhone: '0909 123 456',
+    acceptingOrders: true,
+    confirmSlaMinutes: 10,
+    online: true,
+  });
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(new Date()), 30000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch('/api/v1/catalog', { signal: controller.signal })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!data || controller.signal.aborted) return;
+        const b = data.branch;
+        const cfg = data.thresholds;
+        if (b) {
+          setStore({
+            branchName: String(b.name || 'Konni Mart Phú Mỹ Hưng'),
+            supportPhone: String(b.supportPhone || '0909 123 456'),
+            acceptingOrders: b.acceptingNewOrders !== false,
+            confirmSlaMinutes: Number(cfg?.confirm_sla_minutes || 10),
+            online: true,
+          });
+        }
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) {
+          setStore((prev) => ({ ...prev, online: false }));
+        }
+      });
+    return () => controller.abort();
+  }, []);
 
   return (
-    <main className="signin-layout">
-      <section className="signin-showcase" aria-label="Giới thiệu hệ thống quản trị Konni Mart">
-        <div className="signin-brand-header">
-          <img src="/konni-mart-logo.jpg" width="44" height="44" alt="" />
-          <div>
-            <strong>KONNI MART</strong>
-            <span>Hệ thống điều hành bán lẻ</span>
+    <main className="km-login-shell">
+      <section className="km-login-editorial" aria-label="Thông tin vận hành cửa hàng">
+        <header className="km-login-brand">
+          <img src="/konni-mart-logo.jpg" width="44" height="44" alt="Konni Mart" />
+          <div className="km-login-brand-text">
+            <strong>Konni Mart</strong>
+            <span>Cổng điều hành cửa hàng</span>
           </div>
-        </div>
+        </header>
 
-        <div className="signin-hero-copy">
-          <span className="signin-kicker">NỀN TẢNG VẬN HÀNH TẬP TRUNG</span>
-          <h2>Quản trị đơn hàng, kho lô hạn dùng và đối soát thực thu trên một màn hình duy nhất.</h2>
+        <div className="km-login-statement">
+          <h2>Bàn làm việc chung cho quầy hàng, kho lô hạn dùng và giao nhận trong ngày.</h2>
           <p>
-            Đồng bộ trực tiếp với Zalo Mini App và sổ tồn trung tâm theo thời gian thực cho từng chi nhánh.
+            Mọi thay đổi về tồn kho, cân ký thực tế và tiền thu hộ COD đều cập nhật thẳng về sổ trung tâm và ứng dụng đặt hàng của khách.
           </p>
         </div>
 
-        <dl className="signin-pillars">
-          <div>
-            <dt>01 · Điều phối đơn hàng</dt>
-            <dd>Theo dõi SLA 10 phút với đơn COD, luồng soạn hàng cân ký và lịch hẹn giao trong ngày.</dd>
+        <div className="km-store-ledger" aria-label="Trạng thái cửa hàng hiện tại">
+          <div className="km-ledger-head">
+            <strong>{store.branchName}</strong>
+            <span className={store.online && store.acceptingOrders ? 'km-ledger-live' : 'km-ledger-paused'}>
+              <i aria-hidden="true" />
+              {!store.online
+                ? 'Đang kiểm tra kết nối'
+                : store.acceptingOrders
+                  ? 'Đang mở nhận đơn'
+                  : 'Tạm ngưng nhận đơn'}
+            </span>
           </div>
-          <div>
-            <dt>02 · Kiểm soát tồn &amp; FEFO</dt>
-            <dd>Quản lý hạn sử dụng theo lô, cảnh báo chạm ngưỡng tồn và đối chiếu chứng từ xuất nhập.</dd>
-          </div>
-          <div>
-            <dt>03 · Minh bạch tài chính</dt>
-            <dd>Tách bạch giá trị đặt, giá trị thực giao và thực thu theo từng ca bàn giao COD.</dd>
-          </div>
-        </dl>
+
+          <dl className="km-ledger-rows">
+            <div>
+              <dt>Điện thoại trực cửa hàng</dt>
+              <dd className="km-tabular">{store.supportPhone}</dd>
+            </div>
+            <div>
+              <dt>Cam kết tiếp nhận đơn mới</dt>
+              <dd>Trong vòng {store.confirmSlaMinutes} phút</dd>
+            </div>
+            <div>
+              <dt>Thời gian hệ thống</dt>
+              <dd className="km-tabular">
+                {clockFmt.format(now)}, {dateFmt.format(now)}
+              </dd>
+            </div>
+          </dl>
+        </div>
       </section>
 
-      <section className="signin-form-panel">
+      <section className="km-login-stage">
         <form
-          className="signin-card"
+          className="km-login-sheet"
           onSubmit={async (event) => {
             event.preventDefault();
             if (busy) return;
@@ -65,61 +141,72 @@ export function StaffLogin({
               if (!response.ok) {
                 throw new Error(
                   response.status === 401
-                    ? 'Email hoặc mật khẩu chưa chính xác.'
-                    : 'Không thể kết nối máy chủ xác thực.'
+                    ? 'Email hoặc mật khẩu không khớp với hồ sơ nhân sự đang hoạt động.'
+                    : 'Máy chủ xác thực chưa phản hồi. Vui lòng thử lại sau ít giây.'
                 );
               }
               const data = await response.json();
               if (typeof data.token !== 'string') {
-                throw new Error('Phiên đăng nhập không hợp lệ.');
+                throw new Error('Không khởi tạo được phiên làm việc. Hãy đăng nhập lại.');
               }
               onLogin(data.token, remember);
             } catch (error) {
-              setMessage(error instanceof Error ? error.message : 'Đăng nhập thất bại.');
+              setMessage(error instanceof Error ? error.message : 'Không thể đăng nhập lúc này.');
             } finally {
               setBusy(false);
             }
           }}
         >
-          <div className="signin-mobile-brand">
-            <img src="/konni-mart-logo.jpg" width="38" height="38" alt="" />
+          <div className="km-mobile-brand">
+            <img src="/konni-mart-logo.jpg" width="40" height="40" alt="Konni Mart" />
             <div>
-              <strong>KONNI MART</strong>
-              <span>Quản trị cửa hàng</span>
+              <strong>Konni Mart</strong>
+              <span>Cổng điều hành cửa hàng</span>
             </div>
           </div>
 
-          <div className="signin-card-head">
-            <h1>Đăng nhập hệ thống</h1>
-            <p>Sử dụng tài khoản nhân sự được cấp quyền theo chi nhánh.</p>
+          <div className="km-sheet-header">
+            <h1>Vào ca làm việc</h1>
+            <p>Đăng nhập bằng email nhân sự đã được phân quyền chi nhánh.</p>
           </div>
 
-          <div className="signin-field">
-            <label htmlFor="account">Email đăng nhập</label>
+          <div className="km-field">
+            <label htmlFor="account">Email nhân sự</label>
             <input
               id="account"
               name="email"
               type="email"
-              placeholder="ten.nhanvien@konnimart.vn"
+              placeholder="ten@konnimart.vn"
               autoComplete="username"
+              autoFocus
               required
             />
           </div>
 
-          <div className="signin-field">
-            <label htmlFor="password">Mật khẩu</label>
-            <div className="password-box">
+          <div className="km-field">
+            <div className="km-field-row">
+              <label htmlFor="password">Mật khẩu</label>
+              <button
+                type="button"
+                className="km-text-action"
+                aria-expanded={help}
+                onClick={() => setHelp((current) => !current)}
+              >
+                Quên mật khẩu?
+              </button>
+            </div>
+            <div className="km-password-wrap">
               <input
                 id="password"
                 name="password"
                 type={visible ? 'text' : 'password'}
-                placeholder="Nhập mật khẩu của bạn"
+                placeholder="Nhập mật khẩu"
                 autoComplete="current-password"
                 required
               />
               <button
                 type="button"
-                className="password-toggle"
+                className="km-visibility-btn"
                 aria-pressed={visible}
                 onClick={() => setVisible((current) => !current)}
               >
@@ -128,39 +215,29 @@ export function StaffLogin({
             </div>
           </div>
 
-          <div className="signin-options">
-            <label className="signin-remember">
-              <input
-                type="checkbox"
-                checked={remember}
-                onChange={(event) => setRemember(event.target.checked)}
-              />
-              <span>Duy trì đăng nhập</span>
-            </label>
-            <button
-              type="button"
-              className="signin-help-trigger"
-              aria-expanded={help}
-              onClick={() => setHelp((current) => !current)}
-            >
-              Quên mật khẩu?
-            </button>
-          </div>
-
           {help && (
-            <p className="signin-notice" role="status">
-              Vui lòng liên hệ Chủ cửa hàng hoặc Quản trị viên hệ thống để cấp lại mật khẩu nhân viên.
-            </p>
+            <div className="km-help-note" role="status">
+              Tài khoản nội bộ không tự đặt lại mật khẩu qua email công khai. Nhắn Quản lý chi nhánh hoặc Chủ cửa hàng để cấp mật khẩu mới trong mục Nhân viên &amp; quyền.
+            </div>
           )}
+
+          <label className="km-remember">
+            <input
+              type="checkbox"
+              checked={remember}
+              onChange={(event) => setRemember(event.target.checked)}
+            />
+            <span>Duy trì phiên 8 giờ trên thiết bị này</span>
+          </label>
 
           {message && (
-            <p className="signin-error" role="alert">
+            <div className="km-error-box" role="alert">
               {message}
-            </p>
+            </div>
           )}
 
-          <button className="signin-submit" type="submit" disabled={busy}>
-            {busy ? 'Đang xác thực phiên…' : 'Đăng nhập vào trang quản trị'}
+          <button className="km-submit-btn" type="submit" disabled={busy}>
+            {busy ? 'Đang mở phiên làm việc…' : 'Vào trang quản trị'}
           </button>
         </form>
       </section>
