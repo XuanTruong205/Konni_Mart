@@ -522,12 +522,21 @@ export function App() {
     ...new Set([branch, ...(profile.roles?.map((role) => role.branch_id) ?? [])]),
   ];
 
+  const sectionTitleCase: Record<string, string> = {
+    'ĐIỀU HÀNH TRUNG TÂM': 'Điều hành trung tâm',
+    'ĐƠN HÀNG & GIAO VẬN': 'Đơn hàng & Giao vận',
+    'HÀNG HÓA & KHO VẬN': 'Hàng hóa & Kho vận',
+    'KHÁCH HÀNG & TIẾP THỊ': 'Khách hàng & Tiếp thị',
+    'TÀI CHÍNH & KẾ TOÁN': 'Tài chính & Kế toán',
+    'HỆ THỐNG & PHÂN QUYỀN': 'Hệ thống & Phân quyền',
+  };
+
   const allPages = navSections.flatMap((section) =>
     section.items.flatMap((node) =>
       node.children
         ? node.children.map((child) => ({ item: child, groupName: node.label }))
         : node.page
-          ? [{ item: node.page, groupName: section.heading }]
+          ? [{ item: node.page, groupName: sectionTitleCase[section.heading] ?? section.heading }]
           : []
     )
   );

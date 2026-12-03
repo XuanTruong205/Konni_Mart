@@ -83,8 +83,8 @@ const FIXED_TABS: { key: TabKey; label: string; urgent?: boolean }[] = [
   { key: 'all', label: 'Tất cả' },
   { key: 'pending', label: 'Chờ xác nhận', urgent: true },
   { key: 'picking', label: 'Đang soạn' },
-  { key: 'awaiting_customer', label: 'Chờ khách xác nhận', urgent: true },
-  { key: 'ready_to_ship', label: 'Chờ giao / Nhận quầy' },
+  { key: 'awaiting_customer', label: 'Chờ khách duyệt', urgent: true },
+  { key: 'ready_to_ship', label: 'Chờ giao' },
   { key: 'out_for_delivery', label: 'Đang giao' },
   { key: 'cancel_requested', label: 'Yêu cầu hủy', urgent: true },
   { key: 'delivery_failed', label: 'Giao thất bại', urgent: true },
@@ -211,6 +211,15 @@ export function OrdersWorkspace({
   const [paymentStatus, setPaymentStatus] = useState(initParams.get('oms_ps') || 'all');
   const [extraFilter, setExtraFilter] = useState(initParams.get('oms_ef') || 'all');
   const [sort, setSort] = useState(initParams.get('oms_sort') || 'newest');
+  const [filtersOpen, setFiltersOpen] = useState(() =>
+    Boolean(
+      (initParams.get('oms_fm') && initParams.get('oms_fm') !== 'all') ||
+        (initParams.get('oms_pm') && initParams.get('oms_pm') !== 'all') ||
+        (initParams.get('oms_ps') && initParams.get('oms_ps') !== 'all') ||
+        (initParams.get('oms_ef') && initParams.get('oms_ef') !== 'all') ||
+        (initParams.get('oms_sort') && initParams.get('oms_sort') !== 'newest')
+    )
+  );
   const [offset, setOffset] = useState(0);
 
   const [data, setData] = useState<OmsListResponse | null>(null);
@@ -551,23 +560,26 @@ export function OrdersWorkspace({
     ['shipper', 'warehouse', 'branch_manager'].includes(s.role)
   );
 
+  const advancedFilterCount =
+    (fulfillmentMethod !== 'all' ? 1 : 0) +
+    (paymentMethod !== 'all' ? 1 : 0) +
+    (paymentStatus !== 'all' ? 1 : 0) +
+    (extraFilter !== 'all' ? 1 : 0) +
+    (sort !== 'newest' ? 1 : 0);
+
   return (
     <div className="oms-workspace">
-      {/* 1. Header & Realtime Controls */}
+      {/* 1. Header & Clean Controls */}
       <header className="oms-header">
         <div className="oms-header-copy">
           <h1>Đơn hàng</h1>
           <p>
-            Điều phối đơn hàng đa kênh theo thời gian thực · Đối chiếu 3 giá trị Đặt / Thực giao / Thực thu
+            Điều phối đơn hàng đa kênh · Đối chiếu Đặt / Thực giao / Thực thu
+            {lastSyncText ? ` · Tự động cập nhật ${lastSyncText}` : ''}
           </p>
         </div>
 
         <div className="oms-header-actions">
-          <span className="oms-live-pill">
-            <span className="oms-live-dot" aria-hidden="true" />
-            Đồng bộ 15s {lastSyncText ? `· ${lastSyncText}` : ''}
-          </span>
-
           <button type="button" className="oms-btn" onClick={() => void handleExportCsv()}>
             <svg viewBox="0 0 24 24" aria-hidden="true">
               <path d="M12 3v12m0 0-4-4m4 4 4-4" />
@@ -719,10 +731,10 @@ export function OrdersWorkspace({
         </button>
       </section>
 
-      {/* 3. Main Card: Fixed Tabs + Multi-Axis Filters + Bulk Bar + 8-Cluster Table */}
+      {/* 3. Main Card: Underline Tabs + Compact Filter Bar + Seamless Table */}
       <section className="oms-main-card">
-        {/* 10 Fixed Operational Status Tabs */}
-        <div className="oms-tabs-scroll" role="tablist" aria-label="Trạng thái điều phối đơn hàng">
+        {/* Sleek Single-Row Underline Tabs */}
+        <div className="oms-tabs-bar" role="tablist" aria-label="Trạng thái điều phối đơn hàng">
           {FIXED_TABS.map((t) => {
             const count = tabCounts?.[t.key] ?? 0;
             const active = tab === t.key;
@@ -732,7 +744,7 @@ export function OrdersWorkspace({
                 type="button"
                 role="tab"
                 aria-selected={active}
-                className={`oms-tab${active ? ' is-active' : ''}${t.urgent ? ' is-urgent' : ''}`}
+                className={`oms-tab${active ? ' is-active' : ''}${t.urgent ? ' is-urgent' : ''}${count === 0 && !active ? ' is-zero' : ''}`}
                 onClick={() => {
                   setTab(t.key);
                   setOffset(0);
@@ -747,8 +759,8 @@ export function OrdersWorkspace({
           })}
         </div>
 
-        {/* Multi-Axis Server-Side Filter Bar */}
-        <div className="oms-filter-stack">
+        {/* Compact Single-Row Filter Bar + Collapsible Drawer */}
+        <div className="oms-controls-pad">
           <div className="oms-filter-primary">
             <div className="oms-search-wrap">
               <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -758,7 +770,7 @@ export function OrdersWorkspace({
               <input
                 type="search"
                 aria-label="Tìm theo mã đơn KM, tên người nhận, 4 số cuối SĐT hoặc địa chỉ"
-                placeholder="Tìm mã đơn KM…, tên người nhận, 4 số cuối SĐT, địa chỉ giao hoặc mã KM..."
+                placeholder="Tìm mã đơn KM…, tên khách nhận, 4 số cuối SĐT, địa chỉ giao..."
                 value={searchInput}
                 onChange={(e) => setSearchInput(e.target.value)}
               />
@@ -774,20 +786,21 @@ export function OrdersWorkspace({
               )}
             </div>
 
-            {/* MLD Date Range Popover */}
+            {/* Single-Line MLD Date Trigger */}
             <div className="mld-date-anchor" ref={datePopRef}>
               <button
                 type="button"
-                className={dateOpen ? 'mld-date-trigger is-open' : 'mld-date-trigger'}
+                className={`oms-toolbar-pill${dateOpen || datePreset !== 'all' ? ' is-active' : ''}`}
                 aria-expanded={dateOpen}
                 onClick={() => setDateOpen((v) => !v)}
               >
-                <span className="mld-date-trigger-text">
-                  <small style={{ fontSize: 10, color: 'var(--muted)', fontWeight: 600 }}>
-                    {dateField === 'promised_at' ? 'Theo giờ hẹn giao' : 'Khoảng ngày đặt'}
-                  </small>
-                  <strong>{resolvedRange.label}</strong>
-                </span>
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <rect x="3.5" y="4.5" width="17" height="16" rx="2.2" />
+                  <line x1="8" y1="2.8" x2="8" y2="6.2" />
+                  <line x1="16" y1="2.8" x2="16" y2="6.2" />
+                  <line x1="3.5" y1="9.5" x2="20.5" y2="9.5" />
+                </svg>
+                <span>{resolvedRange.label}</span>
                 <svg
                   className={dateOpen ? 'mld-trigger-chevron is-open' : 'mld-trigger-chevron'}
                   viewBox="0 0 24 24"
@@ -883,210 +896,230 @@ export function OrdersWorkspace({
               )}
             </div>
 
+            {/* Toggle Collapsible Advanced Filters */}
+            <button
+              type="button"
+              className={`oms-toolbar-pill${filtersOpen || advancedFilterCount > 0 ? ' is-active' : ''}`}
+              aria-expanded={filtersOpen}
+              onClick={() => setFiltersOpen((v) => !v)}
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <line x1="4" y1="6" x2="20" y2="6" />
+                <line x1="7" y1="12" x2="17" y2="12" />
+                <line x1="10" y1="18" x2="14" y2="18" />
+              </svg>
+              <span>Bộ lọc</span>
+              {advancedFilterCount > 0 && (
+                <span className="oms-filter-badge">{advancedFilterCount}</span>
+              )}
+            </button>
+
             {hasActiveFilter && (
-              <button type="button" className="oms-btn" onClick={resetAllFilters}>
-                Đặt lại bộ lọc
+              <button type="button" className="oms-reset-link" onClick={resetAllFilters}>
+                Đặt lại
               </button>
             )}
           </div>
 
-          {/* 5 Multi-Axis Filter Selects */}
-          <div className="oms-filter-secondary">
-            <label className="oms-select-group">
-              <span>Hình thức nhận</span>
-              <select
-                className={fulfillmentMethod !== 'all' ? 'is-filtered' : undefined}
-                value={fulfillmentMethod}
-                onChange={(e) => {
-                  setFulfillmentMethod(e.target.value);
-                  setOffset(0);
-                }}
-              >
-                <option value="all">Tất cả hình thức</option>
-                <option value="delivery">Giao tận nơi</option>
-                <option value="counter_pickup">Nhận tại cửa hàng</option>
-              </select>
-            </label>
+          {/* Collapsible 5 Multi-Axis Filter Selects (Custom Chevron, Clean Title Case) */}
+          {filtersOpen && (
+            <div className="oms-filter-drawer">
+              <label className="oms-select-group">
+                <span>Hình thức nhận</span>
+                <div className="oms-custom-select">
+                  <select
+                    className={fulfillmentMethod !== 'all' ? 'is-filtered' : undefined}
+                    value={fulfillmentMethod}
+                    onChange={(e) => {
+                      setFulfillmentMethod(e.target.value);
+                      setOffset(0);
+                    }}
+                  >
+                    <option value="all">Tất cả hình thức</option>
+                    <option value="delivery">Giao tận nơi</option>
+                    <option value="counter_pickup">Nhận tại cửa hàng</option>
+                  </select>
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="6 9 12 15 18 9" /></svg>
+                </div>
+              </label>
 
-            <label className="oms-select-group">
-              <span>Phương thức TT</span>
-              <select
-                className={paymentMethod !== 'all' ? 'is-filtered' : undefined}
-                value={paymentMethod}
-                onChange={(e) => {
-                  setPaymentMethod(e.target.value);
-                  setOffset(0);
-                }}
-              >
-                <option value="all">Mọi phương thức</option>
-                <option value="cod">Tiền mặt (COD)</option>
-                <option value="vietqr_sepay">VietQR SePay</option>
-                <option value="zalopay">ZaloPay</option>
-                <option value="momo">MoMo</option>
-              </select>
-            </label>
+              <label className="oms-select-group">
+                <span>Phương thức thanh toán</span>
+                <div className="oms-custom-select">
+                  <select
+                    className={paymentMethod !== 'all' ? 'is-filtered' : undefined}
+                    value={paymentMethod}
+                    onChange={(e) => {
+                      setPaymentMethod(e.target.value);
+                      setOffset(0);
+                    }}
+                  >
+                    <option value="all">Mọi phương thức</option>
+                    <option value="cod">Tiền mặt (COD)</option>
+                    <option value="vietqr_sepay">VietQR SePay</option>
+                    <option value="zalopay">ZaloPay</option>
+                    <option value="momo">MoMo</option>
+                  </select>
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="6 9 12 15 18 9" /></svg>
+                </div>
+              </label>
 
-            <label className="oms-select-group">
-              <span>Trạng thái tiền</span>
-              <select
-                className={paymentStatus !== 'all' ? 'is-filtered' : undefined}
-                value={paymentStatus}
-                onChange={(e) => {
-                  setPaymentStatus(e.target.value);
-                  setOffset(0);
-                }}
-              >
-                <option value="all">Mọi trạng thái thu</option>
-                <option value="unpaid">Chưa thu tiền</option>
-                <option value="collect_more">Còn phải thu (COD/Bù)</option>
-                <option value="paid">Đã thanh toán đủ</option>
-                <option value="refund_pending">Chờ hoàn tiền</option>
-                <option value="refunded">Đã hoàn tiền</option>
-              </select>
-            </label>
+              <label className="oms-select-group">
+                <span>Trạng thái thu tiền</span>
+                <div className="oms-custom-select">
+                  <select
+                    className={paymentStatus !== 'all' ? 'is-filtered' : undefined}
+                    value={paymentStatus}
+                    onChange={(e) => {
+                      setPaymentStatus(e.target.value);
+                      setOffset(0);
+                    }}
+                  >
+                    <option value="all">Mọi trạng thái thu</option>
+                    <option value="unpaid">Chưa thu tiền</option>
+                    <option value="collect_more">Còn phải thu (COD/Bù)</option>
+                    <option value="paid">Đã thanh toán đủ</option>
+                    <option value="refund_pending">Chờ hoàn tiền</option>
+                    <option value="refunded">Đã hoàn tiền</option>
+                  </select>
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="6 9 12 15 18 9" /></svg>
+                </div>
+              </label>
 
-            <label className="oms-select-group">
-              <span>Cảnh báo &amp; Kênh đặt</span>
-              <select
-                className={extraFilter !== 'all' ? 'is-filtered' : undefined}
-                value={extraFilter}
-                onChange={(e) => {
-                  setExtraFilter(e.target.value);
-                  setOffset(0);
-                }}
-              >
-                <option value="all">Tất cả đơn &amp; kênh</option>
-                <option value="sla_overdue">Đang quá hạn SLA</option>
-                <option value="weight_variance">Có điều chỉnh cân ký / món</option>
-                <option value="cod_unreconciled">COD chưa đối soát ca</option>
-                <option value="aftersales_open">Đang có khiếu nại / đổi trả</option>
-                <option value="zalo_mini_app">Kênh Zalo Mini App</option>
-                <option value="web">Kênh Web / App</option>
-              </select>
-            </label>
+              <label className="oms-select-group">
+                <span>Cảnh báo &amp; Kênh đặt</span>
+                <div className="oms-custom-select">
+                  <select
+                    className={extraFilter !== 'all' ? 'is-filtered' : undefined}
+                    value={extraFilter}
+                    onChange={(e) => {
+                      setExtraFilter(e.target.value);
+                      setOffset(0);
+                    }}
+                  >
+                    <option value="all">Tất cả đơn &amp; kênh</option>
+                    <option value="sla_overdue">Đang quá hạn SLA</option>
+                    <option value="weight_variance">Có điều chỉnh cân ký / món</option>
+                    <option value="cod_unreconciled">COD chưa đối soát ca</option>
+                    <option value="aftersales_open">Đang có khiếu nại / đổi trả</option>
+                    <option value="zalo_mini_app">Kênh Zalo Mini App</option>
+                    <option value="web">Kênh Web / App</option>
+                  </select>
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="6 9 12 15 18 9" /></svg>
+                </div>
+              </label>
 
-            <label className="oms-select-group">
-              <span>Thứ tự ưu tiên</span>
-              <select
-                className={sort !== 'newest' ? 'is-filtered' : undefined}
-                value={sort}
-                onChange={(e) => {
-                  setSort(e.target.value);
-                  setOffset(0);
-                }}
-              >
-                <option value="newest">Đơn mới đặt lên đầu</option>
-                <option value="sla_urgent">Khẩn cấp theo hạn SLA</option>
-                <option value="highest_value">Giá trị đơn cao nhất</option>
-              </select>
-            </label>
-          </div>
+              <label className="oms-select-group">
+                <span>Sắp xếp theo</span>
+                <div className="oms-custom-select">
+                  <select
+                    className={sort !== 'newest' ? 'is-filtered' : undefined}
+                    value={sort}
+                    onChange={(e) => {
+                      setSort(e.target.value);
+                      setOffset(0);
+                    }}
+                  >
+                    <option value="newest">Đơn mới đặt lên đầu</option>
+                    <option value="sla_urgent">Khẩn cấp theo hạn SLA</option>
+                    <option value="highest_value">Giá trị đơn cao nhất</option>
+                  </select>
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="6 9 12 15 18 9" /></svg>
+                </div>
+              </label>
+            </div>
+          )}
+
+          {/* Toast / Error / Bulk Banners */}
+          {toast && (
+            <div className="oms-inline-toast" role="status">
+              <span>{toast}</span>
+              <button type="button" className="oms-btn sm" onClick={() => setToast('')}>
+                Ẩn
+              </button>
+            </div>
+          )}
+
+          {error && (
+            <div className="alert-banner" role="alert">
+              <span>{error}</span>
+              <button type="button" className="oms-btn sm" onClick={() => setError('')}>
+                Đóng
+              </button>
+            </div>
+          )}
+
+          {selectedIds.size > 0 && (
+            <div className="oms-bulk-bar" role="region" aria-label="Thao tác hàng loạt trên các đơn đã chọn">
+              <div className="oms-bulk-left">
+                <span className="oms-bulk-count">{selectedIds.size} đơn</span>
+                <span>Thao tác gộp theo ca:</span>
+              </div>
+
+              <div className="oms-bulk-actions">
+                <button
+                  type="button"
+                  className="oms-bulk-btn accent"
+                  disabled={actingId !== null}
+                  onClick={() => void handleBulkAction('claim')}
+                >
+                  Nhận đơn gộp
+                </button>
+                <button
+                  type="button"
+                  className="oms-bulk-btn"
+                  disabled={actingId !== null}
+                  onClick={() => void handleBulkAction('start_picking')}
+                >
+                  Soạn hàng gộp
+                </button>
+                {shippers.length > 0 && (
+                  <select
+                    aria-label="Chọn Shipper giao tuyến gộp"
+                    value={bulkShipper}
+                    onChange={(e) => setBulkShipper(e.target.value)}
+                  >
+                    <option value="">-- Chọn Shipper --</option>
+                    {shippers.map((s) => (
+                      <option key={s.id} value={s.full_name}>
+                        {s.full_name}
+                      </option>
+                    ))}
+                  </select>
+                )}
+                <button
+                  type="button"
+                  className="oms-bulk-btn"
+                  disabled={actingId !== null}
+                  onClick={() => void handleBulkAction('dispatch')}
+                >
+                  Xuất giao gộp
+                </button>
+                <button type="button" className="oms-bulk-btn" onClick={printWaveSummary}>
+                  In bảng kê
+                </button>
+                <button
+                  type="button"
+                  className="oms-bulk-btn"
+                  onClick={() => setSelectedIds(new Set())}
+                >
+                  Bỏ chọn
+                </button>
+              </div>
+            </div>
+          )}
         </div>
 
-        {/* Toast / Error Banners */}
-        {toast && (
-          <div
-            role="status"
-            style={{
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              padding: '9px 14px',
-              borderRadius: 11,
-              background: 'var(--emerald-soft)',
-              border: '1px solid var(--emerald-border)',
-              color: 'var(--emerald)',
-              fontSize: 12.5,
-              fontWeight: 600,
-            }}
-          >
-            <span>{toast}</span>
-            <button type="button" className="oms-btn sm" onClick={() => setToast('')}>
-              Ẩn
-            </button>
-          </div>
-        )}
-
-        {error && (
-          <div className="alert-banner" role="alert">
-            <span>{error}</span>
-            <button type="button" className="oms-btn sm" onClick={() => setError('')}>
-              Đóng
-            </button>
-          </div>
-        )}
-
-        {/* Bulk Wave Action Bar */}
-        {selectedIds.size > 0 && (
-          <div className="oms-bulk-bar" role="region" aria-label="Thao tác hàng loạt trên các đơn đã chọn">
-            <div className="oms-bulk-left">
-              <span className="oms-bulk-count">{selectedIds.size} đơn đã chọn</span>
-              <span>Thao tác gộp theo ca (Wave Operations):</span>
-            </div>
-
-            <div className="oms-bulk-actions">
-              <button
-                type="button"
-                className="oms-bulk-btn accent"
-                disabled={actingId !== null}
-                onClick={() => void handleBulkAction('claim')}
-              >
-                Nhận đơn gộp
-              </button>
-              <button
-                type="button"
-                className="oms-bulk-btn"
-                disabled={actingId !== null}
-                onClick={() => void handleBulkAction('start_picking')}
-              >
-                Soạn hàng gộp
-              </button>
-              {shippers.length > 0 && (
-                <select
-                  aria-label="Chọn Shipper giao tuyến gộp"
-                  value={bulkShipper}
-                  onChange={(e) => setBulkShipper(e.target.value)}
-                >
-                  <option value="">-- Chọn Shipper --</option>
-                  {shippers.map((s) => (
-                    <option key={s.id} value={s.full_name}>
-                      {s.full_name}
-                    </option>
-                  ))}
-                </select>
-              )}
-              <button
-                type="button"
-                className="oms-bulk-btn"
-                disabled={actingId !== null}
-                onClick={() => void handleBulkAction('dispatch')}
-              >
-                Xuất giao gộp
-              </button>
-              <button type="button" className="oms-bulk-btn" onClick={printWaveSummary}>
-                In bảng kê gộp
-              </button>
-              <button
-                type="button"
-                className="oms-bulk-btn"
-                onClick={() => setSelectedIds(new Set())}
-              >
-                Bỏ chọn
-              </button>
-            </div>
-          </div>
-        )}
-
-        {/* 8-Cluster Operational Table */}
+        {/* Clean Edge-to-Edge Typographic Table */}
         {loading && !data ? (
-          <div className="skeleton-stack">
+          <div className="skeleton-stack" style={{ padding: '0 20px 20px' }}>
             <div className="skeleton-line" />
             <div className="skeleton-line" />
             <div className="skeleton-line" />
             <div className="skeleton-line" />
           </div>
         ) : items.length === 0 ? (
-          <div className="empty-state">
+          <div className="empty-state" style={{ margin: '0 20px 20px' }}>
             <strong>Không có đơn hàng nào khớp bộ lọc đang chọn.</strong>
             <div style={{ marginTop: 8 }}>
               {hasActiveFilter ? (
@@ -1103,7 +1136,7 @@ export function OrdersWorkspace({
             <table className="oms-table">
               <thead>
                 <tr>
-                  <th style={{ width: 36 }}>
+                  <th style={{ width: 38, paddingLeft: 20 }}>
                     <input
                       type="checkbox"
                       aria-label="Chọn tất cả đơn trên trang"
@@ -1117,13 +1150,13 @@ export function OrdersWorkspace({
                       }}
                     />
                   </th>
-                  <th>Mã đơn &amp; Kênh</th>
-                  <th>Khách nhận &amp; Giao nhận</th>
-                  <th>Hẹn giao &amp; SLA</th>
-                  <th>Giỏ hàng &amp; Phụ trách</th>
-                  <th>Tiến độ vận hành</th>
-                  <th className="right">Thanh toán &amp; Đối chiếu</th>
-                  <th className="right">Thao tác</th>
+                  <th>Mã đơn</th>
+                  <th>Khách hàng &amp; Địa chỉ</th>
+                  <th>Giỏ hàng</th>
+                  <th>Hẹn giao</th>
+                  <th>Trạng thái</th>
+                  <th className="right">Tổng tiền</th>
+                  <th className="right" style={{ paddingRight: 20 }}>Thao tác</th>
                 </tr>
               </thead>
               <tbody>
@@ -1133,13 +1166,24 @@ export function OrdersWorkspace({
                   const primaryStep = getPrimaryRowAction(row);
                   const hasVariance = row.final_payable_vnd !== row.agreed_payable_vnd;
 
+                  const payDotTone =
+                    row.payment_status === 'paid'
+                      ? 'emerald'
+                      : row.payment_status === 'refund_pending'
+                        ? 'danger'
+                        : 'amber';
+                  const shortPayMethod =
+                    row.payment_method === 'cod'
+                      ? 'COD'
+                      : formatAdminCell('payment_method', row.payment_method);
+
                   return (
                     <tr
                       key={row.id}
                       className={drawerOrderId === row.id || isChecked ? 'is-selected' : undefined}
                       onClick={() => setDrawerOrderId(row.id)}
                     >
-                      <td onClick={(e) => e.stopPropagation()}>
+                      <td style={{ paddingLeft: 20 }} onClick={(e) => e.stopPropagation()}>
                         <input
                           type="checkbox"
                           aria-label={`Chọn đơn ${row.id}`}
@@ -1155,15 +1199,16 @@ export function OrdersWorkspace({
                         />
                       </td>
 
-                      {/* 1. Mã đơn & Kênh */}
+                      {/* 1. Mã đơn & Kênh (Clean typography, no box clutter) */}
                       <td>
                         <div className="oms-cell-stack">
                           <div className="oms-id-row">
                             <span className="oms-order-code">{row.id}</span>
                             <button
                               type="button"
-                              className="oms-copy-btn"
+                              className="oms-copy-icon"
                               title="Sao chép mã đơn"
+                              aria-label={`Sao chép mã ${row.id}`}
                               onClick={(e) => {
                                 e.stopPropagation();
                                 navigator.clipboard?.writeText(row.id);
@@ -1171,91 +1216,87 @@ export function OrdersWorkspace({
                                 window.setTimeout(() => setCopiedId(null), 1200);
                               }}
                             >
-                              {copiedId === row.id ? 'Đã chép' : 'Copy'}
+                              {copiedId === row.id ? (
+                                <span style={{ color: 'var(--emerald)', fontSize: 10.5 }}>✓</span>
+                              ) : (
+                                <svg viewBox="0 0 24 24" aria-hidden="true">
+                                  <rect x="9" y="9" width="11" height="11" rx="2" />
+                                  <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+                                </svg>
+                              )}
                             </button>
                           </div>
-                          <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
-                            <span
-                              className={`oms-mini-tag ${row.source_channel === 'zalo_mini_app' ? 'zalo' : ''}`}
-                            >
-                              {row.source_channel === 'zalo_mini_app' ? 'Zalo Mini App' : 'Web / App'}
+                          <span className="oms-meta-line">
+                            {row.source_channel === 'zalo_mini_app' ? 'Zalo Mini App' : 'Web App'} ·{' '}
+                            {shortTimeFmt.format(new Date(row.created_at))}
+                          </span>
+                          {Boolean(row.delivery_note) && (
+                            <span className="oms-mini-tag warn" title={row.delivery_note}>
+                              Có ghi chú khách
                             </span>
-                            {branch === 'all' && <span className="oms-mini-tag">{row.branch_id}</span>}
-                            {Boolean(row.delivery_note) && (
-                              <span className="oms-mini-tag warn" title={row.delivery_note}>
-                                Có ghi chú
-                              </span>
-                            )}
-                          </div>
+                          )}
                         </div>
                       </td>
 
-                      {/* 2. Khách nhận & Giao nhận */}
+                      {/* 2. Khách hàng & Địa chỉ */}
                       <td>
                         <div className="oms-cell-stack">
-                          <span className="oms-recipient-name">{row.recipient_name}</span>
-                          <span className="oms-subtext" style={{ fontFamily: 'var(--font-mono)' }}>
-                            {row.recipient_phone_masked}
+                          <div className="oms-recipient-line">
+                            <span className="oms-recipient-name">{row.recipient_name}</span>
+                            <span className="oms-phone-muted">{row.recipient_phone_masked}</span>
+                          </div>
+                          <span className="oms-subtext" title={row.delivery_address}>
+                            {row.fulfillment_method === 'counter_pickup'
+                              ? 'Nhận tại cửa hàng'
+                              : row.zone_name || row.delivery_address || 'Giao tận nơi'}
                           </span>
-                          <span
-                            className={`oms-mini-tag ${row.fulfillment_method === 'counter_pickup' ? 'pickup' : ''}`}
-                          >
+                        </div>
+                      </td>
+
+                      {/* 3. Giỏ hàng */}
+                      <td>
+                        <div className="oms-cell-stack">
+                          <span className="oms-basket-main">
+                            {row.first_item_name || `${row.item_count} sản phẩm`}
+                            {row.item_count > 1 ? ` (+${row.item_count - 1} món)` : ''}
+                          </span>
+                          <span className="oms-meta-line">
+                            {row.total_units} đơn vị
+                            {row.weighed_count > 0 ? ` · ${row.weighed_count} món cân ký` : ''}
+                            {row.shipper_name
+                              ? ` · Giao: ${row.shipper_name}`
+                              : row.picker_name
+                                ? ` · Soạn: ${row.picker_name}`
+                                : ''}
+                          </span>
+                        </div>
+                      </td>
+
+                      {/* 4. Hẹn giao & SLA */}
+                      <td>
+                        <div className="oms-cell-stack">
+                          <span className="oms-basket-main">
                             {row.fulfillment_method === 'counter_pickup'
                               ? 'Nhận tại quầy'
-                              : row.zone_name
-                                ? `Giao · ${row.zone_name}`
-                                : 'Giao tận nơi'}
+                              : row.customer_agreed_start_at
+                                ? shortTimeFmt.format(new Date(row.customer_agreed_start_at))
+                                : 'Giao tiêu chuẩn'}
                           </span>
-                        </div>
-                      </td>
-
-                      {/* 3. Hẹn giao & SLA */}
-                      <td>
-                        <div className="oms-cell-stack">
-                          <strong style={{ fontSize: 12, color: 'var(--ink)' }}>
-                            {row.customer_agreed_start_at
-                              ? `${shortTimeFmt.format(new Date(row.customer_agreed_start_at))}`
-                              : 'Giao tiêu chuẩn'}
-                          </strong>
-                          <span className="oms-subtext">
-                            Đặt: {shortTimeFmt.format(new Date(row.created_at))}
-                          </span>
-                          {sla && (
+                          {sla ? (
                             <span
-                              className={`oms-mini-tag ${sla.tone === 'danger' ? 'danger' : sla.tone === 'warn' ? 'warn' : ''}`}
+                              className={`oms-sla-text ${sla.tone === 'danger' ? 'danger' : sla.tone === 'warn' ? 'warn' : ''}`}
                             >
                               {sla.text}
                             </span>
-                          )}
-                        </div>
-                      </td>
-
-                      {/* 4. Giỏ hàng & Phụ trách */}
-                      <td>
-                        <div className="oms-cell-stack">
-                          <strong style={{ fontSize: 12.5, color: 'var(--ink)' }}>
-                            {row.item_count} món ({row.total_units} đv)
-                          </strong>
-                          {row.first_item_name && (
-                            <span className="oms-subtext" title={row.first_item_name}>
-                              {row.first_item_name}
-                              {row.item_count > 1 ? ` +${row.item_count - 1}` : ''}
+                          ) : (
+                            <span className="oms-meta-line">
+                              {row.order_status === 'completed' ? 'Đã hoàn thành đúng hẹn' : 'Đã kết thúc'}
                             </span>
                           )}
-                          <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
-                            {row.weighed_count > 0 && (
-                              <span className="oms-mini-tag warn">{row.weighed_count} món cân ký</span>
-                            )}
-                            {(row.shipper_name || row.picker_name) && (
-                              <span className="oms-mini-tag">
-                                {row.shipper_name ? `Giao: ${row.shipper_name}` : `Soạn: ${row.picker_name}`}
-                              </span>
-                            )}
-                          </div>
                         </div>
                       </td>
 
-                      {/* 5. Tiến độ Vận hành */}
+                      {/* 5. Trạng thái (Single crisp status pill + quiet subtitle) */}
                       <td>
                         <div className="oms-cell-stack">
                           <span
@@ -1264,21 +1305,19 @@ export function OrdersWorkspace({
                             {formatAdminCell('order_status', row.order_status)}
                           </span>
                           {row.order_status !== 'cancelled' && (
-                            <span
-                              className={`status-pill ${getStatusTone('fulfillment_status', row.fulfillment_status) || 'neutral'}`}
-                            >
+                            <span className="oms-meta-line">
                               {formatAdminCell('fulfillment_status', row.fulfillment_status)}
                             </span>
                           )}
                           {row.aftersales_status !== 'none' && (
-                            <span className="oms-mini-tag danger">
+                            <span className="oms-sla-text danger">
                               {formatAdminCell('aftersales_status', row.aftersales_status)}
                             </span>
                           )}
                         </div>
                       </td>
 
-                      {/* 6. Thanh toán & Đối chiếu Tiền (3 Giá trị) */}
+                      {/* 6. Tổng tiền & Thanh toán (Zero box clutter, crisp dot indicator) */}
                       <td className="right">
                         <div className="oms-cell-stack right">
                           <span className="oms-money-main">{formatMoneyVnd(row.final_payable_vnd)}</span>
@@ -1287,28 +1326,15 @@ export function OrdersWorkspace({
                               Đặt: {formatMoneyVnd(row.agreed_payable_vnd)}
                             </span>
                           )}
-                          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 4, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
-                            <span className="oms-mini-tag">
-                              {row.payment_method === 'cod'
-                                ? 'COD'
-                                : formatAdminCell('payment_method', row.payment_method)}
-                            </span>
-                            <span
-                              className={`status-pill ${getStatusTone('payment_status', row.payment_status) || 'neutral'}`}
-                            >
-                              {formatAdminCell('payment_status', row.payment_status)}
-                            </span>
-                          </div>
-                          {row.order_status !== 'cancelled' && row.collect_more_due_vnd > 0 && (
-                            <span className="oms-money-due">
-                              Cần thu: {formatMoneyVnd(row.collect_more_due_vnd)}
-                            </span>
-                          )}
+                          <span className={`oms-pay-line ${payDotTone}`}>
+                            <i aria-hidden="true" />
+                            {formatAdminCell('payment_status', row.payment_status)} · {shortPayMethod}
+                          </span>
                         </div>
                       </td>
 
-                      {/* 8. Thao tác nhanh */}
-                      <td className="right" onClick={(e) => e.stopPropagation()}>
+                      {/* 7. Thao tác */}
+                      <td className="right" style={{ paddingRight: 20 }} onClick={(e) => e.stopPropagation()}>
                         <div className="oms-row-actions">
                           {row.order_status === 'cancel_requested' ? (
                             <button
@@ -1331,7 +1357,7 @@ export function OrdersWorkspace({
 
                           <button
                             type="button"
-                            className="oms-btn sm"
+                            className="oms-ghost-action"
                             onClick={() => setDrawerOrderId(row.id)}
                           >
                             Chi tiết
@@ -1348,11 +1374,10 @@ export function OrdersWorkspace({
 
         {/* Pagination Footer */}
         {data && data.totalFiltered > 0 && (
-          <div className="list-pagination">
+          <div className="oms-table-footer">
             <span>
-              Hiển thị <strong>{offset + 1}</strong> –{' '}
-              <strong>{offset + items.length}</strong> trên tổng số{' '}
-              <strong>{numFmt.format(data.totalFiltered)}</strong> đơn hàng khớp bộ lọc · Bấm vào dòng bất kỳ để mở hồ sơ 360°
+              Hiển thị <strong>{offset + 1}</strong>–<strong>{offset + items.length}</strong> /{' '}
+              <strong>{numFmt.format(data.totalFiltered)}</strong> đơn hàng
             </span>
             <div className="pagination-actions">
               {offset > 0 && (

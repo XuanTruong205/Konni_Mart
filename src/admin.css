@@ -311,8 +311,8 @@ small {
 }
 
 .mld-parent-item.is-standalone-active {
-  background: #f4f0ea;
-  color: var(--ink);
+  background: #fbe9ec;
+  color: #9f1239;
   font-weight: 700;
 }
 
@@ -342,11 +342,11 @@ small {
   transition: stroke 0.14s ease;
 }
 
-.mld-parent-item:hover .nav-icon,
-.mld-parent-item.is-standalone-active .nav-icon {
+.mld-parent-item:hover .nav-icon {
   stroke: #57504a;
 }
 
+.mld-parent-item.is-standalone-active .nav-icon,
 .mld-parent-item.is-parent-active .nav-icon {
   stroke: #9f1239;
 }
