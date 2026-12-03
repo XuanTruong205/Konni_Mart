@@ -28,17 +28,6 @@ const sumCol = (items: RowRecord[], key: string) =>
   items.reduce((s, r) => s + Number(r[key] || 0), 0);
 
 const MODULE_BLUEPRINTS: Record<string, ModuleBlueprint> = {
-  'Ngành hàng & Nhóm SP': {
-    path: 'categories-list',
-    roles: ['Owner', 'QL Chi nhánh', 'Thủ kho', 'Biên tập Mini App'],
-    guardrail: 'Mỗi ngành hàng quy định khung giờ tiếp nhận khiếu nại độ tươi sống (fresh_claim_window_hours) riêng.',
-    computeKpis: (items) => [
-      { label: 'Tổng ngành hàng', value: numFmt.format(items.length) },
-      { label: 'Đang hiển thị Mini App', value: numFmt.format(items.filter((r) => r.status === 'active').length), tone: 'emerald' },
-      { label: 'Tổng SKU trực thuộc', value: numFmt.format(sumCol(items, 'product_count')) },
-      { label: 'Cam kết tươi sống ngắn nhất', value: `${Math.min(...items.map((r) => Number(r.fresh_claim_window_hours || 24)), 24)} giờ` },
-    ],
-  },
   'Sổ cái tồn kho': {
     path: 'stock-ledger',
     roles: ['Owner', 'QL Chi nhánh', 'Thủ kho', 'Soạn hàng', 'Kế toán'],

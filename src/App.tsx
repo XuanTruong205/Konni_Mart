@@ -203,7 +203,7 @@ const WORKSPACE_TABS: Record<string, WorkspaceTabDef[]> = {
   ],
   'Sản phẩm & Ngành hàng': [
     { id: 'products', label: 'Sản phẩm & Giá bán' },
-    { id: 'categories', label: 'Ngành hàng Mini App', listPage: 'Ngành hàng & Nhóm SP' },
+    { id: 'categories', label: 'Ngành hàng Mini App' },
   ],
   'Lô hạn dùng & Tồn kho': [
     { id: 'batches', label: 'Lô hàng & Hạn dùng', listPage: 'Lô và hạn sử dụng' },
@@ -837,8 +837,14 @@ export function App() {
                 </nav>
               )}
 
-              {page === 'Sản phẩm & Ngành hàng' && activeTabId === 'products' ? (
-                <CatalogPanel key={branch} branch={branch} token={token} />
+              {page === 'Sản phẩm & Ngành hàng' ? (
+                <CatalogPanel
+                  key={branch}
+                  branch={branch}
+                  token={token}
+                  activeTab={activeTabId === 'categories' ? 'categories' : 'products'}
+                  onExpired={expired}
+                />
               ) : page === 'Vùng giao & Khung giờ' ? (
                 <OperationsConfig
                   key={`${branch}:${activeTabId}`}

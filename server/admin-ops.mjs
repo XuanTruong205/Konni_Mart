@@ -14,6 +14,52 @@ function requireSingleBranch(branchId) {
   }
 }
 
+function slugifyVi(raw) {
+  return String(raw || '')
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+    .replace(/[đĐ]/g, 'd')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 48);
+}
+
+function normalizeImageUrlInput(raw) {
+  const value = String(raw || '').trim();
+  if (!value) return '';
+  if (value.length > 400_000) {
+    throw new DomainError('IMAGE_TOO_LARGE', 'Ảnh vượt quá kích thước cho phép (~300 KB). Hãy chọn ảnh nhẹ hơn.', 400);
+  }
+  const allowed =
+    /^https?:\/\//i.test(value) ||
+    value.startsWith('/') ||
+    /^data:image\/(webp|jpeg|jpg|png|gif);base64,[A-Za-z0-9+/=]+$/i.test(value);
+  if (!allowed) {
+    throw new DomainError('INVALID_IMAGE_URL', 'Đường dẫn ảnh không hợp lệ (hỗ trợ tải ảnh từ máy hoặc link http/https).', 400);
+  }
+  return value;
+}
+
+function normalizeProductTags(raw) {
+  const list = Array.isArray(raw)
+    ? raw
+    : typeof raw === 'string'
+      ? raw.split(',')
+      : [];
+  const cleaned = [];
+  const seen = new Set();
+  for (const item of list) {
+    const t = String(item || '').trim().slice(0, 32);
+    if (t && !seen.has(t.toLowerCase())) {
+      seen.add(t.toLowerCase());
+      cleaned.push(t);
+    }
+    if (cleaned.length >= 8) break;
+  }
+  return cleaned;
+}
+
 function assertVersion(order, expectedVersion) {
   if (expectedVersion != null) {
     const exp = Number(expectedVersion);
@@ -1037,6 +1083,512 @@ export function mountAdminOps(router, pool, requireBranch, handler, audit) {
         return row;
       });
       res.status(201).json(published);
+    })
+  );
+
+  // 15. Full Catalog Workspace (Products + Categories, including hidden/paused items)
+  router.get(
+    '/catalog/workspace',
+    requireBranch(['owner', 'branch_manager', 'picker', 'warehouse', 'cskh', 'accountant', 'content_editor']),
+    handler(async (req, res) => {
+      requireSingleBranch(req.branchId);
+      const [branchRes, categoriesRes, productsRes] = await Promise.all([
+        pool.query('SELECT id, name FROM public.branches WHERE id = $1', [req.branchId]),
+        pool.query(
+          `SELECT
+             c.id, c.name, c.subtitle, c.image_url,
+             c.fresh_claim_window_hours, c.sort_order, c.active,
+             COUNT(p.id)::int AS product_count,
+             COUNT(p.id) FILTER (WHERE p.active = true AND bp.is_selling = true)::int AS selling_count
+           FROM public.categories c
+           LEFT JOIN public.products p ON p.category_id = c.id
+           LEFT JOIN public.branch_products bp ON bp.product_id = p.id AND bp.branch_id = $1
+           GROUP BY c.id, c.name, c.subtitle, c.image_url, c.fresh_claim_window_hours, c.sort_order, c.active
+           ORDER BY c.sort_order ASC, c.name ASC`,
+          [req.branchId]
+        ),
+        pool.query(
+          `SELECT
+             p.id, p.sku_code, p.category_id, p.name, p.brand, p.origin, p.unit_label,
+             p.sale_mode, p.price_per_kg_vnd, p.estimated_weight_grams,
+             p.storage_mode, p.substitution_policy,
+             p.base_price_vnd, p.compare_at_price_vnd,
+             p.image_url, p.description, p.tags, p.active,
+             COALESCE(bp.regular_price_vnd, p.base_price_vnd) AS regular_price_vnd,
+             bp.promo_price_vnd,
+             COALESCE(bp.promo_price_vnd, bp.regular_price_vnd, p.base_price_vnd) AS price_vnd,
+             COALESCE(bp.on_hand_qty, 0) AS on_hand_qty,
+             COALESCE(bp.reserved_qty, 0) AS reserved_qty,
+             COALESCE(bp.quarantined_qty, 0) AS quarantined_qty,
+             COALESCE(bp.online_available_qty, 0) AS stock,
+             COALESCE(bp.reorder_point, 5) AS reorder_point,
+             (p.active = true AND COALESCE(bp.is_selling, false) = true) AS is_selling
+           FROM public.products p
+           LEFT JOIN public.categories c ON c.id = p.category_id
+           LEFT JOIN public.branch_products bp ON bp.product_id = p.id AND bp.branch_id = $1
+           ORDER BY c.sort_order ASC NULLS LAST, p.name ASC`,
+          [req.branchId]
+        ),
+      ]);
+      if (!branchRes.rows[0]) {
+        throw new DomainError('BRANCH_NOT_FOUND', 'Không tìm thấy chi nhánh đang chọn.', 404);
+      }
+      res.json({
+        branch: branchRes.rows[0],
+        categories: categoriesRes.rows,
+        products: productsRes.rows,
+      });
+    })
+  );
+
+  // 16. Create / Update Product (Syncs immediately to Mini App /catalog, /products/suggest & /checkout/quote)
+  router.post(
+    '/catalog/products/upsert',
+    requireBranch(['owner', 'branch_manager', 'content_editor', 'warehouse']),
+    handler(async (req, res) => {
+      requireSingleBranch(req.branchId);
+      const body = req.body ?? {};
+      const mode = body.mode === 'edit' ? 'edit' : 'create';
+      const name = String(body.name || '').trim();
+      const categoryId = String(body.categoryId || '').trim();
+      const unitLabel = String(body.unitLabel || '').trim();
+      const origin = String(body.origin || '').trim().slice(0, 80);
+      const brand = String(body.brand || '').trim().slice(0, 80);
+      const saleMode = body.saleMode === 'weight' ? 'weight' : 'unit';
+      const storageMode = ['ambient', 'chilled', 'frozen'].includes(body.storageMode) ? body.storageMode : 'ambient';
+      const substitutionPolicy = ['standard', 'explicit_customer_approval_only', 'no_substitution'].includes(body.substitutionPolicy)
+        ? body.substitutionPolicy
+        : 'standard';
+      const description = String(body.description || '').trim().slice(0, 1200);
+      const tags = normalizeProductTags(body.tags);
+      const imageUrl = normalizeImageUrlInput(body.imageUrl);
+      const isSelling = body.isSelling !== false;
+
+      if (name.length < 2 || name.length > 160) {
+        throw new DomainError('INVALID_PRODUCT_NAME', 'Tên sản phẩm phải từ 2 đến 160 ký tự.', 400);
+      }
+      if (!categoryId) {
+        throw new DomainError('CATEGORY_REQUIRED', 'Vui lòng chọn ngành hàng cho sản phẩm.', 400);
+      }
+      if (unitLabel.length < 1 || unitLabel.length > 40) {
+        throw new DomainError('INVALID_UNIT_LABEL', 'Nhập quy cách đóng gói / đơn vị tính (1–40 ký tự).', 400);
+      }
+
+      let pricePerKgVnd = null;
+      let estimatedWeightGrams = null;
+      let regularPriceVnd = Math.round(Number(body.regularPriceVnd ?? 0));
+
+      if (saleMode === 'weight') {
+        pricePerKgVnd = Math.round(Number(body.pricePerKgVnd || 0));
+        estimatedWeightGrams = Math.round(Number(body.estimatedWeightGrams || 0));
+        if (!Number.isSafeInteger(pricePerKgVnd) || pricePerKgVnd <= 0) {
+          throw new DomainError('INVALID_WEIGHT_PRICE', 'Hàng cân ký cần đơn giá theo kg lớn hơn 0.', 400);
+        }
+        if (!Number.isSafeInteger(estimatedWeightGrams) || estimatedWeightGrams <= 0) {
+          throw new DomainError('INVALID_WEIGHT_GRAMS', 'Hàng cân ký cần khối lượng dự kiến mỗi phần (gram) lớn hơn 0.', 400);
+        }
+        if (!Number.isSafeInteger(regularPriceVnd) || regularPriceVnd <= 0) {
+          regularPriceVnd = Math.round((pricePerKgVnd * estimatedWeightGrams) / 1000);
+        }
+      } else if (!Number.isSafeInteger(regularPriceVnd) || regularPriceVnd < 0) {
+        throw new DomainError('INVALID_PRICE', 'Giá bán sản phẩm không hợp lệ.', 400);
+      }
+
+      const rawCompare = Math.round(Number(body.compareAtPriceVnd || 0));
+      const compareAtPriceVnd = rawCompare > regularPriceVnd ? rawCompare : regularPriceVnd;
+      const reorderPoint = Math.min(9999, Math.max(0, Math.round(Number(body.reorderPoint ?? 5))));
+      const rawSku = String(body.skuCode || '').trim().toUpperCase();
+      if (rawSku && !/^[A-Z0-9_-]{2,48}$/.test(rawSku)) {
+        throw new DomainError('INVALID_SKU', 'Mã SKU chỉ gồm chữ in hoa, số, dấu gạch ngang hoặc gạch dưới (2–48 ký tự).', 400);
+      }
+
+      const saved = await withTransaction(pool, async (db) => {
+        const { rows: [cat] } = await db.query('SELECT id FROM public.categories WHERE id = $1', [categoryId]);
+        if (!cat) {
+          throw new DomainError('CATEGORY_NOT_FOUND', 'Ngành hàng đã chọn không tồn tại.', 404);
+        }
+
+        if (mode === 'create') {
+          let productId = slugifyVi(body.id || name) || `sp-${Date.now()}`;
+          const { rows: idClash } = await db.query('SELECT 1 FROM public.products WHERE id = $1', [productId]);
+          if (idClash.length > 0) {
+            productId = `${productId.slice(0, 42)}-${randomUUID().slice(0, 5)}`;
+          }
+          const skuCode = rawSku || `KM-${productId.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 14)}`;
+          const { rows: skuClash } = await db.query('SELECT id FROM public.products WHERE sku_code = $1', [skuCode]);
+          if (skuClash.length > 0) {
+            throw new DomainError('DUPLICATE_SKU', `Mã SKU "${skuCode}" đã được dùng cho sản phẩm khác.`, 409);
+          }
+
+          const initialStock = Math.max(0, Math.trunc(Number(body.initialStock ?? 0)));
+          if (!Number.isSafeInteger(initialStock) || initialStock < 0) {
+            throw new DomainError('INVALID_INITIAL_STOCK', 'Tồn kho ban đầu phải là số nguyên từ 0 trở lên.', 400);
+          }
+
+          const { rows: [prod] } = await db.query(
+            `INSERT INTO public.products (
+               id, sku_code, category_id, name, brand, origin, unit_label,
+               sale_mode, price_per_kg_vnd, estimated_weight_grams,
+               storage_mode, substitution_policy, base_price_vnd, compare_at_price_vnd,
+               image_url, description, tags, active
+             ) VALUES (
+               $1, $2, $3, $4, $5, $6, $7,
+               $8, $9, $10,
+               $11, $12, $13, $14,
+               $15, $16, $17::text[], true
+             ) RETURNING *`,
+            [
+              productId, skuCode, categoryId, name, brand, origin, unitLabel,
+              saleMode, pricePerKgVnd, estimatedWeightGrams,
+              storageMode, substitutionPolicy, regularPriceVnd, compareAtPriceVnd,
+              imageUrl, description, tags,
+            ]
+          );
+
+          const { rows: branchRows } = await db.query('SELECT id FROM public.branches');
+          for (const b of branchRows) {
+            const qty = b.id === req.branchId ? initialStock : 0;
+            const sellingForBranch = b.id === req.branchId ? isSelling : false;
+            await db.query(
+              `INSERT INTO public.branch_products (
+                 branch_id, product_id, regular_price_vnd, promo_price_vnd,
+                 on_hand_qty, reorder_point, is_selling
+               ) VALUES ($1, $2, $3, NULL, $4, $5, $6)
+               ON CONFLICT (branch_id, product_id) DO NOTHING`,
+              [b.id, productId, regularPriceVnd, qty, reorderPoint, sellingForBranch]
+            );
+          }
+
+          if (initialStock > 0) {
+            await db.query(
+              `INSERT INTO public.stock_movements (
+                 idempotency_key, branch_id, product_id, bucket, movement_type,
+                 qty_delta, on_hand_after, reserved_after, quarantined_after, available_after,
+                 reference_type, reference_id, reason, actor_staff_id, actor_label
+               ) VALUES ($1, $2, $3, 'on_hand', 'receipt', $4, $4, 0, 0, $4, 'admin_create', $5, $6, $7, $8)`,
+              [
+                `init:${req.branchId}:${productId}:${randomUUID()}`,
+                req.branchId,
+                productId,
+                initialStock,
+                `NEW-${Date.now()}`,
+                'Khởi tạo tồn kho khi tạo sản phẩm mới',
+                req.staff.id,
+                req.staff.email,
+              ]
+            );
+          }
+
+          await audit(
+            db, req.staff, 'product.create', 'product', productId,
+            `Thêm sản phẩm mới: ${name}`,
+            null,
+            { sku_code: skuCode, category_id: categoryId, regular_price_vnd: regularPriceVnd, initialStock, is_selling: isSelling },
+            req.branchId
+          );
+
+          return { id: prod.id, sku_code: prod.sku_code, mode: 'create' };
+        }
+
+        // mode === 'edit'
+        const productId = String(body.id || '').trim();
+        if (!productId) {
+          throw new DomainError('PRODUCT_ID_REQUIRED', 'Thiếu mã sản phẩm cần cập nhật.', 400);
+        }
+        const { rows: [beforeProd] } = await db.query(
+          'SELECT * FROM public.products WHERE id = $1 FOR UPDATE',
+          [productId]
+        );
+        if (!beforeProd) {
+          throw new DomainError('PRODUCT_NOT_FOUND', 'Không tìm thấy sản phẩm trong danh mục.', 404);
+        }
+
+        const skuCode = rawSku || beforeProd.sku_code;
+        const { rows: skuClash } = await db.query(
+          'SELECT id FROM public.products WHERE sku_code = $1 AND id <> $2',
+          [skuCode, productId]
+        );
+        if (skuClash.length > 0) {
+          throw new DomainError('DUPLICATE_SKU', `Mã SKU "${skuCode}" đã thuộc về sản phẩm khác.`, 409);
+        }
+
+        const stockDelta = Number(body.stockDelta || 0);
+        if (!Number.isInteger(stockDelta)) {
+          throw new DomainError('INVALID_STOCK_DELTA', 'Biến động tồn kho phải là số nguyên.', 400);
+        }
+
+        await db.query(
+          `UPDATE public.products
+           SET sku_code = $2,
+               category_id = $3,
+               name = $4,
+               brand = $5,
+               origin = $6,
+               unit_label = $7,
+               sale_mode = $8,
+               price_per_kg_vnd = $9,
+               estimated_weight_grams = $10,
+               storage_mode = $11,
+               substitution_policy = $12,
+               base_price_vnd = $13,
+               compare_at_price_vnd = $14,
+               price_version = price_version + 1,
+               image_url = $15,
+               description = $16,
+               tags = $17::text[],
+               active = true
+           WHERE id = $1`,
+          [
+            productId, skuCode, categoryId, name, brand, origin, unitLabel,
+            saleMode, pricePerKgVnd, estimatedWeightGrams,
+            storageMode, substitutionPolicy, regularPriceVnd, compareAtPriceVnd,
+            imageUrl, description, tags,
+          ]
+        );
+
+        await db.query(
+          `INSERT INTO public.branch_products (
+             branch_id, product_id, regular_price_vnd, promo_price_vnd, on_hand_qty, reorder_point, is_selling
+           ) VALUES ($1, $2, $3, NULL, 0, $4, $5)
+           ON CONFLICT (branch_id, product_id) DO NOTHING`,
+          [req.branchId, productId, regularPriceVnd, reorderPoint, isSelling]
+        );
+
+        const { rows: [beforeBp] } = await db.query(
+          'SELECT * FROM public.branch_products WHERE branch_id = $1 AND product_id = $2 FOR UPDATE',
+          [req.branchId, productId]
+        );
+        const nextOnHand = beforeBp.on_hand_qty + stockDelta;
+        if (nextOnHand < beforeBp.reserved_qty + beforeBp.quarantined_qty) {
+          throw new DomainError(
+            'NEGATIVE_AVAILABLE_STOCK',
+            'Tồn thực tế sau điều chỉnh không được nhỏ hơn lượng đang giữ cho đơn hàng.',
+            409
+          );
+        }
+
+        const { rows: [afterBp] } = await db.query(
+          `UPDATE public.branch_products
+           SET regular_price_vnd = $3,
+               promo_price_vnd = NULL,
+               on_hand_qty = $4,
+               reorder_point = $5,
+               is_selling = $6,
+               price_version = price_version + 1,
+               updated_at = now()
+           WHERE branch_id = $1 AND product_id = $2
+           RETURNING *`,
+          [req.branchId, productId, regularPriceVnd, nextOnHand, reorderPoint, isSelling]
+        );
+
+        if (stockDelta !== 0) {
+          await db.query(
+            `INSERT INTO public.stock_movements (
+               idempotency_key, branch_id, product_id, bucket, movement_type,
+               qty_delta, on_hand_after, reserved_after, quarantined_after, available_after,
+               reference_type, reference_id, reason, actor_staff_id, actor_label
+             ) VALUES ($1, $2, $3, 'on_hand', $4, $5, $6, $7, $8, $9, 'admin_adjust', $10, $11, $12, $13)`,
+            [
+              `adj:${req.branchId}:${productId}:${randomUUID()}`,
+              req.branchId,
+              productId,
+              stockDelta > 0 ? 'receipt' : 'adjustment',
+              stockDelta,
+              afterBp.on_hand_qty,
+              afterBp.reserved_qty,
+              afterBp.quarantined_qty,
+              afterBp.available_qty,
+              `ADJ-${Date.now()}`,
+              String(body.reason || 'Cập nhật hồ sơ & tồn sản phẩm từ Admin'),
+              req.staff.id,
+              req.staff.email,
+            ]
+          );
+        }
+
+        await audit(
+          db, req.staff, 'product.update', 'product', productId,
+          `Cập nhật sản phẩm: ${name}`,
+          {
+            name: beforeProd.name,
+            regular_price_vnd: beforeBp.regular_price_vnd,
+            on_hand_qty: beforeBp.on_hand_qty,
+            is_selling: beforeBp.is_selling,
+          },
+          {
+            name,
+            regular_price_vnd: afterBp.regular_price_vnd,
+            on_hand_qty: afterBp.on_hand_qty,
+            is_selling: afterBp.is_selling,
+          },
+          req.branchId
+        );
+
+        return { id: productId, sku_code: skuCode, mode: 'edit' };
+      });
+
+      res.status(mode === 'create' ? 201 : 200).json(saved);
+    })
+  );
+
+  // 17. Quick 1-Click Selling Switch on Mini App
+  router.post(
+    '/catalog/products/toggle-selling',
+    requireBranch(['owner', 'branch_manager', 'picker', 'warehouse', 'content_editor']),
+    handler(async (req, res) => {
+      requireSingleBranch(req.branchId);
+      const productId = String(req.body?.productId || '').trim();
+      const isSelling = Boolean(req.body?.isSelling);
+      if (!productId) {
+        throw new DomainError('PRODUCT_ID_REQUIRED', 'Thiếu mã sản phẩm.', 400);
+      }
+
+      const result = await withTransaction(pool, async (db) => {
+        const { rows: [prod] } = await db.query(
+          'SELECT id, name, base_price_vnd, active FROM public.products WHERE id = $1 FOR UPDATE',
+          [productId]
+        );
+        if (!prod) {
+          throw new DomainError('PRODUCT_NOT_FOUND', 'Không tìm thấy sản phẩm.', 404);
+        }
+        if (isSelling && !prod.active) {
+          await db.query('UPDATE public.products SET active = true WHERE id = $1', [productId]);
+        }
+
+        await db.query(
+          `INSERT INTO public.branch_products (branch_id, product_id, regular_price_vnd, is_selling)
+           VALUES ($1, $2, $3, $4)
+           ON CONFLICT (branch_id, product_id) DO UPDATE
+           SET is_selling = EXCLUDED.is_selling,
+               price_version = public.branch_products.price_version + 1,
+               updated_at = now()`,
+          [req.branchId, productId, prod.base_price_vnd, isSelling]
+        );
+
+        await audit(
+          db,
+          req.staff,
+          'product.toggle_selling',
+          'product',
+          productId,
+          isSelling ? 'Bật mở bán trên Mini App' : 'Tạm tắt mở bán trên Mini App',
+          { is_selling: !isSelling },
+          { is_selling: isSelling },
+          req.branchId
+        );
+        return { productId, isSelling };
+      });
+
+      res.json(result);
+    })
+  );
+
+  // 18. Create / Update Category for Mini App
+  router.post(
+    '/catalog/categories/upsert',
+    requireBranch(['owner', 'branch_manager', 'content_editor', 'warehouse']),
+    handler(async (req, res) => {
+      requireSingleBranch(req.branchId);
+      const body = req.body ?? {};
+      const mode = body.mode === 'edit' ? 'edit' : 'create';
+      const name = String(body.name || '').trim();
+      const subtitle = String(body.subtitle || '').trim().slice(0, 120);
+      const imageUrl = normalizeImageUrlInput(body.imageUrl);
+      const freshHours = Math.min(720, Math.max(1, Math.round(Number(body.freshClaimWindowHours ?? 24))));
+      const sortOrder = Math.min(9999, Math.max(0, Math.round(Number(body.sortOrder ?? 10))));
+      const active = body.active !== false;
+
+      if (name.length < 2 || name.length > 80) {
+        throw new DomainError('INVALID_CATEGORY_NAME', 'Tên ngành hàng phải từ 2 đến 80 ký tự.', 400);
+      }
+
+      const saved = await withTransaction(pool, async (db) => {
+        if (mode === 'create') {
+          const categoryId = slugifyVi(body.id || name);
+          if (!categoryId) {
+            throw new DomainError('INVALID_CATEGORY_ID', 'Mã ngành hàng phải chứa ít nhất 1 chữ cái hoặc số.', 400);
+          }
+          const { rows: clash } = await db.query('SELECT 1 FROM public.categories WHERE id = $1', [categoryId]);
+          if (clash.length > 0) {
+            throw new DomainError('DUPLICATE_CATEGORY', `Mã ngành hàng "${categoryId}" đã tồn tại.`, 409);
+          }
+
+          const { rows: [row] } = await db.query(
+            `INSERT INTO public.categories (
+               id, name, subtitle, image_url, fresh_claim_window_hours, sort_order, active
+             ) VALUES ($1, $2, $3, $4, $5, $6, $7)
+             RETURNING *`,
+            [categoryId, name, subtitle, imageUrl, freshHours, sortOrder, active]
+          );
+
+          await audit(db, req.staff, 'category.create', 'category', categoryId, `Thêm ngành hàng: ${name}`, null, row, req.branchId);
+          return row;
+        }
+
+        const categoryId = String(body.id || '').trim();
+        if (!categoryId) {
+          throw new DomainError('CATEGORY_ID_REQUIRED', 'Thiếu mã ngành hàng cần cập nhật.', 400);
+        }
+        const { rows: [before] } = await db.query('SELECT * FROM public.categories WHERE id = $1 FOR UPDATE', [categoryId]);
+        if (!before) {
+          throw new DomainError('CATEGORY_NOT_FOUND', 'Không tìm thấy ngành hàng.', 404);
+        }
+
+        const { rows: [row] } = await db.query(
+          `UPDATE public.categories
+           SET name = $2,
+               subtitle = $3,
+               image_url = $4,
+               fresh_claim_window_hours = $5,
+               sort_order = $6,
+               active = $7,
+               updated_at = now()
+           WHERE id = $1
+           RETURNING *`,
+          [categoryId, name, subtitle, imageUrl, freshHours, sortOrder, active]
+        );
+
+        await audit(db, req.staff, 'category.update', 'category', categoryId, `Cập nhật ngành hàng: ${name}`, before, row, req.branchId);
+        return row;
+      });
+
+      res.status(mode === 'create' ? 201 : 200).json(saved);
+    })
+  );
+
+  // 19. Toggle Category Visibility on Mini App
+  router.post(
+    '/catalog/categories/toggle',
+    requireBranch(['owner', 'branch_manager', 'content_editor']),
+    handler(async (req, res) => {
+      requireSingleBranch(req.branchId);
+      const categoryId = String(req.body?.categoryId || '').trim();
+      const active = Boolean(req.body?.active);
+      if (!categoryId) {
+        throw new DomainError('CATEGORY_ID_REQUIRED', 'Thiếu mã ngành hàng.', 400);
+      }
+
+      const updated = await withTransaction(pool, async (db) => {
+        const { rows: [before] } = await db.query('SELECT id, active FROM public.categories WHERE id = $1 FOR UPDATE', [categoryId]);
+        if (!before) {
+          throw new DomainError('CATEGORY_NOT_FOUND', 'Không tìm thấy ngành hàng.', 404);
+        }
+        await db.query('UPDATE public.categories SET active = $2, updated_at = now() WHERE id = $1', [categoryId, active]);
+        await audit(
+          db,
+          req.staff,
+          'category.toggle',
+          'category',
+          categoryId,
+          active ? 'Hiện ngành hàng trên Mini App' : 'Ẩn ngành hàng trên Mini App',
+          { active: before.active },
+          { active },
+          req.branchId
+        );
+        return { categoryId, active };
+      });
+
+      res.json(updated);
     })
   );
 }

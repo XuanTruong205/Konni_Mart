@@ -1,0 +1,392 @@
+/* ==========================================================================
+   Konni Mart Catalog Workspace (Products + Categories + Image Uploader)
+   ========================================================================== */
+
+.cat-toast {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  margin-bottom: 14px;
+  border-radius: 12px;
+  background: #edf9f2;
+  border: 1px solid #bce8cd;
+  color: #0f7640;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.cat-toast.is-error {
+  background: var(--danger-soft);
+  border-color: var(--danger-border);
+  color: var(--danger);
+}
+
+.cat-toast button {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+/* Thumbnail + Product Cell */
+.cat-product-cell {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-width: 190px;
+}
+
+.cat-thumb {
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface-subtle);
+  flex: none;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  color: var(--subtle);
+}
+
+.cat-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.cat-thumb svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+}
+
+.cat-product-title {
+  font-weight: 700;
+  font-size: 13.5px;
+  color: var(--ink);
+  line-height: 1.3;
+}
+
+.cat-product-sub {
+  margin-top: 2px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.cat-price-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+}
+
+.cat-price-cell strong {
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+
+.cat-price-old {
+  font-size: 11.5px;
+  color: var(--subtle);
+  text-decoration: line-through;
+  font-variant-numeric: tabular-nums;
+}
+
+.cat-price-unit {
+  font-size: 11px;
+  color: var(--muted);
+  font-weight: 500;
+}
+
+/* Accessible 1-Click Switch */
+.cat-switch-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.cat-switch {
+  position: relative;
+  width: 38px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: #d6cec2;
+  cursor: pointer;
+  flex: none;
+  transition: background-color 0.16s ease, opacity 0.16s ease;
+}
+
+.cat-switch[aria-checked='true'] {
+  background: #129a52;
+}
+
+.cat-switch:disabled {
+  opacity: 0.55;
+  cursor: wait;
+}
+
+.cat-switch-thumb {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.22);
+  transition: transform 0.16s ease;
+}
+
+.cat-switch[aria-checked='true'] .cat-switch-thumb {
+  transform: translateX(16px);
+}
+
+.cat-switch-text {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+
+.cat-switch-text.is-off {
+  color: var(--muted);
+}
+
+/* Slide-over Product / Category Drawer */
+.cat-drawer {
+  width: min(540px, 100vw);
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.cat-drawer .drawer-header {
+  padding: 18px 22px 14px;
+  margin-bottom: 0;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+  position: sticky;
+  top: 0;
+  z-index: 2;
+}
+
+.cat-drawer-form {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+
+.cat-drawer-scroll {
+  flex: 1;
+  overflow-y: auto;
+  padding: 18px 22px 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.cat-drawer-section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-bottom: 16px;
+  border-bottom: 1px dashed var(--border);
+}
+
+.cat-drawer-section:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+
+.cat-section-label {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.cat-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.cat-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 12.5px;
+}
+
+.cat-field > span {
+  font-weight: 600;
+  color: var(--ink-2);
+}
+
+.cat-field > small {
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.cat-drawer .cat-field input:not([type='checkbox']),
+.cat-drawer .cat-field select,
+.cat-drawer .cat-field textarea {
+  width: 100%;
+  min-height: 38px;
+  padding: 8px 11px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  font-size: 13px;
+  color: var(--ink);
+  font-family: inherit;
+}
+
+.cat-drawer .cat-field textarea {
+  min-height: 78px;
+  resize: vertical;
+  line-height: 1.45;
+}
+
+.cat-drawer .cat-field input:not([type='checkbox']):focus,
+.cat-drawer .cat-field select:focus,
+.cat-drawer .cat-field textarea:focus {
+  outline: none;
+  border-color: var(--brand);
+  box-shadow: 0 0 0 3px rgba(158, 27, 50, 0.09);
+}
+
+.cat-check-inline input[type='checkbox'] {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--brand);
+}
+
+/* Image Upload Box */
+.cat-img-upload-box {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 12px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--surface-subtle);
+}
+
+.cat-img-preview {
+  width: 84px;
+  height: 84px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  overflow: hidden;
+  flex: none;
+  display: grid;
+  place-items: center;
+  color: var(--subtle);
+}
+
+.cat-img-preview img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.cat-img-controls {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.cat-img-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.cat-file-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 5px 11px;
+  border-radius: 9px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.cat-file-btn:hover {
+  border-color: var(--brand);
+  color: var(--brand);
+}
+
+.cat-calc-box {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #f8f5f0;
+  border: 1px solid var(--border);
+  font-size: 12.5px;
+  color: var(--ink-2);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.cat-calc-box strong {
+  color: var(--brand);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+
+.cat-drawer-footer {
+  padding: 14px 22px;
+  border-top: 1px solid var(--border);
+  background: var(--surface);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+}
+
+.cat-check-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+@media (max-width: 640px) {
+  .cat-grid-2 {
+    grid-template-columns: 1fr;
+  }
+}
