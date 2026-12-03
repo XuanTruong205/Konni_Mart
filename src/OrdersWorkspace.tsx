@@ -595,14 +595,6 @@ export function OrdersWorkspace({
             </svg>
             Làm mới
           </button>
-
-          <button
-            type="button"
-            className="oms-btn primary"
-            onClick={() => onOpenModule('Giao vận')}
-          >
-            Điều phối Giao vận
-          </button>
         </div>
       </header>
 

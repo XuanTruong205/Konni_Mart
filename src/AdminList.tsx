@@ -28,90 +28,15 @@ const sumCol = (items: RowRecord[], key: string) =>
   items.reduce((s, r) => s + Number(r[key] || 0), 0);
 
 const MODULE_BLUEPRINTS: Record<string, ModuleBlueprint> = {
-  'Trung tâm SLA & Cảnh báo': {
-    path: 'sla-queue',
-    roles: ['Owner', 'QL Chi nhánh', 'Soạn hàng', 'CSKH', 'Thủ kho'],
-    guardrail: 'Đơn COD chờ > 10 phút được đẩy lên ưu tiên đỏ; hệ thống tuyệt đối không tự hủy đơn của khách.',
-    primaryAction: 'Quy trình xử lý SLA',
-    actionFields: [
-      'Bước 1: Kiểm tra tồn thực tế và xác nhận đơn COD trong 10 phút đầu',
-      'Bước 2: Nếu cân ký vượt dung sai -5% hoặc thiếu món must_have, gửi yêu cầu xác nhận khách',
-      'Bước 3: Sau 10 phút khách chưa phản hồi món nhạy cảm, giữ nguyên trạng thái chờ CSKH gọi điện',
-    ],
-    computeKpis: (items) => [
-      { label: 'Đơn trong hàng đợi SLA', value: numFmt.format(items.length), tone: items.length ? 'amber' : 'emerald' },
-      { label: 'Đang chờ tiếp nhận', value: numFmt.format(items.filter((r) => r.order_status === 'pending').length), tone: 'amber' },
-      { label: 'Chờ khách xác nhận', value: numFmt.format(items.filter((r) => r.fulfillment_status === 'awaiting_customer').length) },
-      { label: 'Yêu cầu hủy chờ duyệt', value: numFmt.format(items.filter((r) => r.order_status === 'cancel_requested').length), tone: 'danger' },
-    ],
-  },
-  'Đơn hàng': {
-    path: 'orders',
-    roles: ['Owner', 'QL Chi nhánh', 'Soạn hàng', 'CSKH', 'Kế toán'],
-    guardrail: 'Mỗi đơn lưu độc lập 5 trục trạng thái và 3 con số: Giá trị đặt · Giá trị thực giao · Thực thu.',
-    primaryAction: 'Quy tắc 5 trục đơn hàng',
-    actionFields: [
-      'Trục 1 (order_status): pending -> confirmed -> completed / cancelled',
-      'Trục 2 (fulfillment_status): unassigned -> picking -> packed -> out_for_delivery -> delivered',
-      'Trục 3 (payment_status): unpaid -> authorized -> paid -> partially_refunded / refunded',
-      'Kiểm soát đồng thời bằng expectedVersion (trả 409 VERSION_CONFLICT nếu lệch phiên bản)',
-    ],
-    computeKpis: (items) => [
-      { label: 'Tổng đơn trên trang', value: numFmt.format(items.length) },
-      { label: 'Đơn chờ xử lý / đang soạn', value: numFmt.format(items.filter((r) => ['pending', 'confirmed'].includes(String(r.order_status))).length), tone: 'amber' },
-      { label: 'Đơn đã thanh toán', value: numFmt.format(items.filter((r) => r.payment_status === 'paid').length), tone: 'emerald' },
-      { label: 'Tổng giá trị đặt', value: formatMoneyVnd(sumCol(items, 'agreed_payable_vnd')) },
-    ],
-  },
-  'Giao vận': {
-    path: 'shipments',
-    roles: ['Owner', 'QL Chi nhánh', 'Thủ kho', 'Shipper'],
-    guardrail: 'Đơn hàng mát/đông lạnh giao thất bại hoàn về kho tự động chuyển vào ngăn cách ly (quarantined_qty).',
-    primaryAction: 'Điều phối chuyến giao',
-    actionFields: [
-      'Gán nhân viên giao nhận (Shipper) cho các đơn đã đóng gói hoàn tất',
-      'Ghi nhận loại chuyến: Giao đi (forward), Giao lại (redelivery), Thu hồi đổi trả (return_pickup)',
-      'Theo dõi số tiền COD phải thu trên từng vận đơn để kết chuyển sang ca đối soát',
-    ],
-    computeKpis: (items) => [
-      { label: 'Tổng chuyến giao', value: numFmt.format(items.length) },
-      { label: 'Chuyến giao đi', value: numFmt.format(items.filter((r) => r.shipment_type === 'forward').length), tone: 'emerald' },
-      { label: 'Chuyến giao lại / thu hồi', value: numFmt.format(items.filter((r) => r.shipment_type !== 'forward').length), tone: 'amber' },
-      { label: 'Tổng COD phải thu', value: formatMoneyVnd(sumCol(items, 'cod_expected_vnd')) },
-    ],
-  },
   'Ngành hàng & Nhóm SP': {
     path: 'categories-list',
     roles: ['Owner', 'QL Chi nhánh', 'Thủ kho', 'Biên tập Mini App'],
     guardrail: 'Mỗi ngành hàng quy định khung giờ tiếp nhận khiếu nại độ tươi sống (fresh_claim_window_hours) riêng.',
-    primaryAction: 'Thêm ngành hàng mới',
-    actionFields: [
-      'Mã ngành hàng định danh & Tên hiển thị trên thanh danh mục Mini App',
-      'Thời hạn khiếu nại hàng tươi sống (Mặc định 24h với rau củ/thịt cá, 48–72h với đồ khô)',
-      'Thứ tự ưu tiên hiển thị (sort_order) và trạng thái mở bán',
-    ],
     computeKpis: (items) => [
       { label: 'Tổng ngành hàng', value: numFmt.format(items.length) },
       { label: 'Đang hiển thị Mini App', value: numFmt.format(items.filter((r) => r.status === 'active').length), tone: 'emerald' },
       { label: 'Tổng SKU trực thuộc', value: numFmt.format(sumCol(items, 'product_count')) },
       { label: 'Cam kết tươi sống ngắn nhất', value: `${Math.min(...items.map((r) => Number(r.fresh_claim_window_hours || 24)), 24)} giờ` },
-    ],
-  },
-  'Bảng giá & Lịch giá': {
-    path: 'pricing-list',
-    roles: ['Owner', 'QL Chi nhánh', 'Kế toán', 'Biên tập Mini App'],
-    guardrail: 'Mỗi lần đổi giá tự động tăng price_version để bảo vệ báo giá giỏ hàng (checkout_quotes) của khách.',
-    primaryAction: 'Lên lịch đổi giá chi nhánh',
-    actionFields: [
-      'Chọn SKU và chi nhánh áp dụng giá bán riêng hoặc giá khuyến mại theo khung giờ',
-      'Thiết lập thời điểm bắt đầu (starts_at) và kết thúc (ends_at)',
-      'Nhập lý do điều chỉnh giá để lưu vào lịch sử kiểm toán',
-    ],
-    computeKpis: (items) => [
-      { label: 'SKU trong bảng giá', value: numFmt.format(items.length) },
-      { label: 'Đang chạy giá KM', value: numFmt.format(items.filter((r) => Number(r.promo_price_vnd || 0) > 0).length), tone: 'amber' },
-      { label: 'Hàng cân ký', value: numFmt.format(items.filter((r) => r.sale_mode === 'weight').length) },
-      { label: 'Đang mở bán', value: numFmt.format(items.filter((r) => r.status === 'active').length), tone: 'emerald' },
     ],
   },
   'Sổ cái tồn kho': {
@@ -129,12 +54,6 @@ const MODULE_BLUEPRINTS: Record<string, ModuleBlueprint> = {
     path: 'batches',
     roles: ['Owner', 'QL Chi nhánh', 'Thủ kho'],
     guardrail: 'Áp dụng chuẩn xuất kho FEFO (Hết hạn trước - Xuất trước) và khóa tự động lô hết hạn.',
-    primaryAction: 'Nhập lô hàng mới',
-    actionFields: [
-      'Mã lô nhà cung cấp (batch_code), Sản phẩm SKU và Điều kiện bảo quản (Mát / Đông / Thường)',
-      'Ngày hết hạn sử dụng (expires_at) và số ngày cảnh báo cận date',
-      'Số lượng nhập ban đầu và giá vốn đơn vị (unit_cost_vnd)',
-    ],
     computeKpis: (items) => [
       { label: 'Tổng số lô theo dõi', value: numFmt.format(items.length) },
       { label: 'Lô đủ chuẩn bán', value: numFmt.format(items.filter((r) => r.status === 'sellable').length), tone: 'emerald' },
@@ -142,59 +61,10 @@ const MODULE_BLUEPRINTS: Record<string, ModuleBlueprint> = {
       { label: 'Tổng đơn vị còn trong lô', value: numFmt.format(sumCol(items, 'remaining_qty')) },
     ],
   },
-  'Đơn mua hàng (PO)': {
-    path: 'purchase-orders',
-    roles: ['Owner', 'QL Chi nhánh', 'Thủ kho', 'Kế toán'],
-    guardrail: 'Đơn PO trên hạn mức cần Quản lý chi nhánh duyệt trước khi gửi nhà cung cấp và đối chiếu phiếu nhập.',
-    primaryAction: 'Tạo đơn đặt hàng PO',
-    actionFields: [
-      'Chọn Nhà cung cấp đã duyệt và Chi nhánh nhận hàng',
-      'Khai báo danh sách SKU, số lượng đặt mua, đơn giá nhập và ngày dự kiến giao',
-      'Khi hàng về kho, lập Phiếu nhập kho liên kết PO để ghi nhận thực nhận & hàng lỗi trả lại',
-    ],
-    computeKpis: (items) => [
-      { label: 'Tổng đơn PO', value: numFmt.format(items.length) },
-      { label: 'Đang chờ nhận hàng', value: numFmt.format(items.filter((r) => ['ordered', 'partially_received'].includes(String(r.status))).length), tone: 'amber' },
-      { label: 'Tổng giá trị đặt mua', value: formatMoneyVnd(sumCol(items, 'total_cost_vnd')) },
-      { label: 'Đã thanh toán NCC', value: formatMoneyVnd(sumCol(items, 'paid_amount_vnd')), tone: 'emerald' },
-    ],
-  },
-  'Phiếu kho': {
-    path: 'documents',
-    roles: ['Owner', 'QL Chi nhánh', 'Thủ kho'],
-    guardrail: 'Phiếu kiểm kê ghi nhận cả biến động đơn hàng đồng thời (concurrent_order_delta) trong lúc đếm kệ.',
-    primaryAction: 'Lập chứng từ kho',
-    actionFields: [
-      'Chọn loại chứng từ: Nhập kho, Xuất hủy hao hụt, Điều chuyển chi nhánh, Kiểm kê định kỳ',
-      'Đính kèm hình ảnh biên bản / chứng từ gốc và lý do thực hiện',
-      'Trình Quản lý chi nhánh phê duyệt để hạch toán chính thức (posted) vào sổ tồn',
-    ],
-    computeKpis: (items) => [
-      { label: 'Tổng chứng từ kho', value: numFmt.format(items.length) },
-      { label: 'Đã ghi sổ (Posted)', value: numFmt.format(items.filter((r) => r.status === 'posted').length), tone: 'emerald' },
-      { label: 'Chờ duyệt / Nháp', value: numFmt.format(items.filter((r) => r.status !== 'posted' && r.status !== 'cancelled').length), tone: 'amber' },
-      { label: 'Phiếu kiểm kê & hủy', value: numFmt.format(items.filter((r) => ['stocktake', 'disposal'].includes(String(r.doc_type))).length) },
-    ],
-  },
-  'Nhà cung cấp': {
-    path: 'suppliers',
-    roles: ['Owner', 'QL Chi nhánh', 'Thủ kho', 'Kế toán'],
-    guardrail: 'Chỉ các nhà cung cấp đang hoạt động mới được phép tạo đơn đặt mua PO hoặc nhập lô mới.',
-    primaryAction: 'Thêm nhà cung cấp',
-    actionFields: [
-      'Mã đối tác, Tên pháp nhân nhà cung cấp và Mã số thuế',
-      'Đầu mối liên hệ, Số điện thoại và Điều khoản thanh toán công nợ (COD, Net 7, Net 30)',
-    ],
-  },
   'Khách hàng': {
     path: 'customers',
     roles: ['Owner', 'QL Chi nhánh', 'CSKH'],
     guardrail: 'Bảo vệ dữ liệu cá nhân: Tra cứu SĐT đầy đủ yêu cầu cờ can_search_customer_phone và ghi lý do vào Audit Log.',
-    primaryAction: 'Tra cứu SĐT có kiểm soát',
-    actionFields: [
-      'Chỉ nhân sự có cờ can_search_customer_phone = true mới được gọi API tra cứu SĐT',
-      'Bắt buộc nhập lý do nghiệp vụ (VD: Xác minh đơn giao thất bại) — tự động ghi vào audit_logs',
-    ],
     computeKpis: (items) => [
       { label: 'Khách hàng có đơn tại CN', value: numFmt.format(items.length) },
       { label: 'Khách mua lặp lại (>= 2 đơn)', value: numFmt.format(items.filter((r) => Number(r.order_count || 0) >= 2).length), tone: 'emerald' },
@@ -206,12 +76,6 @@ const MODULE_BLUEPRINTS: Record<string, ModuleBlueprint> = {
     path: 'tickets',
     roles: ['Owner', 'QL Chi nhánh', 'CSKH'],
     guardrail: 'Mọi phản hồi trao đổi với khách được lưu tách biệt với ghi chú nội bộ (is_internal_note) của nhân sự.',
-    primaryAction: 'Tạo phiếu hỗ trợ CSKH',
-    actionFields: [
-      'Liên kết Mã đơn hàng / Dòng sản phẩm gặp sự cố',
-      'Phân loại: Thiếu hàng, Sai món, Hư hỏng/Kém tươi, Giao trễ, Lệch thanh toán',
-      'Gán mức độ ưu tiên (Thấp / Bình thường / Cao / Khẩn cấp) và nhân viên phụ trách',
-    ],
     computeKpis: (items) => [
       { label: 'Tổng phiếu hỗ trợ', value: numFmt.format(items.length) },
       { label: 'Đang mở / Đang xử lý', value: numFmt.format(items.filter((r) => ['open', 'in_progress'].includes(String(r.status))).length), tone: 'amber' },
@@ -223,12 +87,6 @@ const MODULE_BLUEPRINTS: Record<string, ModuleBlueprint> = {
     path: 'returns',
     roles: ['Owner', 'QL Chi nhánh', 'CSKH', 'Kế toán', 'Thủ kho'],
     guardrail: 'Kiểm soát phê duyệt kép (Dual-Control): Khoản hoàn > 500.000 ₫ bắt buộc 2 người duyệt khác nhau (QL Chi nhánh + Owner).',
-    primaryAction: 'Quy trình phê duyệt kép',
-    actionFields: [
-      'CSKH lập hồ sơ yêu cầu hoàn kèm ảnh minh chứng và phân loại nguyên nhân',
-      'Cấp 1 (Quản lý chi nhánh): Duyệt hoàn trực tiếp nếu <= 500.000 ₫',
-      'Cấp 2 (Owner): Bắt buộc phê duyệt độc lập (second_approver_id <> first_approver_id) nếu > 500.000 ₫',
-    ],
     computeKpis: (items) => [
       { label: 'Tổng hồ sơ đổi trả', value: numFmt.format(items.length) },
       { label: 'Chờ phê duyệt', value: numFmt.format(items.filter((r) => ['pending', 'awaiting_second_approver'].includes(String(r.status))).length), tone: 'amber' },
@@ -251,12 +109,7 @@ const MODULE_BLUEPRINTS: Record<string, ModuleBlueprint> = {
     path: 'promotions',
     roles: ['Owner', 'QL Chi nhánh', 'Biên tập Mini App'],
     guardrail: 'Tự động khóa mã khi chạm trần ngân sách (budget_cap_vnd); giữ nguyên ưu đãi cho khách nếu kho giao thiếu hàng.',
-    primaryAction: 'Tạo mã khuyến mại',
-    actionFields: [
-      'Mã code in hoa (VD: VUON10), Hình thức giảm (% / Tiền mặt / Freeship)',
-      'Đơn tối thiểu, Mức giảm tối đa, Trần tổng ngân sách chiến dịch và Số lượt dùng/khách',
-      'Phạm vi chi nhánh và nhóm ngành hàng áp dụng',
-    ],
+    primaryAction: 'Tạo / Cập nhật mã KM',
   },
   'Hạng thành viên & Điểm': {
     path: 'loyalty',
@@ -267,11 +120,7 @@ const MODULE_BLUEPRINTS: Record<string, ModuleBlueprint> = {
     path: 'cms',
     roles: ['Owner', 'QL Chi nhánh', 'Biên tập Mini App'],
     guardrail: 'Tại mỗi thời điểm chỉ có duy nhất 1 bản xuất bản (published) hiệu lực; hỗ trợ khôi phục bản cũ trong 1 chạm.',
-    primaryAction: 'Tạo bản nháp CMS mới',
-    actionFields: [
-      'Cấu hình tiêu đề chiến dịch trang chủ, thông điệp thanh thông báo và khối banner nổi bật',
-      'Lưu bản nháp (draft) để kiểm tra trước khi Quản lý / Owner bấm Xuất bản (published)',
-    ],
+    primaryAction: 'Xuất bản thông báo nhanh',
   },
   'Chính sách & Thông báo Zalo': {
     path: 'policies',
@@ -293,11 +142,6 @@ const MODULE_BLUEPRINTS: Record<string, ModuleBlueprint> = {
     path: 'reconciliations',
     roles: ['Owner', 'QL Chi nhánh', 'Kế toán'],
     guardrail: 'Biên bản lệch tiền (variance_vnd <> 0) tự động chuyển trạng thái variance_open và bắt buộc gán người chịu trách nhiệm.',
-    primaryAction: 'Tạo biên bản đối soát ca',
-    actionFields: [
-      'Chọn Shipper bàn giao cuối ca và tổng hợp toàn bộ vận đơn COD đã giao thành công',
-      'Nhập số tiền mặt thực nhận tại két; hệ thống tự tính chênh lệch (handed_over - expected)',
-    ],
     computeKpis: (items) => [
       { label: 'Số ca đối soát', value: numFmt.format(items.length) },
       { label: 'Tổng COD phải nộp', value: formatMoneyVnd(sumCol(items, 'expected_total_vnd')) },
@@ -316,26 +160,10 @@ const MODULE_BLUEPRINTS: Record<string, ModuleBlueprint> = {
       { label: 'Tổng tiền chi hoàn', value: formatMoneyVnd(sumCol(items, 'amount_vnd')) },
     ],
   },
-  'Kỳ kế toán & Khóa sổ': {
-    path: 'accounting-periods',
-    roles: ['Owner', 'Kế toán'],
-    guardrail: 'Sau khi khóa kỳ kế toán (locked), mọi giao dịch và điều chỉnh thuộc khoảng ngày đó bị khóa sửa đổi.',
-    primaryAction: 'Mở / Khóa kỳ kế toán',
-    actionFields: [
-      'Chọn ngày bắt đầu và ngày kết thúc chu kỳ đối soát tháng/quý',
-      'Kiểm tra toàn bộ ca COD và phiếu hoàn tiền đã tất toán trước khi bấm Khóa sổ (locked)',
-    ],
-  },
   'Nhân viên & quyền': {
     path: 'staff',
     roles: ['Owner', 'QL Chi nhánh'],
     guardrail: 'Phân quyền đa vai trò theo từng chi nhánh; thu hồi phiên đăng nhập tức thì qua cơ chế tăng session_version.',
-    primaryAction: 'Cấp tài khoản & Gán vai trò',
-    actionFields: [
-      'Khai báo Họ tên, Email công vụ và Mật khẩu khởi tạo băm chuẩn scrypt',
-      'Chọn Chi nhánh làm việc và gán 1 hoặc nhiều vai trò trong 9 vai trò chuẩn hóa',
-      'Bật/tắt riêng quyền nhạy cảm: Cho phép tra cứu SĐT khách hàng (can_search_customer_phone)',
-    ],
     computeKpis: (items) => [
       { label: 'Bản ghi gán quyền CN', value: numFmt.format(items.length) },
       { label: 'Đang hoạt động', value: numFmt.format(items.filter((r) => r.status === 'active').length), tone: 'emerald' },
@@ -376,21 +204,17 @@ export function AdminList({
   token,
   branch,
   onExpired,
-  onOpenRbac,
   canClaimOrders = false,
 }: {
   page: string;
   token: string;
   branch: string;
   onExpired: () => void;
-  onOpenRbac?: () => void;
   canClaimOrders?: boolean;
 }) {
   const blueprint = MODULE_BLUEPRINTS[page];
   const endpointPath = blueprint?.path ?? 'orders';
-  const isOrderClaimableView =
-    endpointPath === 'orders' ||
-    endpointPath === 'sla-queue';
+  const isOrderClaimableView = endpointPath === 'orders';
 
   const [offset, setOffset] = useState(0);
   const [reload, setReload] = useState(0);
@@ -679,30 +503,6 @@ export function AdminList({
 
   return (
     <>
-      {blueprint && (
-        <div className="module-rbac-bar">
-          <div className="module-rbac-roles">
-            <span className="module-rbac-tag">Quyền truy cập RBAC:</span>
-            {blueprint.roles.map((r) => (
-              <span key={r} className="status-pill">
-                {r}
-              </span>
-            ))}
-            {onOpenRbac && (
-              <button
-                type="button"
-                className="text-button"
-                style={{ fontSize: 12 }}
-                onClick={onOpenRbac}
-              >
-                Xem ma trận quyền
-              </button>
-            )}
-          </div>
-          <p className="module-guardrail">{blueprint.guardrail}</p>
-        </div>
-      )}
-
       {kpiTiles && (
         <div className="summary-strip" aria-label={'Chỉ số tóm tắt ' + page}>
           {kpiTiles.map((tile) => (
@@ -1229,18 +1029,18 @@ export function AdminList({
         </>
       )}
 
-      {workflowOpen && blueprint && (
+      {workflowOpen && blueprint && blueprint.primaryAction && (
         <>
           <button
             type="button"
             className="drawer-backdrop"
-            aria-label="Đóng hướng dẫn nghiệp vụ"
+            aria-label="Đóng biểu mẫu thao tác"
             onClick={() => setWorkflowOpen(false)}
           />
           <aside className="detail-drawer" aria-label={blueprint.primaryAction}>
             <div className="drawer-header">
               <div>
-                <small>Quy chuẩn Nghiệp vụ &amp; Kiểm soát Nội bộ</small>
+                <small>{page}</small>
                 <h2>{blueprint.primaryAction}</h2>
               </div>
               <button
@@ -1255,35 +1055,6 @@ export function AdminList({
               <p style={{ color: 'var(--ink-2)', fontSize: 13 }}>
                 {blueprint.guardrail}
               </p>
-              <div style={{ display: 'grid', gap: 8, marginTop: 6 }}>
-                <strong style={{ fontSize: 12.5 }}>Vai trò được phép thực hiện:</strong>
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-                  {blueprint.roles.map((r) => (
-                    <span key={r} className="status-pill brand">
-                      {r}
-                    </span>
-                  ))}
-                </div>
-              </div>
-              {blueprint.actionFields && (
-                <div style={{ display: 'grid', gap: 8, marginTop: 10 }}>
-                  <strong style={{ fontSize: 12.5 }}>Các bước &amp; kiểm soát bắt buộc:</strong>
-                  {blueprint.actionFields.map((step, i) => (
-                    <div
-                      key={i}
-                      style={{
-                        padding: '10px 12px',
-                        borderRadius: 10,
-                        background: 'var(--surface-subtle)',
-                        border: '1px solid var(--border)',
-                        fontSize: 12.5,
-                      }}
-                    >
-                      {step}
-                    </div>
-                  ))}
-                </div>
-              )}
               {endpointPath === 'promotions' && (
                 <form
                   onSubmit={(e) => {
@@ -1333,7 +1104,7 @@ export function AdminList({
                   }}
                   style={{ display: 'grid', gap: 10, marginTop: 10, paddingTop: 10, borderTop: '1px solid var(--border)' }}
                 >
-                  <strong style={{ fontSize: 13 }}>Xuất bản Thông báo &amp; Banner Mini App</strong>
+                  <strong style={{ fontSize: 13 }}>Xuất bản Thông báo Mini App</strong>
                   <input placeholder="Tiêu đề phiên bản CMS (VD: Khuyến mại cuối tuần)" value={cmsTitle} onChange={(e) => setCmsTitle(e.target.value)} required />
                   <input placeholder="Nội dung thanh thông báo đầu trang Mini App..." value={cmsAnnouncement} onChange={(e) => setCmsAnnouncement(e.target.value)} required />
                   {actionMsg && <p style={{ fontSize: 12, color: 'var(--emerald)', fontWeight: 600 }}>{actionMsg}</p>}

@@ -895,7 +895,7 @@ export function OrderDetailDrawer({
                         className="oms-btn sm"
                         onClick={() => {
                           onClose();
-                          onOpenModule(dossier.returns.length ? 'Yêu cầu hoàn & Duyệt kép' : 'Hỗ trợ & đổi trả');
+                          onOpenModule(dossier.returns.length ? '/crm/returns' : '/crm/returns?tab=tickets');
                         }}
                       >
                         Mở phân hệ xử lý

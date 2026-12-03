@@ -7,28 +7,28 @@ import { RbacMatrix } from './RbacMatrix';
 import { OperationsConfig } from './OperationsConfig';
 import { OrdersWorkspace } from './OrdersWorkspace';
 import { formatRoleLabel } from './admin-format';
-import { getPagePath, isPlainLeftClick, parseAdminLocation } from './routes';
+import { getLegacyRedirect, getPagePath, isPlainLeftClick, parseAdminLocation } from './routes';
 import './admin.css';
 
 type NavIconName =
   | 'grid'
-  | 'sla'
   | 'orders'
+  | 'branch'
   | 'tag'
   | 'box'
-  | 'users'
-  | 'voucher'
-  | 'wallet'
   | 'storefront'
-  | 'shield'
-  | 'branch';
+  | 'voucher'
+  | 'users'
+  | 'returns'
+  | 'star'
+  | 'wallet'
+  | 'shield';
 
 interface NavNode {
   id: string;
   label: string;
   icon: NavIconName;
-  page?: string;
-  children?: string[];
+  page: string;
 }
 
 interface NavSection {
@@ -38,115 +38,40 @@ interface NavSection {
 
 const navSections: NavSection[] = [
   {
-    heading: 'ĐIỀU HÀNH TRUNG TÂM',
+    heading: 'ĐIỀU HÀNH & ĐƠN HÀNG',
     items: [
       { id: 'overview', label: 'Tổng quan', icon: 'grid', page: 'Tổng quan' },
-      {
-        id: 'sla-command',
-        label: 'Trung tâm SLA & Cảnh báo',
-        icon: 'sla',
-        page: 'Trung tâm SLA & Cảnh báo',
-      },
+      { id: 'orders', label: 'Đơn hàng', icon: 'orders', page: 'Đơn hàng' },
+      { id: 'zones-slots', label: 'Vùng giao & Khung giờ', icon: 'branch', page: 'Vùng giao & Khung giờ' },
     ],
   },
   {
-    heading: 'ĐƠN HÀNG & GIAO VẬN',
+    heading: 'HÀNG HÓA & TỒN KHO',
     items: [
-      {
-        id: 'orders',
-        label: 'Đơn hàng',
-        icon: 'orders',
-        page: 'Đơn hàng',
-      },
-      {
-        id: 'shipping-ops',
-        label: 'Giao vận & Khung giờ',
-        icon: 'branch',
-        children: ['Giao vận', 'Vùng giao & Khung giờ'],
-      },
+      { id: 'catalog', label: 'Sản phẩm & Ngành hàng', icon: 'tag', page: 'Sản phẩm & Ngành hàng' },
+      { id: 'batches', label: 'Lô hạn dùng & Tồn kho', icon: 'box', page: 'Lô hạn dùng & Tồn kho' },
     ],
   },
   {
-    heading: 'HÀNG HÓA & KHO VẬN',
+    heading: 'MẶT TIỀN MINI APP & ƯU ĐÃI',
     items: [
-      {
-        id: 'merchandising',
-        label: 'Sản phẩm & Định giá',
-        icon: 'tag',
-        children: ['Sản phẩm & kho', 'Ngành hàng & Nhóm SP', 'Bảng giá & Lịch giá'],
-      },
-      {
-        id: 'warehouse-fefo',
-        label: 'Kho, Lô FEFO & Mua hàng',
-        icon: 'box',
-        children: [
-          'Sổ cái tồn kho',
-          'Lô và hạn sử dụng',
-          'Đơn mua hàng (PO)',
-          'Phiếu kho',
-          'Nhà cung cấp',
-        ],
-      },
+      { id: 'miniapp-cms', label: 'Trang chủ & Chính sách', icon: 'storefront', page: 'Trang chủ & Chính sách' },
+      { id: 'promotions', label: 'Khuyến mại', icon: 'voucher', page: 'Khuyến mại' },
     ],
   },
   {
-    heading: 'KHÁCH HÀNG & TIẾP THỊ',
+    heading: 'KHÁCH HÀNG & HẬU MÃI',
     items: [
-      {
-        id: 'crm-support',
-        label: 'Khách hàng & Hậu mãi',
-        icon: 'users',
-        children: [
-          'Khách hàng',
-          'Hỗ trợ & đổi trả',
-          'Yêu cầu hoàn & Duyệt kép',
-          'Đánh giá sản phẩm',
-        ],
-      },
-      {
-        id: 'growth-loyalty',
-        label: 'Khuyến mại & Hội viên',
-        icon: 'voucher',
-        children: ['Khuyến mại', 'Hạng thành viên & Điểm'],
-      },
-      {
-        id: 'miniapp-cms',
-        label: 'Quản trị Zalo Mini App',
-        icon: 'storefront',
-        children: ['Nội dung Mini App', 'Chính sách & Thông báo Zalo'],
-      },
+      { id: 'customers', label: 'Khách hàng & Hội viên', icon: 'users', page: 'Khách hàng & Hội viên' },
+      { id: 'returns', label: 'Khiếu nại & Đổi trả', icon: 'returns', page: 'Khiếu nại & Đổi trả' },
+      { id: 'reviews', label: 'Đánh giá sản phẩm', icon: 'star', page: 'Đánh giá sản phẩm' },
     ],
   },
   {
-    heading: 'TÀI CHÍNH & KẾ TOÁN',
+    heading: 'TÀI CHÍNH & NỘI BỘ',
     items: [
-      {
-        id: 'finance-cod',
-        label: 'Thu ngân, COD & Khóa sổ',
-        icon: 'wallet',
-        children: [
-          'Giao dịch',
-          'Đối soát COD',
-          'Phiếu hoàn tiền',
-          'Kỳ kế toán & Khóa sổ',
-        ],
-      },
-    ],
-  },
-  {
-    heading: 'HỆ THỐNG & PHÂN QUYỀN',
-    items: [
-      {
-        id: 'system-rbac',
-        label: 'Chi nhánh, Nhân sự & RBAC',
-        icon: 'shield',
-        children: [
-          'Chi nhánh & Ngưỡng SLA',
-          'Nhân viên & quyền',
-          'Ma trận Phân quyền (RBAC)',
-          'Nhật ký hoạt động',
-        ],
-      },
+      { id: 'finance-cod', label: 'Đối soát COD & Hoàn tiền', icon: 'wallet', page: 'Đối soát COD & Hoàn tiền' },
+      { id: 'staff-rbac', label: 'Nhân viên & Phân quyền', icon: 'shield', page: 'Nhân viên & Phân quyền' },
     ],
   },
 ];
@@ -160,14 +85,6 @@ function NavIcon({ name }: { name: NavIconName }) {
           <rect x="13.5" y="3.5" width="7" height="7" rx="1.8" />
           <rect x="3.5" y="13.5" width="7" height="7" rx="1.8" />
           <rect x="13.5" y="13.5" width="7" height="7" rx="1.8" />
-        </svg>
-      );
-    case 'sla':
-      return (
-        <svg className="nav-icon" viewBox="0 0 24 24" aria-hidden="true">
-          <circle cx="12" cy="12.5" r="8" />
-          <polyline points="12 8 12 12.5 15 14.5" />
-          <line x1="9" y1="2.5" x2="15" y2="2.5" />
         </svg>
       );
     case 'orders':
@@ -203,13 +120,12 @@ function NavIcon({ name }: { name: NavIconName }) {
           <path d="M9.5 14h5" />
         </svg>
       );
-    case 'users':
+    case 'storefront':
       return (
         <svg className="nav-icon" viewBox="0 0 24 24" aria-hidden="true">
-          <circle cx="9" cy="8" r="3.2" />
-          <path d="M3.5 19.2c0-2.9 2.5-5.2 5.5-5.2s5.5 2.3 5.5 5.2" />
-          <path d="M15.5 5.2a3 3 0 0 1 0 5.6" />
-          <path d="M17.5 14.3c1.8.6 3 2.2 3 4.2" />
+          <rect x="3.5" y="4" width="17" height="16" rx="2.2" />
+          <line x1="3.5" y1="9" x2="20.5" y2="9" />
+          <line x1="9" y1="9" x2="9" y2="20" />
         </svg>
       );
     case 'voucher':
@@ -219,6 +135,28 @@ function NavIcon({ name }: { name: NavIconName }) {
           <line x1="10" y1="8.5" x2="10" y2="15.5" strokeDasharray="2 2" />
         </svg>
       );
+    case 'users':
+      return (
+        <svg className="nav-icon" viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="9" cy="8" r="3.2" />
+          <path d="M3.5 19.2c0-2.9 2.5-5.2 5.5-5.2s5.5 2.3 5.5 5.2" />
+          <path d="M15.5 5.2a3 3 0 0 1 0 5.6" />
+          <path d="M17.5 14.3c1.8.6 3 2.2 3 4.2" />
+        </svg>
+      );
+    case 'returns':
+      return (
+        <svg className="nav-icon" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M9 14 4 9l5-5" />
+          <path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" />
+        </svg>
+      );
+    case 'star':
+      return (
+        <svg className="nav-icon" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="m12 3.8 2.5 5.1 5.6.8-4 3.9.9 5.6-5-2.6-5 2.6.9-5.6-4-3.9 5.6-.8L12 3.8Z" />
+        </svg>
+      );
     case 'wallet':
       return (
         <svg className="nav-icon" viewBox="0 0 24 24" aria-hidden="true">
@@ -226,14 +164,6 @@ function NavIcon({ name }: { name: NavIconName }) {
           <path d="M15.5 12h4.5" />
           <circle cx="15.5" cy="12" r="1" />
           <line x1="7.5" y1="8.5" x2="12.5" y2="8.5" />
-        </svg>
-      );
-    case 'storefront':
-      return (
-        <svg className="nav-icon" viewBox="0 0 24 24" aria-hidden="true">
-          <rect x="3.5" y="4" width="17" height="16" rx="2.2" />
-          <line x1="3.5" y1="9" x2="20.5" y2="9" />
-          <line x1="9" y1="9" x2="9" y2="20" />
         </svg>
       );
     case 'shield':
@@ -247,47 +177,60 @@ function NavIcon({ name }: { name: NavIconName }) {
   }
 }
 
-function ChevronIcon({ open }: { open: boolean }) {
-  return (
-    <svg
-      className={open ? 'nav-chevron is-open' : 'nav-chevron'}
-      viewBox="0 0 24 24"
-      aria-hidden="true"
-    >
-      <polyline points="6 9 12 15 18 9" />
-    </svg>
-  );
+const pageDescriptions: Record<string, string> = {
+  'Vùng giao & Khung giờ': 'Thiết lập khu vực giao hàng, phí ship, ngưỡng Freeship, trần khung giờ và trạng thái mở bán chi nhánh.',
+  'Sản phẩm & Ngành hàng': 'Quản lý danh mục sản phẩm, giá bán, tồn khả dụng và cơ cấu ngành hàng hiển thị trên Zalo Mini App.',
+  'Lô hạn dùng & Tồn kho': 'Kiểm soát lô hàng theo chuẩn xuất trước FEFO, hạn sử dụng và sổ cái biến động tồn kho.',
+  'Trang chủ & Chính sách': 'Quản trị nội dung trang chủ, thông báo đầu trang và chính sách giao nhận/đổi trả trên Zalo Mini App.',
+  'Khuyến mại': 'Quản lý mã giảm giá, chương trình Freeship và điều kiện áp dụng tại bước thanh toán Mini App.',
+  'Khách hàng & Hội viên': 'Hồ sơ người mua hàng, tần suất đặt đơn, hạng thành viên và lịch sử điểm thưởng.',
+  'Khiếu nại & Đổi trả': 'Xử lý yêu cầu hoàn tiền (duyệt kép > 500.000 ₫) và phiếu hỗ trợ chăm sóc khách hàng.',
+  'Đánh giá sản phẩm': 'Kiểm duyệt nhận xét chất lượng sản phẩm từ đơn hoàn tất và phản hồi chính thức của cửa hàng.',
+  'Đối soát COD & Hoàn tiền': 'Theo dõi ca thu tiền mặt COD shipper, chứng từ chi hoàn tiền và sổ giao dịch thanh toán.',
+  'Nhân viên & Phân quyền': 'Quản lý tài khoản nhân sự, ma trận phân quyền vai trò và nhật ký kiểm toán hoạt động.',
+};
+
+interface WorkspaceTabDef {
+  id: string;
+  label: string;
+  listPage?: string;
 }
 
-const pageDescriptions: Record<string, string> = {
-  'Trung tâm SLA & Cảnh báo': 'Giám sát tập trung đơn COD sát hạn 10 phút, đơn chờ khách xác nhận lệch cân ký và yêu cầu hủy khẩn.',
-  'Đơn hàng': 'Theo dõi đơn hàng đa kênh theo 5 trục trạng thái độc lập và đối chiếu 3 giá trị Đặt / Thực giao / Thực thu.',
-  'Giao vận': 'Quản lý các chuyến giao đi, giao lại, thu hồi hàng hoàn và hạn mức tiền mặt COD shipper đang giữ.',
-  'Vùng giao & Khung giờ': 'Thiết lập phạm vi phường/quận phục vụ, biểu phí giao hàng, ngưỡng Freeship và trần đơn mỗi khung giờ.',
-  'Sản phẩm & kho': 'Hồ sơ chi tiết SKU, chế độ bảo quản mát/đông lạnh, quy tắc thay thế mặt hàng nhạy cảm và tồn khả dụng.',
-  'Ngành hàng & Nhóm SP': 'Cấu trúc danh mục ngành hàng trên Mini App, nhóm biến thể quy cách và thời hạn cam kết độ tươi sống.',
-  'Bảng giá & Lịch giá': 'Quản lý giá bán thường, giá khuyến mại theo từng chi nhánh và lịch hẹn giờ áp dụng bảng giá mới.',
-  'Sổ cái tồn kho': 'Lịch sử biến động bất biến của 5 ngăn tồn kho (Vật lý, Đang giữ Online, Cách ly hàng lạnh, Hư hỏng, Quỹ Online).',
-  'Lô và hạn sử dụng': 'Kiểm soát tồn kho theo từng lô nhập, cảnh báo cận hạn dùng và khóa tự động lô hết hạn.',
-  'Đơn mua hàng (PO)': 'Quản lý đơn đặt hàng nhà cung cấp, tiến độ nhập kho từng phần và theo dõi công nợ mua hàng.',
-  'Phiếu kho': 'Quản lý chứng từ nhập kho, điều chuyển liên chi nhánh, kiểm kê định kỳ và phiếu xuất hủy hao hụt.',
-  'Nhà cung cấp': 'Danh bạ đối tác cung ứng thực phẩm/tiêu dùng, mã số thuế và điều khoản thanh toán công nợ.',
-  'Khách hàng': 'Hồ sơ người mua hàng, tần suất chi tiêu và cơ chế tra cứu SĐT có kiểm soát quyền riêng tư (PII Audit).',
-  'Hỗ trợ & đổi trả': 'Tiếp nhận và phân luồng xử lý phiếu hỗ trợ khách hàng theo mức độ ưu tiên và SLA phản hồi.',
-  'Yêu cầu hoàn & Duyệt kép': 'Xử lý hoàn tiền/đổi trả với cơ chế phê duyệt 2 lớp độc lập (Quản lý CN + Owner) cho khoản trên 500.000 ₫.',
-  'Đánh giá sản phẩm': 'Kiểm duyệt nhận xét chất lượng sản phẩm từ đơn hoàn tất và phản hồi chính thức của cửa hàng.',
-  'Khuyến mại': 'Quản lý mã giảm giá, chương trình Freeship, trần ngân sách chiến dịch và quy tắc cộng gộp ưu đãi.',
-  'Hạng thành viên & Điểm': 'Cấu hình bậc hạng hội viên, ngưỡng chi tiêu tích lũy và hệ số nhân điểm thưởng.',
-  'Nội dung Mini App': 'Quản trị phiên bản nội dung trang chủ, banner chiến dịch trên Zalo Mini App và khôi phục tức thì.',
-  'Chính sách & Thông báo Zalo': 'Quản lý phiên bản chính sách giao nhận, đổi trả, cân ký và mẫu tin thông báo gửi khách.',
-  'Giao dịch': 'Đối chiếu dòng tiền thu qua VietQR SePay, ZaloPay, MoMo, tiền mặt và rà soát giao dịch webhook trễ.',
-  'Đối soát COD': 'Chốt ca bàn giao tiền mặt của Shipper, đối chiếu số phải nộp và theo dõi xử lý khoản chênh lệch.',
-  'Phiếu hoàn tiền': 'Thực thi và lưu vết chứng từ chi hoàn tiền qua chuyển khoản ngân hàng, cổng thanh toán hoặc tiền mặt.',
-  'Kỳ kế toán & Khóa sổ': 'Quản lý đóng/mở kỳ kế toán chi nhánh nhằm bảo vệ toàn vẹn số liệu doanh thu sau chốt sổ.',
-  'Chi nhánh & Ngưỡng SLA': 'Cấu hình thông tin cửa hàng, trạng thái mở nhận đơn Online và các ngưỡng SLA / dung sai vận hành.',
-  'Nhân viên & quyền': 'Quản lý tài khoản nhân sự, phân quyền vai trò theo từng chi nhánh và thu hồi phiên đăng nhập từ xa.',
-  'Ma trận Phân quyền (RBAC)': 'Bảng phân quyền chi tiết các vai trò vận hành trên toàn bộ 29 phân hệ, hạn mức phê duyệt và quyền dữ liệu nhạy cảm.',
-  'Nhật ký hoạt động': 'Nhật ký kiểm toán hệ thống (Audit Logs) lưu vết toàn bộ thao tác nhạy cảm của nhân sự theo thời gian thực.',
+const WORKSPACE_TABS: Record<string, WorkspaceTabDef[]> = {
+  'Vùng giao & Khung giờ': [
+    { id: 'delivery', label: 'Vùng giao & Khung giờ' },
+    { id: 'branch', label: 'Mở bán & Ngưỡng SLA' },
+  ],
+  'Sản phẩm & Ngành hàng': [
+    { id: 'products', label: 'Sản phẩm & Giá bán' },
+    { id: 'categories', label: 'Ngành hàng Mini App', listPage: 'Ngành hàng & Nhóm SP' },
+  ],
+  'Lô hạn dùng & Tồn kho': [
+    { id: 'batches', label: 'Lô hàng & Hạn dùng', listPage: 'Lô và hạn sử dụng' },
+    { id: 'ledger', label: 'Sổ cái tồn kho', listPage: 'Sổ cái tồn kho' },
+  ],
+  'Trang chủ & Chính sách': [
+    { id: 'cms', label: 'Nội dung Trang chủ', listPage: 'Nội dung Mini App' },
+    { id: 'policies', label: 'Chính sách Cửa hàng', listPage: 'Chính sách & Thông báo Zalo' },
+  ],
+  'Khách hàng & Hội viên': [
+    { id: 'customers', label: 'Danh sách Khách hàng', listPage: 'Khách hàng' },
+    { id: 'loyalty', label: 'Hạng thành viên & Điểm', listPage: 'Hạng thành viên & Điểm' },
+  ],
+  'Khiếu nại & Đổi trả': [
+    { id: 'returns', label: 'Yêu cầu hoàn & Duyệt kép', listPage: 'Yêu cầu hoàn & Duyệt kép' },
+    { id: 'tickets', label: 'Phiếu hỗ trợ CSKH', listPage: 'Hỗ trợ & đổi trả' },
+  ],
+  'Đối soát COD & Hoàn tiền': [
+    { id: 'cod', label: 'Đối soát COD', listPage: 'Đối soát COD' },
+    { id: 'refunds', label: 'Phiếu hoàn tiền', listPage: 'Phiếu hoàn tiền' },
+    { id: 'payments', label: 'Sổ giao dịch', listPage: 'Giao dịch' },
+  ],
+  'Nhân viên & Phân quyền': [
+    { id: 'staff', label: 'Tài khoản Nhân sự', listPage: 'Nhân viên & quyền' },
+    { id: 'rbac', label: 'Ma trận Phân quyền RBAC' },
+    { id: 'audit', label: 'Nhật ký hoạt động', listPage: 'Nhật ký hoạt động' },
+  ],
 };
 
 const sessionKey = 'konni.staff.session';
@@ -320,9 +263,10 @@ export function App() {
   const [branch, setBranchState] = useState(
     () => localStorage.getItem(branchStorageKey) || defaultBranch
   );
-  const [routeState, setRouteState] = useState(() =>
-    parseAdminLocation(window.location.pathname)
-  );
+  const [routeState, setRouteState] = useState(() => ({
+    ...parseAdminLocation(window.location.pathname),
+    search: window.location.search,
+  }));
   const page = routeState.page;
   const routeOrderId = routeState.orderId;
 
@@ -333,7 +277,6 @@ export function App() {
       return resolved;
     });
   }, []);
-  const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const [mobile, setMobile] = useState(false);
   const [query, setQuery] = useState('');
   const [notifOpen, setNotifOpen] = useState(false);
@@ -391,19 +334,25 @@ export function App() {
       }
     }
     const urlObj = new URL(targetPath, window.location.origin);
-    setRouteState(parseAdminLocation(urlObj.pathname));
+    setRouteState({
+      ...parseAdminLocation(urlObj.pathname),
+      search: urlObj.search,
+    });
   }, []);
 
   // Listen to Browser Back / Forward buttons
   useEffect(() => {
     function onPopState() {
-      setRouteState(parseAdminLocation(window.location.pathname));
+      setRouteState({
+        ...parseAdminLocation(window.location.pathname),
+        search: window.location.search,
+      });
     }
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
   }, []);
 
-  // Enforce /login URL when unauthenticated, and normalize unknown / /login URLs when authenticated
+  // Enforce /login URL when unauthenticated, and redirect legacy / unknown URLs when authenticated
   useEffect(() => {
     if (!token) {
       if (window.location.pathname !== '/login') {
@@ -413,14 +362,18 @@ export function App() {
             ? `/login?redirect=${encodeURIComponent(returnTo)}`
             : '/login';
         window.history.replaceState(null, '', loginUrl);
-        setRouteState(parseAdminLocation('/login'));
+        setRouteState({
+          ...parseAdminLocation('/login'),
+          search: window.location.search,
+        });
       }
       document.title = 'Đăng nhập — Konni Mart Admin';
       return;
     }
 
-    if (window.location.pathname.replace(/\/+$/, '') === '/orders/picking') {
-      navigateToPath('/orders?oms_tab=picking', true);
+    const legacyTarget = getLegacyRedirect(window.location.pathname);
+    if (legacyTarget) {
+      navigateToPath(legacyTarget, true);
       return;
     }
 
@@ -433,17 +386,6 @@ export function App() {
       ? `${parsed.orderId} · Đơn hàng — Konni Mart Admin`
       : `${parsed.page} — Konni Mart Admin`;
   }, [token, routeState.page, routeState.orderId, routeState.isLogin, routeState.notFound, navigateToPath]);
-
-  useEffect(() => {
-    for (const section of navSections) {
-      for (const node of section.items) {
-        if (node.children?.includes(page)) {
-          setExpanded((prev) => (prev[node.id] ? prev : { ...prev, [node.id]: true }));
-          return;
-        }
-      }
-    }
-  }, [page]);
 
   useEffect(() => {
     function handleKeys(event: KeyboardEvent) {
@@ -479,10 +421,6 @@ export function App() {
     setMobile(false);
     setQuery('');
     window.scrollTo(0, 0);
-  }
-
-  function toggleGroup(id: string) {
-    setExpanded((prev) => ({ ...prev, [id]: !prev[id] }));
   }
 
   if (!token) {
@@ -523,22 +461,18 @@ export function App() {
   ];
 
   const sectionTitleCase: Record<string, string> = {
-    'ĐIỀU HÀNH TRUNG TÂM': 'Điều hành trung tâm',
-    'ĐƠN HÀNG & GIAO VẬN': 'Đơn hàng & Giao vận',
-    'HÀNG HÓA & KHO VẬN': 'Hàng hóa & Kho vận',
-    'KHÁCH HÀNG & TIẾP THỊ': 'Khách hàng & Tiếp thị',
-    'TÀI CHÍNH & KẾ TOÁN': 'Tài chính & Kế toán',
-    'HỆ THỐNG & PHÂN QUYỀN': 'Hệ thống & Phân quyền',
+    'ĐIỀU HÀNH & ĐƠN HÀNG': 'Điều hành & Đơn hàng',
+    'HÀNG HÓA & TỒN KHO': 'Hàng hóa & Tồn kho',
+    'MẶT TIỀN MINI APP & ƯU ĐÃI': 'Mặt tiền Mini App & Ưu đãi',
+    'KHÁCH HÀNG & HẬU MÃI': 'Khách hàng & Hậu mãi',
+    'TÀI CHÍNH & NỘI BỘ': 'Tài chính & Nội bộ',
   };
 
   const allPages = navSections.flatMap((section) =>
-    section.items.flatMap((node) =>
-      node.children
-        ? node.children.map((child) => ({ item: child, groupName: node.label }))
-        : node.page
-          ? [{ item: node.page, groupName: sectionTitleCase[section.heading] ?? section.heading }]
-          : []
-    )
+    section.items.map((node) => ({
+      item: node.page,
+      groupName: sectionTitleCase[section.heading] ?? section.heading,
+    }))
   );
 
   const matches = query.trim()
@@ -559,12 +493,25 @@ export function App() {
   const overview = page === 'Tổng quan';
 
   const badgeByPage: Record<string, number | undefined> = {
-    'Trung tâm SLA & Cảnh báo': counts.orders,
     'Đơn hàng': counts.orders,
-    'Sản phẩm & kho': counts.lowStock,
-    'Hỗ trợ & đổi trả': counts.approvals,
-    'Yêu cầu hoàn & Duyệt kép': counts.approvals,
+    'Sản phẩm & Ngành hàng': counts.lowStock,
+    'Khiếu nại & Đổi trả': counts.approvals,
   };
+
+  const pageTabs = WORKSPACE_TABS[page];
+  const requestedTab = new URLSearchParams(routeState.search).get('tab');
+  const activeTab = pageTabs
+    ? pageTabs.find((tab) => tab.id === requestedTab) ?? pageTabs[0]
+    : undefined;
+  const activeTabId = activeTab?.id ?? '';
+  const canClaimOrders = Boolean(
+    profile.is_owner ||
+      profile.roles?.some(
+        (r) =>
+          r.branch_id === branch &&
+          ['owner', 'branch_manager', 'picker'].includes(r.role)
+      )
+  );
 
   return (
     <div className="admin-shell">
@@ -611,98 +558,33 @@ export function App() {
 
               <div className="mld-section-items">
                 {section.items.map((node) => {
-                  if (!node.children) {
-                    const targetPage = node.page!;
-                    const href = getPagePath(targetPage);
-                    const isActive = page === targetPage;
-                    const badge = badgeByPage[targetPage];
-                    return (
-                      <a
-                        key={node.id}
-                        href={href}
-                        className={
-                          isActive
-                            ? 'mld-parent-item is-standalone-active'
-                            : 'mld-parent-item'
-                        }
-                        aria-current={isActive ? 'page' : undefined}
-                        onClick={(e) => {
-                          if (isPlainLeftClick(e)) {
-                            e.preventDefault();
-                            open(targetPage);
-                          }
-                        }}
-                      >
-                        <NavIcon name={node.icon} />
-                        <span className="mld-item-text">{node.label}</span>
-                        {badge != null && badge > 0 && (
-                          <span className="nav-badge">{badge}</span>
-                        )}
-                      </a>
-                    );
-                  }
-
-                  const isOpen = Boolean(expanded[node.id]);
-                  const hasActiveChild = node.children.includes(page);
-                  const groupBadge = node.children.reduce(
-                    (sum, child) => sum + (badgeByPage[child] ?? 0),
-                    0
-                  );
-
+                  const targetPage = node.page;
+                  const href = getPagePath(targetPage);
+                  const isActive = page === targetPage;
+                  const badge = badgeByPage[targetPage];
                   return (
-                    <div className="mld-group" key={node.id}>
-                      <button
-                        type="button"
-                        className={
-                          hasActiveChild
-                            ? 'mld-parent-item is-parent-active'
-                            : 'mld-parent-item'
+                    <a
+                      key={node.id}
+                      href={href}
+                      className={
+                        isActive
+                          ? 'mld-parent-item is-standalone-active'
+                          : 'mld-parent-item'
+                      }
+                      aria-current={isActive ? 'page' : undefined}
+                      onClick={(e) => {
+                        if (isPlainLeftClick(e)) {
+                          e.preventDefault();
+                          open(targetPage);
                         }
-                        aria-expanded={isOpen}
-                        onClick={() => toggleGroup(node.id)}
-                      >
-                        <NavIcon name={node.icon} />
-                        <span className="mld-item-text">{node.label}</span>
-                        {!isOpen && groupBadge > 0 && (
-                          <span className="nav-badge">{groupBadge}</span>
-                        )}
-                        <ChevronIcon open={isOpen} />
-                      </button>
-
-                      {isOpen && (
-                        <div className="mld-submenu">
-                          {node.children.map((child) => {
-                            const href = getPagePath(child);
-                            const isChildActive = page === child;
-                            const childBadge = badgeByPage[child];
-                            return (
-                              <a
-                                key={child}
-                                href={href}
-                                className={
-                                  isChildActive
-                                    ? 'mld-subitem is-active'
-                                    : 'mld-subitem'
-                                }
-                                aria-current={isChildActive ? 'page' : undefined}
-                                onClick={(e) => {
-                                  if (isPlainLeftClick(e)) {
-                                    e.preventDefault();
-                                    open(child);
-                                  }
-                                }}
-                              >
-                                <span className="mld-subdot" aria-hidden="true" />
-                                <span className="mld-item-text">{child}</span>
-                                {childBadge != null && childBadge > 0 && (
-                                  <span className="nav-badge">{childBadge}</span>
-                                )}
-                              </a>
-                            );
-                          })}
-                        </div>
+                      }}
+                    >
+                      <NavIcon name={node.icon} />
+                      <span className="mld-item-text">{node.label}</span>
+                      {badge != null && badge > 0 && (
+                        <span className="nav-badge">{badge}</span>
                       )}
-                    </div>
+                    </a>
                   );
                 })}
               </div>
@@ -818,19 +700,19 @@ export function App() {
                   {((counts.orders ?? 0) + (counts.lowStock ?? 0) + (counts.approvals ?? 0)) > 0 ? (
                     <div className="mld-notif-items">
                       {(counts.orders ?? 0) > 0 && (
-                        <button type="button" onClick={() => { setNotifOpen(false); open('Trung tâm SLA & Cảnh báo'); }}>
+                        <button type="button" onClick={() => { setNotifOpen(false); open('/orders?oms_tab=pending'); }}>
                           <span>Đơn hàng cần xử lý</span>
                           <b>{counts.orders}</b>
                         </button>
                       )}
                       {(counts.approvals ?? 0) > 0 && (
-                        <button type="button" onClick={() => { setNotifOpen(false); open('Yêu cầu hoàn & Duyệt kép'); }}>
+                        <button type="button" onClick={() => { setNotifOpen(false); open('/crm/returns'); }}>
                           <span>Đổi trả chờ duyệt</span>
                           <b>{counts.approvals}</b>
                         </button>
                       )}
                       {(counts.lowStock ?? 0) > 0 && (
-                        <button type="button" onClick={() => { setNotifOpen(false); open('Sản phẩm & kho'); }}>
+                        <button type="button" onClick={() => { setNotifOpen(false); open('/catalog/products'); }}>
                           <span>Sản phẩm sắp hết tồn</span>
                           <b>{counts.lowStock}</b>
                         </button>
@@ -929,35 +811,55 @@ export function App() {
                 </div>
               </div>
 
-              {page === 'Sản phẩm & kho' ? (
+              {pageTabs && (
+                <nav className="workspace-tabs" aria-label={'Phân mục ' + page}>
+                  {pageTabs.map((tab, idx) => {
+                    const basePath = getPagePath(page);
+                    const href = idx === 0 ? basePath : `${basePath}?tab=${tab.id}`;
+                    const isTabActive = activeTabId === tab.id;
+                    return (
+                      <a
+                        key={tab.id}
+                        href={href}
+                        className={isTabActive ? 'workspace-tab is-active' : 'workspace-tab'}
+                        aria-current={isTabActive ? 'page' : undefined}
+                        onClick={(e) => {
+                          if (isPlainLeftClick(e)) {
+                            e.preventDefault();
+                            navigateToPath(href);
+                          }
+                        }}
+                      >
+                        {tab.label}
+                      </a>
+                    );
+                  })}
+                </nav>
+              )}
+
+              {page === 'Sản phẩm & Ngành hàng' && activeTabId === 'products' ? (
                 <CatalogPanel key={branch} branch={branch} token={token} />
-              ) : page === 'Ma trận Phân quyền (RBAC)' ? (
+              ) : page === 'Vùng giao & Khung giờ' ? (
+                <OperationsConfig
+                  key={`${branch}:${activeTabId}`}
+                  branch={branch}
+                  mode={activeTabId === 'branch' ? 'branch' : 'delivery'}
+                />
+              ) : page === 'Nhân viên & Phân quyền' && activeTabId === 'rbac' ? (
                 <RbacMatrix
                   key={branch}
                   token={token}
                   branch={branch}
                   onOpenModule={open}
                 />
-              ) : page === 'Vùng giao & Khung giờ' ? (
-                <OperationsConfig key={branch + ':delivery'} branch={branch} mode="delivery" />
-              ) : page === 'Chi nhánh & Ngưỡng SLA' ? (
-                <OperationsConfig key={branch + ':branch'} branch={branch} mode="branch" />
               ) : (
                 <AdminList
-                  key={page + ':' + branch}
-                  page={page}
+                  key={(activeTab?.listPage ?? page) + ':' + branch}
+                  page={activeTab?.listPage ?? page}
                   token={token}
                   branch={branch}
                   onExpired={expired}
-                  onOpenRbac={() => open('Ma trận Phân quyền (RBAC)')}
-                  canClaimOrders={Boolean(
-                    profile.is_owner ||
-                      profile.roles?.some(
-                        (r) =>
-                          r.branch_id === branch &&
-                          ['owner', 'branch_manager', 'picker'].includes(r.role)
-                      )
-                  )}
+                  canClaimOrders={canClaimOrders}
                 />
               )}
             </>

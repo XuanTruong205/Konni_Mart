@@ -783,7 +783,7 @@ export function Overview({
             id: product.product_id,
             label: product.name,
             context: 'Sản phẩm bán chạy',
-            page: 'Sản phẩm & kho',
+            page: 'Sản phẩm & Ngành hàng',
           })),
         ]
           .filter((item) => searchKey(item.label).includes(term))
@@ -809,7 +809,7 @@ export function Overview({
             : 'Không có đơn cần xử lý',
       tone: 'blue',
       icon: 'inbox-cal' as const,
-      page: 'Đơn hàng',
+      page: '/orders?oms_tab=pending',
     },
     {
       title: 'Chờ khách xác nhận',
@@ -821,7 +821,7 @@ export function Overview({
             : 'Đã xác nhận đủ',
       tone: 'amber',
       icon: 'dollar-doc' as const,
-      page: 'Đơn hàng',
+      page: '/orders?oms_tab=awaiting_customer',
     },
     {
       title: 'Đổi trả chờ duyệt',
@@ -833,7 +833,7 @@ export function Overview({
             : 'Không có yêu cầu chờ duyệt',
       tone: 'purple',
       icon: 'shield-return' as const,
-      page: 'Hỗ trợ & đổi trả',
+      page: 'Khiếu nại & Đổi trả',
     },
     {
       title: 'Sản phẩm sắp hết',
@@ -845,7 +845,7 @@ export function Overview({
             : 'Tồn kho trên ngưỡng cảnh báo',
       tone: 'emerald',
       icon: 'heart-stock' as const,
-      page: 'Sản phẩm & kho',
+      page: 'Sản phẩm & Ngành hàng',
     },
   ];
 
@@ -856,7 +856,7 @@ export function Overview({
       note: `${filteredDaily.filter((d) => d.value > 0).length} ngày phát sinh thu`,
       cta: 'Xem giao dịch',
       icon: 'wallet' as const,
-      page: 'Giao dịch',
+      page: '/finance/cod-reconciliation?tab=payments',
       highlight: true,
     },
     {
@@ -874,25 +874,25 @@ export function Overview({
       label: 'Đơn đang giao',
       value: snapshot ? numberFmt.format(delivering) : '—',
       note: `${delivering} đang trên đường giao`,
-      cta: 'Xem giao vận',
+      cta: 'Xem đơn đang giao',
       icon: 'truck' as const,
-      page: 'Giao vận',
+      page: '/orders?oms_tab=delivering',
     },
     {
       label: 'Đơn đang soạn',
       value: snapshot ? numberFmt.format(picking) : '—',
       note: `${picking} đang chuẩn bị hàng`,
-      cta: 'Xem đơn hàng',
+      cta: 'Xem đơn đang soạn',
       icon: 'box-open' as const,
-      page: 'Đơn hàng',
+      page: '/orders?oms_tab=picking',
     },
     {
       label: 'Đơn chờ tiếp nhận',
       value: snapshot ? numberFmt.format(pending) : '—',
       note: `${overdue} đơn quá hạn SLA 10 phút`,
-      cta: 'Xem đơn hàng',
+      cta: 'Xem đơn chờ nhận',
       icon: 'clock-order' as const,
-      page: 'Đơn hàng',
+      page: '/orders?oms_tab=pending',
     },
     {
       label: 'Sản phẩm dưới mức tồn',
@@ -900,22 +900,22 @@ export function Overview({
       note: 'Theo ngưỡng đặt hàng bổ sung',
       cta: 'Xem sản phẩm',
       icon: 'layers-low' as const,
-      page: 'Sản phẩm & kho',
+      page: 'Sản phẩm & Ngành hàng',
     },
   ];
 
   const approvalQueue = [
-    { label: 'COD quá 10 phút', count: snapshot ? overdue : 0, page: 'Đơn hàng' },
-    { label: 'Chờ khách xác nhận', count: snapshot ? waiting : 0, page: 'Đơn hàng' },
+    { label: 'COD quá 10 phút', count: snapshot ? overdue : 0, page: '/orders?oms_ef=sla_overdue' },
+    { label: 'Chờ khách xác nhận', count: snapshot ? waiting : 0, page: '/orders?oms_tab=awaiting_customer' },
     {
       label: 'Đổi trả chờ duyệt',
       count: snapshot ? approvals : 0,
-      page: 'Hỗ trợ & đổi trả',
+      page: 'Khiếu nại & Đổi trả',
     },
     {
       label: 'Sản phẩm sắp hết',
       count: snapshot ? low : 0,
-      page: 'Sản phẩm & kho',
+      page: 'Sản phẩm & Ngành hàng',
     },
   ];
   const approvalTotal = approvalQueue.reduce((sum, item) => sum + item.count, 0);
@@ -1189,7 +1189,7 @@ export function Overview({
             <button
               type="button"
               className="mld-outline-pill"
-              onClick={() => open('Khách hàng')}
+              onClick={() => open('Khách hàng & Hội viên')}
             >
               Khách hàng
             </button>
@@ -1399,7 +1399,7 @@ export function Overview({
               <button
                 type="button"
                 className="text-button"
-                onClick={() => open('Sản phẩm & kho')}
+                onClick={() => open('Sản phẩm & Ngành hàng')}
               >
                 Xem kho
               </button>
@@ -1474,7 +1474,7 @@ export function Overview({
           path="batches"
           token={token}
           branch={branch}
-          open={() => open('Lô và hạn sử dụng')}
+          open={() => open('Lô hạn dùng & Tồn kho')}
         />
         <OverviewRows
           title="Chăm sóc khách hàng"
@@ -1482,7 +1482,7 @@ export function Overview({
           path="tickets"
           token={token}
           branch={branch}
-          open={() => open('Hỗ trợ & đổi trả')}
+          open={() => open('/crm/returns?tab=tickets')}
         />
         <OverviewRows
           title="Hoạt động gần đây"
@@ -1490,7 +1490,7 @@ export function Overview({
           path="logs"
           token={token}
           branch={branch}
-          open={() => open('Nhật ký hoạt động')}
+          open={() => open('/system/staff?tab=audit')}
         />
       </div>
     </div>

@@ -3,7 +3,6 @@ import React, { useEffect, useState } from 'react';
 export type StaffRoleCode =
   | 'owner'
   | 'branch_manager'
-  | 'cashier'
   | 'picker'
   | 'warehouse'
   | 'shipper'
@@ -31,7 +30,7 @@ export const ROLE_DEFINITIONS: RoleDefinition[] = [
     scope: 'Toàn chuỗi chi nhánh',
     approvalLimit: 'Không giới hạn (Duyệt kép lớp 2)',
     piiAccess: 'Được phép (Có ghi vết lý do)',
-    summary: 'Toàn quyền cấu hình hệ thống, phê duyệt hoàn tiền vượt hạn mức, khóa kỳ kế toán và phân quyền nhân sự.',
+    summary: 'Toàn quyền cấu hình hệ thống, phê duyệt hoàn tiền vượt hạn mức, mở/ngưng nhận đơn và phân quyền nhân sự.',
   },
   {
     code: 'branch_manager',
@@ -40,16 +39,7 @@ export const ROLE_DEFINITIONS: RoleDefinition[] = [
     scope: 'Chi nhánh được phân công',
     approvalLimit: 'Tối đa 500.000 ₫ / phiếu',
     piiAccess: 'Được phép khi bật cờ PII',
-    summary: 'Điều hành toàn diện hoạt động bán hàng, kho, giao vận và duyệt đổi trả cấp 1 trong phạm vi chi nhánh.',
-  },
-  {
-    code: 'cashier',
-    name: 'Thu ngân tại quầy (POS)',
-    shortName: 'Thu ngân',
-    scope: 'Quầy POS chi nhánh',
-    approvalLimit: 'Không có quyền duyệt hoàn',
-    piiAccess: 'Bị chặn tra cứu toàn cục',
-    summary: 'Tạo đơn bán trực tiếp tại quầy, thu tiền mặt/VietQR tại quầy và trừ trực tiếp sổ tồn trung tâm.',
+    summary: 'Điều hành toàn diện hoạt động bán hàng Mini App, kho, giao vận và duyệt đổi trả cấp 1 trong phạm vi chi nhánh.',
   },
   {
     code: 'picker',
@@ -65,9 +55,9 @@ export const ROLE_DEFINITIONS: RoleDefinition[] = [
     name: 'Thủ kho & Nhập hàng',
     shortName: 'Thủ kho',
     scope: 'Kho hàng & Lô FEFO',
-    approvalLimit: 'Tạo phiếu kiểm kê / hủy chờ duyệt',
+    approvalLimit: 'Quản lý lô & cách ly hàng hoàn',
     piiAccess: 'Cấm truy cập',
-    summary: 'Quản lý đơn mua PO, nhập lô hạn dùng, cách ly hàng lạnh hoàn về, kiểm kê tồn kho và bàn giao shipper.',
+    summary: 'Theo dõi tồn khả dụng, nhập lô hạn dùng FEFO, cách ly hàng lạnh hoàn về và đối chiếu sổ cái tồn kho.',
   },
   {
     code: 'shipper',
@@ -94,14 +84,14 @@ export const ROLE_DEFINITIONS: RoleDefinition[] = [
     scope: 'Tài chính chi nhánh / chuỗi',
     approvalLimit: 'Thực thi lệnh chi hoàn đã được duyệt',
     piiAccess: 'Cấm tra cứu SĐT tiếp thị',
-    summary: 'Đối chiếu giao dịch SePay/ZaloPay/MoMo, chốt biên bản đối soát COD shipper, chi hoàn tiền và khóa kỳ kế toán.',
+    summary: 'Đối chiếu giao dịch SePay/ZaloPay/MoMo, chốt biên bản đối soát COD shipper và xác nhận chi hoàn tiền.',
   },
   {
     code: 'content_editor',
     name: 'Biên tập Mini App & Marketing',
     shortName: 'Marketing',
     scope: 'Nội dung & Ưu đãi Mini App',
-    approvalLimit: 'Xuất bản CMS / Tạo nháp mã giảm giá',
+    approvalLimit: 'Xuất bản CMS / Tạo mã giảm giá',
     piiAccess: 'Cấm truy cập dữ liệu cá nhân',
     summary: 'Quản trị banner Zalo Mini App, cấu hình chương trình khuyến mại, hạng thành viên và phiên bản chính sách.',
   },
@@ -115,187 +105,82 @@ interface MatrixRow {
 }
 
 const MATRIX_ROWS: MatrixRow[] = [
-  // 1. Điều hành
+  // 1. Điều hành & Đơn hàng
   {
-    domain: 'Điều hành trung tâm',
+    domain: 'Điều hành & Đơn hàng',
     module: 'Tổng quan',
     sensitiveRule: 'Chỉ hiển thị doanh thu thực thu cho cấp Quản lý & Chủ cửa hàng',
-    perms: { owner: 'full', branch_manager: 'full', cashier: 'none', picker: 'none', warehouse: 'none', shipper: 'none', cskh: 'none', accountant: 'read', content_editor: 'none' },
+    perms: { owner: 'full', branch_manager: 'full', picker: 'none', warehouse: 'none', shipper: 'none', cskh: 'none', accountant: 'read', content_editor: 'none' },
   },
   {
-    domain: 'Điều hành trung tâm',
-    module: 'Trung tâm SLA & Cảnh báo',
-    sensitiveRule: 'Theo dõi đơn COD > 10 phút, không tự động hủy đơn khách',
-    perms: { owner: 'full', branch_manager: 'full', cashier: 'none', picker: 'write', warehouse: 'read', shipper: 'none', cskh: 'write', accountant: 'none', content_editor: 'none' },
-  },
-  // 2. Đơn hàng & Giao vận
-  {
-    domain: 'Đơn hàng & Giao vận',
+    domain: 'Điều hành & Đơn hàng',
     module: 'Đơn hàng',
     sensitiveRule: 'Tách biệt 3 con số Đặt / Thực giao / Thực thu, cân ký thực tế & khóa phiên bản 409',
-    perms: { owner: 'full', branch_manager: 'full', cashier: 'read', picker: 'write', warehouse: 'write', shipper: 'none', cskh: 'write', accountant: 'read', content_editor: 'none' },
+    perms: { owner: 'full', branch_manager: 'full', picker: 'write', warehouse: 'write', shipper: 'write', cskh: 'write', accountant: 'read', content_editor: 'none' },
   },
   {
-    domain: 'Đơn hàng & Giao vận',
-    module: 'Giao vận',
-    sensitiveRule: 'Ghi nhận từng lần giao thất bại và hoàn hàng lạnh vào ngăn cách ly',
-    perms: { owner: 'full', branch_manager: 'full', cashier: 'none', picker: 'none', warehouse: 'write', shipper: 'write', cskh: 'read', accountant: 'read', content_editor: 'none' },
-  },
-  {
-    domain: 'Đơn hàng & Giao vận',
+    domain: 'Điều hành & Đơn hàng',
     module: 'Vùng giao & Khung giờ',
-    sensitiveRule: 'Giới hạn trần công suất đơn theo từng khung giờ giao trong ngày',
-    perms: { owner: 'full', branch_manager: 'approve_l1', cashier: 'none', picker: 'none', warehouse: 'read', shipper: 'read', cskh: 'read', accountant: 'none', content_editor: 'none' },
+    sensitiveRule: 'Điều khiển bật/tắt nhận đơn Online, biểu phí giao hàng và trần công suất khung giờ',
+    perms: { owner: 'full', branch_manager: 'approve_l1', picker: 'none', warehouse: 'read', shipper: 'read', cskh: 'read', accountant: 'none', content_editor: 'none' },
   },
-  // 3. Hàng hóa & Định giá
+  // 2. Hàng hóa & Tồn kho
   {
-    domain: 'Hàng hóa & Giá bán',
-    module: 'Sản phẩm & kho',
-    sensitiveRule: 'Quy định rõ chế độ bảo quản mát/đông và quy tắc thay thế nhạy cảm',
-    perms: { owner: 'full', branch_manager: 'write', cashier: 'read', picker: 'read', warehouse: 'read', shipper: 'none', cskh: 'read', accountant: 'read', content_editor: 'write' },
-  },
-  {
-    domain: 'Hàng hóa & Giá bán',
-    module: 'Ngành hàng & Nhóm SP',
-    sensitiveRule: 'Thiết lập khung giờ khiếu nại độ tươi sống theo từng ngành hàng',
-    perms: { owner: 'full', branch_manager: 'read', cashier: 'none', picker: 'none', warehouse: 'read', shipper: 'none', cskh: 'read', accountant: 'none', content_editor: 'write' },
+    domain: 'Hàng hóa & Tồn kho',
+    module: 'Sản phẩm & Ngành hàng',
+    sensitiveRule: 'Quy định rõ giá bán, chế độ bảo quản mát/đông và ngành hàng hiển thị Mini App',
+    perms: { owner: 'full', branch_manager: 'write', picker: 'read', warehouse: 'read', shipper: 'none', cskh: 'read', accountant: 'read', content_editor: 'write' },
   },
   {
-    domain: 'Hàng hóa & Giá bán',
-    module: 'Bảng giá & Lịch giá',
-    sensitiveRule: 'Tăng price_version tự động để phát hiện lệch giá giỏ hàng lúc thanh toán',
-    perms: { owner: 'full', branch_manager: 'approve_l1', cashier: 'read', picker: 'none', warehouse: 'read', shipper: 'none', cskh: 'read', accountant: 'read', content_editor: 'write' },
+    domain: 'Hàng hóa & Tồn kho',
+    module: 'Lô hạn dùng & Tồn kho',
+    sensitiveRule: 'Chuẩn xuất kho FEFO (khóa tự động lô hết hạn) và sổ cái bất biến chống trừ kép',
+    perms: { owner: 'full', branch_manager: 'full', picker: 'read', warehouse: 'write', shipper: 'none', cskh: 'none', accountant: 'read', content_editor: 'none' },
   },
-  // 4. Kho vận & Mua hàng
+  // 3. Mặt tiền Mini App & Ưu đãi
   {
-    domain: 'Kho, Lô FEFO & Thu mua',
-    module: 'Sổ cái tồn kho',
-    sensitiveRule: 'Mọi biến động tồn đều bất biến và gắn Idempotency-Key chống trừ kép',
-    perms: { owner: 'full', branch_manager: 'read', cashier: 'none', picker: 'read', warehouse: 'read', shipper: 'none', cskh: 'none', accountant: 'read', content_editor: 'none' },
-  },
-  {
-    domain: 'Kho, Lô FEFO & Thu mua',
-    module: 'Lô và hạn sử dụng',
-    sensitiveRule: 'Tự động khóa xuất bán lô hết hạn hoặc đang trong diện cách ly kiểm định',
-    perms: { owner: 'full', branch_manager: 'full', cashier: 'none', picker: 'read', warehouse: 'write', shipper: 'none', cskh: 'none', accountant: 'read', content_editor: 'none' },
+    domain: 'Mặt tiền Mini App & Ưu đãi',
+    module: 'Trang chủ & Chính sách',
+    sensitiveRule: 'Lưu trữ phiên bản nội dung Mini App và đóng dấu phiên bản chính sách trên từng đơn hàng',
+    perms: { owner: 'full', branch_manager: 'approve_l1', picker: 'none', warehouse: 'none', shipper: 'none', cskh: 'read', accountant: 'none', content_editor: 'write' },
   },
   {
-    domain: 'Kho, Lô FEFO & Thu mua',
-    module: 'Đơn mua hàng (PO)',
-    sensitiveRule: 'Đối chiếu số lượng đặt NCC, thực nhận và hàng từ chối lúc nhập kho',
-    perms: { owner: 'full', branch_manager: 'approve_l1', cashier: 'none', picker: 'none', warehouse: 'write', shipper: 'none', cskh: 'none', accountant: 'read', content_editor: 'none' },
-  },
-  {
-    domain: 'Kho, Lô FEFO & Thu mua',
-    module: 'Phiếu kho',
-    sensitiveRule: 'Phiếu kiểm kê lệch tồn hoặc hủy hàng bắt buộc cấp Quản lý phê duyệt',
-    perms: { owner: 'full', branch_manager: 'approve_l1', cashier: 'none', picker: 'none', warehouse: 'write', shipper: 'none', cskh: 'none', accountant: 'read', content_editor: 'none' },
-  },
-  {
-    domain: 'Kho, Lô FEFO & Thu mua',
-    module: 'Nhà cung cấp',
-    sensitiveRule: 'Quản lý điều khoản công nợ và danh mục mặt hàng cung ứng',
-    perms: { owner: 'full', branch_manager: 'write', cashier: 'none', picker: 'none', warehouse: 'read', shipper: 'none', cskh: 'none', accountant: 'read', content_editor: 'none' },
-  },
-  // 5. CRM & Hậu mãi
-  {
-    domain: 'CRM & Hậu mãi',
-    module: 'Khách hàng',
-    sensitiveRule: 'Tra cứu SĐT bắt buộc cờ can_search_customer_phone + lưu audit_logs',
-    perms: { owner: 'full', branch_manager: 'read', cashier: 'none', picker: 'none', warehouse: 'none', shipper: 'none', cskh: 'read', accountant: 'none', content_editor: 'none' },
-  },
-  {
-    domain: 'CRM & Hậu mãi',
-    module: 'Hỗ trợ & đổi trả',
-    sensitiveRule: 'Ghi nhận nội dung trao đổi nội bộ tách biệt phản hồi gửi khách',
-    perms: { owner: 'full', branch_manager: 'full', cashier: 'none', picker: 'none', warehouse: 'none', shipper: 'none', cskh: 'write', accountant: 'none', content_editor: 'none' },
-  },
-  {
-    domain: 'CRM & Hậu mãi',
-    module: 'Yêu cầu hoàn & Duyệt kép',
-    sensitiveRule: 'Hoàn > 500.000 ₫ yêu cầu 2 người duyệt độc lập (Quản lý CN + Owner)',
-    perms: { owner: 'full', branch_manager: 'approve_l1', cashier: 'none', picker: 'none', warehouse: 'read', shipper: 'none', cskh: 'write', accountant: 'read', content_editor: 'none' },
-  },
-  {
-    domain: 'CRM & Hậu mãi',
-    module: 'Đánh giá sản phẩm',
-    sensitiveRule: 'Chỉ khách mua đơn hoàn tất mới được gửi đánh giá xác thực',
-    perms: { owner: 'full', branch_manager: 'write', cashier: 'none', picker: 'none', warehouse: 'none', shipper: 'none', cskh: 'write', accountant: 'none', content_editor: 'read' },
-  },
-  // 6. Tiếp thị & Mini App
-  {
-    domain: 'Tiếp thị & Mini App',
+    domain: 'Mặt tiền Mini App & Ưu đãi',
     module: 'Khuyến mại',
     sensitiveRule: 'Khóa cứng trần ngân sách chiến dịch và bảo toàn ưu đãi khi thiếu hàng lỗi kho',
-    perms: { owner: 'full', branch_manager: 'approve_l1', cashier: 'read', picker: 'none', warehouse: 'none', shipper: 'none', cskh: 'read', accountant: 'read', content_editor: 'write' },
+    perms: { owner: 'full', branch_manager: 'approve_l1', picker: 'none', warehouse: 'none', shipper: 'none', cskh: 'read', accountant: 'read', content_editor: 'write' },
+  },
+  // 4. Khách hàng & Hậu mãi
+  {
+    domain: 'Khách hàng & Hậu mãi',
+    module: 'Khách hàng & Hội viên',
+    sensitiveRule: 'Tra cứu SĐT bắt buộc cờ can_search_customer_phone + lưu audit_logs; điểm thưởng đồng bộ đơn hoàn trả',
+    perms: { owner: 'full', branch_manager: 'read', picker: 'none', warehouse: 'none', shipper: 'none', cskh: 'read', accountant: 'read', content_editor: 'write' },
   },
   {
-    domain: 'Tiếp thị & Mini App',
-    module: 'Hạng thành viên & Điểm',
-    sensitiveRule: 'Hoàn trả điểm tự động theo tỷ lệ khi phát sinh trả hàng một phần',
-    perms: { owner: 'full', branch_manager: 'read', cashier: 'none', picker: 'none', warehouse: 'none', shipper: 'none', cskh: 'read', accountant: 'read', content_editor: 'write' },
+    domain: 'Khách hàng & Hậu mãi',
+    module: 'Khiếu nại & Đổi trả',
+    sensitiveRule: 'Hoàn > 500.000 ₫ yêu cầu 2 người duyệt độc lập (Quản lý CN + Owner); tách biệt ghi chú nội bộ',
+    perms: { owner: 'full', branch_manager: 'approve_l1', picker: 'none', warehouse: 'read', shipper: 'none', cskh: 'write', accountant: 'read', content_editor: 'none' },
   },
   {
-    domain: 'Tiếp thị & Mini App',
-    module: 'Nội dung Mini App',
-    sensitiveRule: 'Lưu trữ lịch sử phiên bản JSON, cho phép khôi phục (rollback) tức thì',
-    perms: { owner: 'full', branch_manager: 'approve_l1', cashier: 'none', picker: 'none', warehouse: 'none', shipper: 'none', cskh: 'none', accountant: 'none', content_editor: 'write' },
+    domain: 'Khách hàng & Hậu mãi',
+    module: 'Đánh giá sản phẩm',
+    sensitiveRule: 'Chỉ khách mua đơn hoàn tất mới được gửi đánh giá xác thực lên trang chi tiết SP',
+    perms: { owner: 'full', branch_manager: 'write', picker: 'none', warehouse: 'none', shipper: 'none', cskh: 'write', accountant: 'none', content_editor: 'read' },
+  },
+  // 5. Tài chính & Nội bộ
+  {
+    domain: 'Tài chính & Nội bộ',
+    module: 'Đối soát COD & Hoàn tiền',
+    sensitiveRule: 'Xác thực chữ ký webhook, tự tính variance_vnd ca COD và thực thi chi hoàn gắn Idempotency-Key',
+    perms: { owner: 'full', branch_manager: 'approve_l1', picker: 'none', warehouse: 'none', shipper: 'read', cskh: 'read', accountant: 'write', content_editor: 'none' },
   },
   {
-    domain: 'Tiếp thị & Mini App',
-    module: 'Chính sách & Thông báo Zalo',
-    sensitiveRule: 'Đóng dấu phiên bản chính sách hiệu lực ngay trên từng đơn đặt hàng',
-    perms: { owner: 'full', branch_manager: 'read', cashier: 'none', picker: 'none', warehouse: 'none', shipper: 'none', cskh: 'read', accountant: 'none', content_editor: 'write' },
-  },
-  // 7. Tài chính & Kế toán
-  {
-    domain: 'Tài chính & Kế toán',
-    module: 'Giao dịch',
-    sensitiveRule: 'Xác thực chữ ký webhook SePay/ZaloPay và cảnh báo tiền về muộn sau hủy',
-    perms: { owner: 'full', branch_manager: 'read', cashier: 'none', picker: 'none', warehouse: 'none', shipper: 'none', cskh: 'none', accountant: 'write', content_editor: 'none' },
-  },
-  {
-    domain: 'Tài chính & Kế toán',
-    module: 'Đối soát COD',
-    sensitiveRule: 'Tự tính variance_vnd, khóa đóng ca khi chưa phân công xử lý chênh lệch',
-    perms: { owner: 'full', branch_manager: 'approve_l1', cashier: 'none', picker: 'none', warehouse: 'none', shipper: 'read', cskh: 'none', accountant: 'write', content_editor: 'none' },
-  },
-  {
-    domain: 'Tài chính & Kế toán',
-    module: 'Phiếu hoàn tiền',
-    sensitiveRule: 'Chỉ thực thi chi hoàn sau khi yêu cầu đổi trả đã qua phê duyệt hợp lệ',
-    perms: { owner: 'full', branch_manager: 'read', cashier: 'none', picker: 'none', warehouse: 'none', shipper: 'none', cskh: 'read', accountant: 'write', content_editor: 'none' },
-  },
-  {
-    domain: 'Tài chính & Kế toán',
-    module: 'Kỳ kế toán & Khóa sổ',
-    sensitiveRule: 'Chặn sửa đổi chứng từ tài chính thuộc kỳ kế toán đã khóa sổ',
-    perms: { owner: 'full', branch_manager: 'read', cashier: 'none', picker: 'none', warehouse: 'none', shipper: 'none', cskh: 'none', accountant: 'write', content_editor: 'none' },
-  },
-  // 8. Hệ thống & Bảo mật
-  {
-    domain: 'Hệ thống & Bảo mật',
-    module: 'Chi nhánh & Ngưỡng SLA',
-    sensitiveRule: 'Thay đổi SLA / dung sai cân ký chỉ dành cho Quản trị tối cao',
-    perms: { owner: 'full', branch_manager: 'read', cashier: 'none', picker: 'none', warehouse: 'none', shipper: 'none', cskh: 'none', accountant: 'none', content_editor: 'none' },
-  },
-  {
-    domain: 'Hệ thống & Bảo mật',
-    module: 'Nhân viên & quyền',
-    sensitiveRule: 'Tăng session_version để thu hồi ngay lập tức mọi phiên đang đăng nhập',
-    perms: { owner: 'full', branch_manager: 'read', cashier: 'none', picker: 'none', warehouse: 'none', shipper: 'none', cskh: 'none', accountant: 'none', content_editor: 'none' },
-  },
-  {
-    domain: 'Hệ thống & Bảo mật',
-    module: 'Ma trận Phân quyền (RBAC)',
-    sensitiveRule: 'Áp dụng đồng thời ở tầng Middleware API và Row-Level Security (62/62 bảng)',
-    perms: { owner: 'full', branch_manager: 'read', cashier: 'none', picker: 'none', warehouse: 'none', shipper: 'none', cskh: 'none', accountant: 'none', content_editor: 'none' },
-  },
-  {
-    domain: 'Hệ thống & Bảo mật',
-    module: 'Nhật ký hoạt động',
-    sensitiveRule: 'Bảng kiểm toán chỉ thêm mới (append-only), không cho phép xóa sửa lịch sử',
-    perms: { owner: 'full', branch_manager: 'read', cashier: 'none', picker: 'none', warehouse: 'none', shipper: 'none', cskh: 'none', accountant: 'read', content_editor: 'none' },
+    domain: 'Tài chính & Nội bộ',
+    module: 'Nhân viên & Phân quyền',
+    sensitiveRule: 'Áp dụng đồng thời API + RLS 62/62 bảng, thu hồi phiên qua session_version và nhật ký Audit bất biến',
+    perms: { owner: 'full', branch_manager: 'read', picker: 'none', warehouse: 'none', shipper: 'none', cskh: 'none', accountant: 'read', content_editor: 'none' },
   },
 ];
 
@@ -365,7 +250,7 @@ export function RbacMatrix({
       <div className="summary-strip" aria-label="Tổng quan kiến trúc phân quyền">
         <div className="summary-tile">
           <span>Vai trò chuẩn hóa</span>
-          <strong>9 vai trò</strong>
+          <strong>{ROLE_DEFINITIONS.length} vai trò</strong>
         </div>
         <div className="summary-tile emerald">
           <span>Phân hệ nghiệp vụ</span>
@@ -385,13 +270,13 @@ export function RbacMatrix({
       <section className="card" style={{ marginBottom: 16 }}>
         <div className="panel-heading" style={{ marginBottom: 12 }}>
           <div>
-            <h2>Danh mục 9 Vai trò Vận hành Chuỗi &amp; Chi nhánh</h2>
+            <h2>Danh mục {ROLE_DEFINITIONS.length} Vai trò Vận hành Cửa hàng &amp; Mini App</h2>
             <p>Chọn một vai trò để kiểm tra phạm vi dữ liệu, hạn mức duyệt tài chính và quyền truy cập trên từng trang</p>
           </div>
           <button
             type="button"
             className="button sm subtle"
-            onClick={() => onOpenModule('Nhân viên & quyền')}
+            onClick={() => onOpenModule('/system/staff')}
           >
             Quản lý tài khoản nhân sự
           </button>
@@ -465,7 +350,7 @@ export function RbacMatrix({
               className={viewMode === 'matrix' ? 'is-active' : undefined}
               onClick={() => setViewMode('matrix')}
             >
-              Ma trận tổng hợp 9 vai trò
+              Ma trận tổng hợp {ROLE_DEFINITIONS.length} vai trò
             </button>
           </div>
 
@@ -474,7 +359,7 @@ export function RbacMatrix({
             value={domainFilter}
             onChange={(e) => setDomainFilter(e.target.value)}
           >
-            <option value="all">Tất cả 8 nhóm nghiệp vụ ({MATRIX_ROWS.length} trang)</option>
+            <option value="all">Tất cả {domains.length} nhóm nghiệp vụ ({MATRIX_ROWS.length} trang)</option>
             {domains.map((d) => (
               <option key={d} value={d}>
                 {d}
