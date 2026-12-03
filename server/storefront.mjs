@@ -585,7 +585,13 @@ export function storefrontRouter(pool) {
       const session = await resolveBuyerSession(pool, req, true);
       const branch = await resolveDefaultBranch(pool, req.body?.branchId);
       if (!branch.accepting_new_orders) {
-        throw new DomainError('BRANCH_PAUSED', 'Cửa hàng đang tạm ngưng nhận đơn mới.', 409);
+        throw new DomainError(
+          'BRANCH_PAUSED',
+          branch.pause_reason
+            ? `Cửa hàng đang tạm ngưng nhận đơn: ${branch.pause_reason}`
+            : 'Cửa hàng đang tạm ngưng nhận đơn mới.',
+          409
+        );
       }
 
       const fulfillmentMethod = req.body?.fulfillmentMethod === 'counter_pickup' ? 'counter_pickup' : 'delivery';
@@ -744,7 +750,13 @@ export function storefrontRouter(pool) {
 
         const branch = await resolveDefaultBranch(db, req.body?.branchId);
         if (!branch.accepting_new_orders) {
-          throw new DomainError('BRANCH_PAUSED', 'Cửa hàng đang tạm ngưng nhận đơn mới.', 409);
+          throw new DomainError(
+            'BRANCH_PAUSED',
+            branch.pause_reason
+              ? `Cửa hàng đang tạm ngưng nhận đơn: ${branch.pause_reason}`
+              : 'Cửa hàng đang tạm ngưng nhận đơn mới.',
+            409
+          );
         }
 
         const cfgRes = await db.query(

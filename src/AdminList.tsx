@@ -105,17 +105,6 @@ const MODULE_BLUEPRINTS: Record<string, ModuleBlueprint> = {
     roles: ['Owner', 'QL Chi nhánh', 'CSKH', 'Biên tập Mini App'],
     guardrail: 'Điểm thưởng chỉ cộng khi đơn hoàn tất và tự động thu hồi/hoàn trả chính xác khi phát sinh đổi trả.',
   },
-  'Nội dung Mini App': {
-    path: 'cms',
-    roles: ['Owner', 'QL Chi nhánh', 'Biên tập Mini App'],
-    guardrail: 'Tại mỗi thời điểm chỉ có duy nhất 1 bản xuất bản (published) hiệu lực; hỗ trợ khôi phục bản cũ trong 1 chạm.',
-    primaryAction: 'Xuất bản thông báo nhanh',
-  },
-  'Chính sách & Thông báo Zalo': {
-    path: 'policies',
-    roles: ['Owner', 'QL Chi nhánh', 'Biên tập Mini App', 'CSKH'],
-    guardrail: 'Mỗi đơn hàng lưu cứng policy_version_id tại thời điểm đặt để đảm bảo minh bạch khi giải quyết khiếu nại.',
-  },
   'Giao dịch': {
     path: 'payments',
     roles: ['Owner', 'QL Chi nhánh', 'Kế toán'],
@@ -218,14 +207,12 @@ export function AdminList({
   const [actionAmount, setActionAmount] = useState('');
   const [orderDetail, setOrderDetail] = useState<Record<string, unknown> | null>(null);
 
-  // Promo & CMS creation form states
+  // Promo creation form states
   const [promoCode, setPromoCode] = useState('');
   const [promoTitle, setPromoTitle] = useState('');
   const [promoType, setPromoType] = useState<'percent' | 'fixed' | 'freeship'>('percent');
   const [promoValue, setPromoValue] = useState('10');
   const [promoMin, setPromoMin] = useState('100000');
-  const [cmsTitle, setCmsTitle] = useState('');
-  const [cmsAnnouncement, setCmsAnnouncement] = useState('');
   const [result, setResult] = useState<{
     items: RowRecord[];
     nextOffset: number | null;
@@ -1078,26 +1065,6 @@ export function AdminList({
                   <input type="number" min={0} step={1000} placeholder="Đơn tối thiểu (VND)" value={promoMin} onChange={(e) => setPromoMin(e.target.value)} />
                   {actionMsg && <p style={{ fontSize: 12, color: 'var(--emerald)', fontWeight: 600 }}>{actionMsg}</p>}
                   <button type="submit" className="button primary" disabled={claimingId !== undefined}>Lưu &amp; Phát hành lên App</button>
-                </form>
-              )}
-
-              {endpointPath === 'cms' && (
-                <form
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    void runModuleMutation(
-                      '/api/v1/admin/cms/publish',
-                      { titleNote: cmsTitle, announcement: cmsAnnouncement },
-                      'Đã xuất bản nội dung mới lên Zalo Mini App!'
-                    );
-                  }}
-                  style={{ display: 'grid', gap: 10, marginTop: 10, paddingTop: 10, borderTop: '1px solid var(--border)' }}
-                >
-                  <strong style={{ fontSize: 13 }}>Xuất bản Thông báo Mini App</strong>
-                  <input placeholder="Tiêu đề phiên bản CMS (VD: Khuyến mại cuối tuần)" value={cmsTitle} onChange={(e) => setCmsTitle(e.target.value)} required />
-                  <input placeholder="Nội dung thanh thông báo đầu trang Mini App..." value={cmsAnnouncement} onChange={(e) => setCmsAnnouncement(e.target.value)} required />
-                  {actionMsg && <p style={{ fontSize: 12, color: 'var(--emerald)', fontWeight: 600 }}>{actionMsg}</p>}
-                  <button type="submit" className="button primary" disabled={claimingId !== undefined}>Xuất bản ngay lên Mini App</button>
                 </form>
               )}
             </div>

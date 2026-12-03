@@ -101,6 +101,7 @@ export function createApp(pool) {
           id: branch.id,
           name: branch.name,
           acceptingNewOrders: branch.accepting_new_orders,
+          pauseReason: branch.pause_reason || '',
           supportPhone: branch.support_phone,
         },
         thresholds: configRes.rows[0] || null,

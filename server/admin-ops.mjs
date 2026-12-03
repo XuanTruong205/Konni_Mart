@@ -1591,4 +1591,679 @@ export function mountAdminOps(router, pool, requireBranch, handler, audit) {
       res.json(updated);
     })
   );
+
+  // 20. Operations Workspace (Branch Intake Status, Thresholds, Delivery Zones, Slot Templates)
+  router.get(
+    '/operations/workspace',
+    requireBranch(['owner', 'branch_manager', 'warehouse', 'shipper', 'cskh']),
+    handler(async (req, res) => {
+      requireSingleBranch(req.branchId);
+      const [branchRes, threshRes, zonesRes, slotsRes] = await Promise.all([
+        pool.query(
+          `SELECT id, code, name, address, support_phone, accepting_new_orders, pause_reason, manager_approval_limit_vnd
+           FROM public.branches WHERE id = $1`,
+          [req.branchId]
+        ),
+        pool.query('SELECT * FROM public.branch_operational_configs WHERE branch_id = $1', [req.branchId]),
+        pool.query(
+          `SELECT id, code, name, district_name, ward_keywords, base_fee_vnd,
+                  free_ship_threshold_vnd, min_order_vnd, sort_order, active
+           FROM public.delivery_zones
+           WHERE branch_id = $1
+           ORDER BY sort_order ASC, name ASC`,
+          [req.branchId]
+        ),
+        pool.query(
+          `SELECT id, label, start_time, end_time, cutoff_minutes, default_capacity,
+                  surcharge_vnd, sort_order, active
+           FROM public.delivery_slot_templates
+           WHERE branch_id = $1
+           ORDER BY sort_order ASC, start_time ASC`,
+          [req.branchId]
+        ),
+      ]);
+      if (!branchRes.rows[0]) {
+        throw new DomainError('BRANCH_NOT_FOUND', 'Không tìm thấy chi nhánh.', 404);
+      }
+      res.json({
+        branch: branchRes.rows[0],
+        thresholds: threshRes.rows[0] || null,
+        zones: zonesRes.rows,
+        slots: slotsRes.rows,
+      });
+    })
+  );
+
+  // 21. Emergency Pause / Resume Online Orders
+  router.post(
+    '/operations/branch/order-intake',
+    requireBranch(['owner', 'branch_manager']),
+    handler(async (req, res) => {
+      requireSingleBranch(req.branchId);
+      const acceptingNewOrders = Boolean(req.body?.acceptingNewOrders);
+      const pauseReason = acceptingNewOrders
+        ? ''
+        : String(req.body?.pauseReason || '').trim().slice(0, 200);
+      if (!acceptingNewOrders && pauseReason.length < 3) {
+        throw new DomainError('PAUSE_REASON_REQUIRED', 'Nhập lý do tạm ngưng nhận đơn để hiển thị cho khách.', 400);
+      }
+
+      const updated = await withTransaction(pool, async (db) => {
+        const { rows: [before] } = await db.query(
+          'SELECT id, accepting_new_orders, pause_reason FROM public.branches WHERE id = $1 FOR UPDATE',
+          [req.branchId]
+        );
+        if (!before) throw new DomainError('BRANCH_NOT_FOUND', 'Không tìm thấy chi nhánh.', 404);
+
+        const { rows: [after] } = await db.query(
+          `UPDATE public.branches
+           SET accepting_new_orders = $2,
+               pause_reason = $3,
+               updated_at = now()
+           WHERE id = $1
+           RETURNING id, code, name, address, support_phone, accepting_new_orders, pause_reason, manager_approval_limit_vnd`,
+          [req.branchId, acceptingNewOrders, pauseReason]
+        );
+
+        await audit(
+          db,
+          req.staff,
+          acceptingNewOrders ? 'branch.resume_orders' : 'branch.pause_orders',
+          'branch',
+          req.branchId,
+          acceptingNewOrders ? 'Mở nhận đơn Online trở lại' : pauseReason,
+          { accepting_new_orders: before.accepting_new_orders, pause_reason: before.pause_reason },
+          { accepting_new_orders: after.accepting_new_orders, pause_reason: after.pause_reason },
+          req.branchId
+        );
+        return after;
+      });
+      res.json({ branch: updated });
+    })
+  );
+
+  // 22. Update Branch Profile & SLA Thresholds
+  router.post(
+    '/operations/thresholds/update',
+    requireBranch(['owner', 'branch_manager']),
+    handler(async (req, res) => {
+      requireSingleBranch(req.branchId);
+      const b = req.body ?? {};
+      const branchName = String(b.branchName || '').trim();
+      const supportPhone = String(b.supportPhone || '').trim();
+      const branchAddress = String(b.branchAddress || '').trim();
+      const confirmSla = Math.round(Number(b.confirmSlaMinutes ?? 10));
+      const subWait = Math.round(Number(b.substitutionWaitMinutes ?? 10));
+      const holdMins = Math.round(Number(b.onlinePaymentHoldMinutes ?? 15));
+      const underweightPct = Number(b.defaultUnderweightPct ?? 5);
+      const overageCapVnd = Math.round(Number(b.maxOrderOverageCapVnd ?? 10000));
+      const preservePromo = b.preservePromoOnStoreShortage !== false;
+      const nearExpiryDays = Math.round(Number(b.nearExpiryWarnDays ?? 3));
+
+      if (branchName.length < 2 || branchName.length > 100) {
+        throw new DomainError('INVALID_BRANCH_NAME', 'Tên hiển thị chi nhánh phải từ 2 đến 100 ký tự.', 400);
+      }
+      if (supportPhone.length < 6 || supportPhone.length > 30) {
+        throw new DomainError('INVALID_PHONE', 'Số hotline CSKH phải từ 6 đến 30 ký tự.', 400);
+      }
+      if (branchAddress.length < 5 || branchAddress.length > 250) {
+        throw new DomainError('INVALID_ADDRESS', 'Địa chỉ cửa hàng phải từ 5 đến 250 ký tự.', 400);
+      }
+      if (!Number.isSafeInteger(confirmSla) || confirmSla < 1 || confirmSla > 180) {
+        throw new DomainError('INVALID_SLA', 'SLA xác nhận đơn COD phải từ 1 đến 180 phút.', 400);
+      }
+      if (!Number.isSafeInteger(subWait) || subWait < 2 || subWait > 120) {
+        throw new DomainError('INVALID_SUB_WAIT', 'Thời gian chờ khách duyệt thay món phải từ 2 đến 120 phút.', 400);
+      }
+      if (!Number.isSafeInteger(holdMins) || holdMins < 3 || holdMins > 120) {
+        throw new DomainError('INVALID_HOLD_MINS', 'Thời gian giữ chỗ thanh toán Online phải từ 3 đến 120 phút.', 400);
+      }
+      if (!Number.isFinite(underweightPct) || underweightPct < 0 || underweightPct > 30) {
+        throw new DomainError('INVALID_UNDERWEIGHT_PCT', 'Dung sai nhẹ cân tự động phải từ 0% đến 30%.', 400);
+      }
+      if (!Number.isSafeInteger(overageCapVnd) || overageCapVnd < 0) {
+        throw new DomainError('INVALID_OVERAGE_CAP', 'Trần phụ thu cân nặng không được âm.', 400);
+      }
+      if (!Number.isSafeInteger(nearExpiryDays) || nearExpiryDays < 1 || nearExpiryDays > 90) {
+        throw new DomainError('INVALID_EXPIRY_DAYS', 'Cảnh báo lô cận hạn phải từ 1 đến 90 ngày.', 400);
+      }
+
+      const result = await withTransaction(pool, async (db) => {
+        const { rows: [branchAfter] } = await db.query(
+          `UPDATE public.branches
+           SET name = $2, support_phone = $3, address = $4, updated_at = now()
+           WHERE id = $1
+           RETURNING id, code, name, address, support_phone, accepting_new_orders, pause_reason, manager_approval_limit_vnd`,
+          [req.branchId, branchName, supportPhone, branchAddress]
+        );
+        if (!branchAfter) throw new DomainError('BRANCH_NOT_FOUND', 'Không tìm thấy chi nhánh.', 404);
+
+        const { rows: [threshAfter] } = await db.query(
+          `INSERT INTO public.branch_operational_configs (
+             branch_id, confirm_sla_minutes, substitution_wait_minutes, online_payment_hold_minutes,
+             default_underweight_pct, max_order_overage_cap_vnd, preserve_promo_on_store_shortage,
+             near_expiry_warn_days, config_version, updated_by_label
+           ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 1, $9)
+           ON CONFLICT (branch_id) DO UPDATE SET
+             confirm_sla_minutes = EXCLUDED.confirm_sla_minutes,
+             substitution_wait_minutes = EXCLUDED.substitution_wait_minutes,
+             online_payment_hold_minutes = EXCLUDED.online_payment_hold_minutes,
+             default_underweight_pct = EXCLUDED.default_underweight_pct,
+             max_order_overage_cap_vnd = EXCLUDED.max_order_overage_cap_vnd,
+             preserve_promo_on_store_shortage = EXCLUDED.preserve_promo_on_store_shortage,
+             near_expiry_warn_days = EXCLUDED.near_expiry_warn_days,
+             config_version = public.branch_operational_configs.config_version + 1,
+             updated_by_label = EXCLUDED.updated_by_label,
+             updated_at = now()
+           RETURNING *`,
+          [
+            req.branchId,
+            confirmSla,
+            subWait,
+            holdMins,
+            underweightPct,
+            overageCapVnd,
+            preservePromo,
+            nearExpiryDays,
+            req.staff.email,
+          ]
+        );
+
+        await audit(
+          db,
+          req.staff,
+          'branch.update_thresholds',
+          'branch',
+          req.branchId,
+          'Cập nhật thông tin cửa hàng & ngưỡng SLA',
+          null,
+          { branchName, supportPhone, confirmSla, underweightPct, overageCapVnd },
+          req.branchId
+        );
+        return { branch: branchAfter, thresholds: threshAfter };
+      });
+      res.json(result);
+    })
+  );
+
+  // 23. Create / Edit Delivery Zone
+  router.post(
+    '/operations/zones/upsert',
+    requireBranch(['owner', 'branch_manager']),
+    handler(async (req, res) => {
+      requireSingleBranch(req.branchId);
+      const b = req.body ?? {};
+      const mode = b.mode === 'edit' ? 'edit' : 'create';
+      const name = String(b.name || '').trim();
+      const districtName = String(b.districtName || '').trim();
+      const rawKeywords = Array.isArray(b.wardKeywords)
+        ? b.wardKeywords
+        : String(b.wardKeywords || '').split(',');
+      const wardKeywords = rawKeywords
+        .map((k) => String(k || '').trim())
+        .filter(Boolean)
+        .slice(0, 20);
+      const baseFeeVnd = Math.round(Number(b.baseFeeVnd ?? 20000));
+      const freeShipThresholdVnd = Math.round(Number(b.freeShipThresholdVnd ?? 300000));
+      const minOrderVnd = Math.round(Number(b.minOrderVnd ?? 0));
+      const sortOrder = Math.min(9999, Math.max(0, Math.round(Number(b.sortOrder ?? 10))));
+      const active = b.active !== false;
+
+      if (name.length < 2 || name.length > 100) {
+        throw new DomainError('INVALID_ZONE_NAME', 'Tên vùng giao phải từ 2 đến 100 ký tự.', 400);
+      }
+      if (districtName.length < 2 || districtName.length > 80) {
+        throw new DomainError('INVALID_DISTRICT', 'Nhập tên Quận / Huyện phục vụ.', 400);
+      }
+      if (!Number.isSafeInteger(baseFeeVnd) || baseFeeVnd < 0) {
+        throw new DomainError('INVALID_FEE', 'Phí giao hàng không được âm.', 400);
+      }
+      if (!Number.isSafeInteger(freeShipThresholdVnd) || freeShipThresholdVnd < 0) {
+        throw new DomainError('INVALID_FREESHIP', 'Ngưỡng Freeship không được âm.', 400);
+      }
+      if (!Number.isSafeInteger(minOrderVnd) || minOrderVnd < 0) {
+        throw new DomainError('INVALID_MIN_ORDER', 'Giá trị đơn tối thiểu không được âm.', 400);
+      }
+
+      const saved = await withTransaction(pool, async (db) => {
+        if (mode === 'create') {
+          const code =
+            String(b.code || '').trim().toUpperCase() ||
+            `ZONE-${slugifyVi(name).toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 14)}-${randomUUID().slice(0, 4).toUpperCase()}`;
+          const { rows: clash } = await db.query('SELECT 1 FROM public.delivery_zones WHERE code = $1', [code]);
+          if (clash.length > 0) {
+            throw new DomainError('DUPLICATE_ZONE_CODE', `Mã vùng giao "${code}" đã tồn tại.`, 409);
+          }
+          const { rows: [row] } = await db.query(
+            `INSERT INTO public.delivery_zones (
+               code, name, branch_id, district_name, ward_keywords,
+               base_fee_vnd, free_ship_threshold_vnd, min_order_vnd, sort_order, active
+             ) VALUES ($1, $2, $3, $4, $5::text[], $6, $7, $8, $9, $10)
+             RETURNING id, code, name, district_name, ward_keywords, base_fee_vnd, free_ship_threshold_vnd, min_order_vnd, sort_order, active`,
+            [code, name, req.branchId, districtName, wardKeywords, baseFeeVnd, freeShipThresholdVnd, minOrderVnd, sortOrder, active]
+          );
+          await audit(db, req.staff, 'delivery_zone.create', 'delivery_zone', row.id, name, null, row, req.branchId);
+          return row;
+        }
+
+        const zoneId = String(b.id || '').trim();
+        if (!zoneId) throw new DomainError('ZONE_ID_REQUIRED', 'Thiếu mã vùng giao cần cập nhật.', 400);
+        const { rows: [before] } = await db.query(
+          'SELECT * FROM public.delivery_zones WHERE id = $1 AND branch_id = $2 FOR UPDATE',
+          [zoneId, req.branchId]
+        );
+        if (!before) throw new DomainError('ZONE_NOT_FOUND', 'Không tìm thấy vùng giao.', 404);
+
+        const { rows: [row] } = await db.query(
+          `UPDATE public.delivery_zones
+           SET name = $3,
+               district_name = $4,
+               ward_keywords = $5::text[],
+               base_fee_vnd = $6,
+               free_ship_threshold_vnd = $7,
+               min_order_vnd = $8,
+               sort_order = $9,
+               active = $10,
+               updated_at = now()
+           WHERE id = $1 AND branch_id = $2
+           RETURNING id, code, name, district_name, ward_keywords, base_fee_vnd, free_ship_threshold_vnd, min_order_vnd, sort_order, active`,
+          [zoneId, req.branchId, name, districtName, wardKeywords, baseFeeVnd, freeShipThresholdVnd, minOrderVnd, sortOrder, active]
+        );
+        await audit(db, req.staff, 'delivery_zone.update', 'delivery_zone', row.id, name, before, row, req.branchId);
+        return row;
+      });
+      res.status(mode === 'create' ? 201 : 200).json(saved);
+    })
+  );
+
+  // 24. Toggle Delivery Zone Active
+  router.post(
+    '/operations/zones/toggle',
+    requireBranch(['owner', 'branch_manager']),
+    handler(async (req, res) => {
+      requireSingleBranch(req.branchId);
+      const zoneId = String(req.body?.zoneId || '').trim();
+      const active = Boolean(req.body?.active);
+      if (!zoneId) throw new DomainError('ZONE_ID_REQUIRED', 'Thiếu mã vùng giao.', 400);
+
+      const result = await withTransaction(pool, async (db) => {
+        const { rows: [before] } = await db.query(
+          'SELECT id, active FROM public.delivery_zones WHERE id = $1 AND branch_id = $2 FOR UPDATE',
+          [zoneId, req.branchId]
+        );
+        if (!before) throw new DomainError('ZONE_NOT_FOUND', 'Không tìm thấy vùng giao.', 404);
+        await db.query(
+          'UPDATE public.delivery_zones SET active = $3, updated_at = now() WHERE id = $1 AND branch_id = $2',
+          [zoneId, req.branchId, active]
+        );
+        await audit(
+          db,
+          req.staff,
+          'delivery_zone.toggle',
+          'delivery_zone',
+          zoneId,
+          active ? 'Mở lại vùng giao' : 'Tạm ngưng vùng giao',
+          { active: before.active },
+          { active },
+          req.branchId
+        );
+        return { zoneId, active };
+      });
+      res.json(result);
+    })
+  );
+
+  // 25. Create / Edit Delivery Slot Template
+  router.post(
+    '/operations/slots/upsert',
+    requireBranch(['owner', 'branch_manager']),
+    handler(async (req, res) => {
+      requireSingleBranch(req.branchId);
+      const b = req.body ?? {};
+      const mode = b.mode === 'edit' ? 'edit' : 'create';
+      const label = String(b.label || '').trim();
+      const startTime = String(b.startTime || '').trim().slice(0, 5);
+      const endTime = String(b.endTime || '').trim().slice(0, 5);
+      const cutoffMinutes = Math.min(720, Math.max(0, Math.round(Number(b.cutoffMinutes ?? 30))));
+      const defaultCapacity = Math.min(9999, Math.max(0, Math.round(Number(b.defaultCapacity ?? 20))));
+      const surchargeVnd = Math.max(0, Math.round(Number(b.surchargeVnd ?? 0)));
+      const sortOrder = Math.min(9999, Math.max(0, Math.round(Number(b.sortOrder ?? 10))));
+      const active = b.active !== false;
+
+      if (label.length < 2 || label.length > 80) {
+        throw new DomainError('INVALID_SLOT_LABEL', 'Tên khung giờ hiển thị phải từ 2 đến 80 ký tự.', 400);
+      }
+      if (!/^\d{2}:\d{2}$/.test(startTime) || !/^\d{2}:\d{2}$/.test(endTime) || endTime <= startTime) {
+        throw new DomainError('INVALID_SLOT_TIME', 'Giờ kết thúc phải lớn hơn giờ bắt đầu (định dạng HH:MM).', 400);
+      }
+
+      const saved = await withTransaction(pool, async (db) => {
+        if (mode === 'create') {
+          let slotId = slugifyVi(b.id || `${req.branchId}-${startTime}-${endTime}`);
+          const { rows: clash } = await db.query('SELECT 1 FROM public.delivery_slot_templates WHERE id = $1', [slotId]);
+          if (clash.length > 0) {
+            slotId = `${slotId.slice(0, 42)}-${randomUUID().slice(0, 4)}`;
+          }
+          const { rows: [row] } = await db.query(
+            `INSERT INTO public.delivery_slot_templates (
+               id, branch_id, label, start_time, end_time,
+               cutoff_minutes, default_capacity, surcharge_vnd, sort_order, active
+             ) VALUES ($1, $2, $3, $4::time, $5::time, $6, $7, $8, $9, $10)
+             RETURNING id, label, start_time, end_time, cutoff_minutes, default_capacity, surcharge_vnd, sort_order, active`,
+            [slotId, req.branchId, label, startTime, endTime, cutoffMinutes, defaultCapacity, surchargeVnd, sortOrder, active]
+          );
+          await audit(db, req.staff, 'delivery_slot.create', 'delivery_slot', row.id, label, null, row, req.branchId);
+          return row;
+        }
+
+        const slotId = String(b.id || '').trim();
+        if (!slotId) throw new DomainError('SLOT_ID_REQUIRED', 'Thiếu mã khung giờ.', 400);
+        const { rows: [before] } = await db.query(
+          'SELECT * FROM public.delivery_slot_templates WHERE id = $1 AND branch_id = $2 FOR UPDATE',
+          [slotId, req.branchId]
+        );
+        if (!before) throw new DomainError('SLOT_NOT_FOUND', 'Không tìm thấy khung giờ.', 404);
+
+        const { rows: [row] } = await db.query(
+          `UPDATE public.delivery_slot_templates
+           SET label = $3,
+               start_time = $4::time,
+               end_time = $5::time,
+               cutoff_minutes = $6,
+               default_capacity = $7,
+               surcharge_vnd = $8,
+               sort_order = $9,
+               active = $10
+           WHERE id = $1 AND branch_id = $2
+           RETURNING id, label, start_time, end_time, cutoff_minutes, default_capacity, surcharge_vnd, sort_order, active`,
+          [slotId, req.branchId, label, startTime, endTime, cutoffMinutes, defaultCapacity, surchargeVnd, sortOrder, active]
+        );
+        await audit(db, req.staff, 'delivery_slot.update', 'delivery_slot', row.id, label, before, row, req.branchId);
+        return row;
+      });
+      res.status(mode === 'create' ? 201 : 200).json(saved);
+    })
+  );
+
+  // 26. Toggle Delivery Slot Active
+  router.post(
+    '/operations/slots/toggle',
+    requireBranch(['owner', 'branch_manager']),
+    handler(async (req, res) => {
+      requireSingleBranch(req.branchId);
+      const slotId = String(req.body?.slotId || '').trim();
+      const active = Boolean(req.body?.active);
+      if (!slotId) throw new DomainError('SLOT_ID_REQUIRED', 'Thiếu mã khung giờ.', 400);
+
+      const result = await withTransaction(pool, async (db) => {
+        const { rows: [before] } = await db.query(
+          'SELECT id, active FROM public.delivery_slot_templates WHERE id = $1 AND branch_id = $2 FOR UPDATE',
+          [slotId, req.branchId]
+        );
+        if (!before) throw new DomainError('SLOT_NOT_FOUND', 'Không tìm thấy khung giờ.', 404);
+        await db.query(
+          'UPDATE public.delivery_slot_templates SET active = $3 WHERE id = $1 AND branch_id = $2',
+          [slotId, req.branchId, active]
+        );
+        await audit(
+          db,
+          req.staff,
+          'delivery_slot.toggle',
+          'delivery_slot',
+          slotId,
+          active ? 'Mở khung giờ giao' : 'Tạm đóng khung giờ giao',
+          { active: before.active },
+          { active },
+          req.branchId
+        );
+        return { slotId, active };
+      });
+      res.json(result);
+    })
+  );
+
+  // 27. Mini App CMS & Policy Workspace
+  router.get(
+    '/miniapp/workspace',
+    requireBranch(['owner', 'branch_manager', 'content_editor', 'cskh']),
+    handler(async (req, res) => {
+      requireSingleBranch(req.branchId);
+      const [publishedRes, revisionsRes, policiesRes, categoriesRes, productsRes] = await Promise.all([
+        pool.query(
+          `SELECT id, branch_id, status, title_note, content_json, published_at, created_at
+           FROM public.cms_revisions
+           WHERE status = 'published' AND (branch_id = $1 OR branch_id IS NULL)
+           ORDER BY (branch_id IS NOT NULL) DESC, id DESC
+           LIMIT 1`,
+          [req.branchId]
+        ),
+        pool.query(
+          `SELECT id, branch_id, status, title_note, content_json, published_at, created_at
+           FROM public.cms_revisions
+           WHERE branch_id = $1 OR branch_id IS NULL
+           ORDER BY id DESC
+           LIMIT 15`,
+          [req.branchId]
+        ),
+        pool.query(
+          `SELECT id, policy_type, version_number, status, title, content_markdown, effective_from, created_at
+           FROM public.policy_versions
+           ORDER BY policy_type ASC, version_number DESC`
+        ),
+        pool.query('SELECT id, name FROM public.categories WHERE active = true ORDER BY sort_order ASC, name ASC'),
+        pool.query(
+          `SELECT p.id, p.name, p.sku_code, p.image_url,
+                  COALESCE(bp.promo_price_vnd, bp.regular_price_vnd, p.base_price_vnd) AS price_vnd
+           FROM public.products p
+           JOIN public.branch_products bp ON bp.product_id = p.id AND bp.branch_id = $1
+           WHERE p.active = true AND bp.is_selling = true
+           ORDER BY p.name ASC`,
+          [req.branchId]
+        ),
+      ]);
+      res.json({
+        publishedCms: publishedRes.rows[0] || null,
+        revisions: revisionsRes.rows,
+        policies: policiesRes.rows,
+        categories: categoriesRes.rows,
+        products: productsRes.rows,
+      });
+    })
+  );
+
+  // 28. Full Mini App Storefront CMS Publish (100% compatible with storefront-content.ts Zod schema)
+  router.post(
+    '/miniapp/cms/publish',
+    requireBranch(['owner', 'branch_manager', 'content_editor']),
+    handler(async (req, res) => {
+      requireSingleBranch(req.branchId);
+      const titleNote = String(req.body?.titleNote || 'Cập nhật giao diện Mini App').trim().slice(0, 120);
+      const raw = req.body?.content ?? {};
+
+      const rawBanners = Array.isArray(raw.banners) ? raw.banners.slice(0, 6) : [];
+      if (rawBanners.length === 0) {
+        throw new DomainError('BANNER_REQUIRED', 'Cần ít nhất 1 banner chính cho trang chủ Mini App.', 400);
+      }
+
+      const banners = rawBanners.map((b, idx) => {
+        const title = String(b?.title || '').trim();
+        const image = String(b?.image || '').trim();
+        const target = String(b?.target || 'all').trim() || 'all';
+        const id = String(b?.id || (idx === 0 ? 'hero-main' : `banner-${idx + 1}`)).trim();
+        if (!title) {
+          throw new DomainError('INVALID_BANNER_TITLE', `Nhập tiêu đề cho Banner #${idx + 1}.`, 400);
+        }
+        try {
+          const parsed = new URL(image);
+          if (parsed.protocol !== 'https:') throw new Error('protocol');
+        } catch {
+          throw new DomainError(
+            'INVALID_BANNER_IMAGE',
+            `Ảnh Banner "${title}" trên Zalo Mini App bắt buộc dùng đường dẫn hợp lệ bắt đầu bằng https://`,
+            400
+          );
+        }
+        return { id, title, image, target, active: b?.active !== false };
+      });
+
+      const canonicalBlockIds = ['hero', 'benefits', 'categories', 'sale', 'featured'];
+      const incomingBlocks = Array.isArray(raw.blocks) ? raw.blocks : [];
+      const blocks = canonicalBlockIds.map((id, order) => {
+        const match = incomingBlocks.find((item) => item?.id === id);
+        return {
+          id,
+          visible: match ? match.visible !== false : true,
+          order,
+        };
+      });
+
+      const featuredProductIds = Array.isArray(raw.featuredProductIds)
+        ? [...new Set(raw.featuredProductIds.map((id) => String(id || '').trim()).filter(Boolean))].slice(0, 12)
+        : [];
+
+      const contentJson = {
+        storeName: String(raw.storeName || 'KONNI MART').trim() || 'KONNI MART',
+        announcement: String(raw.announcement || '').trim(),
+        heroEyebrow: String(raw.heroEyebrow || 'CHỌN TƯƠI. SỐNG LÀNH.').trim(),
+        heroTitle: String(raw.heroTitle || 'Mang cả khu vườn về căn bếp nhỏ.').trim(),
+        heroSubtitle: String(raw.heroSubtitle || '').trim(),
+        banners,
+        blocks,
+        featuredProductIds,
+        deliveryPolicyNote: String(raw.deliveryPolicyNote || '').trim(),
+        privacyPolicyNote: String(raw.privacyPolicyNote || '').trim(),
+        updatedAt: new Date().toISOString(),
+      };
+
+      const published = await withTransaction(pool, async (db) => {
+        await db.query(
+          `UPDATE public.cms_revisions
+           SET status = 'archived'
+           WHERE branch_id = $1 AND status = 'published'`,
+          [req.branchId]
+        );
+        const { rows: [row] } = await db.query(
+          `INSERT INTO public.cms_revisions (
+             branch_id, status, title_note, content_json, created_by, published_by, published_at
+           ) VALUES ($1, 'published', $2, $3::jsonb, $4, $4, now())
+           RETURNING id, branch_id, status, title_note, content_json, published_at`,
+          [req.branchId, titleNote, JSON.stringify(contentJson), req.staff.id]
+        );
+        await audit(db, req.staff, 'cms.publish', 'cms_revision', String(row.id), titleNote, null, { id: row.id }, req.branchId);
+        return row;
+      });
+
+      res.status(201).json(published);
+    })
+  );
+
+  // 29. Rollback Mini App CMS to Previous Revision
+  router.post(
+    '/miniapp/cms/rollback',
+    requireBranch(['owner', 'branch_manager', 'content_editor']),
+    handler(async (req, res) => {
+      requireSingleBranch(req.branchId);
+      const revisionId = Number(req.body?.revisionId);
+      if (!Number.isSafeInteger(revisionId) || revisionId <= 0) {
+        throw new DomainError('INVALID_REVISION_ID', 'Mã phiên bản khôi phục không hợp lệ.', 400);
+      }
+
+      const restored = await withTransaction(pool, async (db) => {
+        const { rows: [target] } = await db.query(
+          `SELECT id, title_note, content_json
+           FROM public.cms_revisions
+           WHERE id = $1 AND (branch_id = $2 OR branch_id IS NULL)`,
+          [revisionId, req.branchId]
+        );
+        if (!target) {
+          throw new DomainError('REVISION_NOT_FOUND', 'Không tìm thấy phiên bản CMS cần khôi phục.', 404);
+        }
+
+        await db.query(
+          `UPDATE public.cms_revisions
+           SET status = 'archived'
+           WHERE branch_id = $1 AND status = 'published'`,
+          [req.branchId]
+        );
+
+        const titleNote = `Khôi phục từ #${target.id}: ${target.title_note || 'Bản trước'}`.slice(0, 120);
+        const { rows: [row] } = await db.query(
+          `INSERT INTO public.cms_revisions (
+             branch_id, status, title_note, content_json, rolled_back_from_id, created_by, published_by, published_at
+           ) VALUES ($1, 'published', $2, $3::jsonb, $4, $5, $5, now())
+           RETURNING id, branch_id, status, title_note, content_json, published_at`,
+          [req.branchId, titleNote, JSON.stringify(target.content_json), target.id, req.staff.id]
+        );
+        await audit(db, req.staff, 'cms.rollback', 'cms_revision', String(row.id), titleNote, null, { restoredFrom: target.id }, req.branchId);
+        return row;
+      });
+
+      res.status(201).json(restored);
+    })
+  );
+
+  // 30. Publish New Version of Storefront Policy (syncs to GET /api/v1/policies)
+  router.post(
+    '/miniapp/policies/publish',
+    requireBranch(['owner', 'branch_manager', 'content_editor']),
+    handler(async (req, res) => {
+      requireSingleBranch(req.branchId);
+      const policyType = String(req.body?.policyType || '').trim();
+      const title = String(req.body?.title || '').trim();
+      const contentMarkdown = String(req.body?.contentMarkdown || '').trim();
+
+      if (!['delivery', 'return_refund', 'privacy', 'weight_substitution'].includes(policyType)) {
+        throw new DomainError('INVALID_POLICY_TYPE', 'Loại chính sách không hợp lệ.', 400);
+      }
+      if (title.length < 2 || title.length > 120) {
+        throw new DomainError('INVALID_POLICY_TITLE', 'Tiêu đề chính sách phải từ 2 đến 120 ký tự.', 400);
+      }
+      if (contentMarkdown.length < 10 || contentMarkdown.length > 8000) {
+        throw new DomainError('INVALID_POLICY_CONTENT', 'Nội dung chính sách phải từ 10 đến 8000 ký tự.', 400);
+      }
+
+      const published = await withTransaction(pool, async (db) => {
+        const { rows: existing } = await db.query(
+          `SELECT id, version_number, status
+           FROM public.policy_versions
+           WHERE policy_type = $1
+           ORDER BY version_number DESC
+           FOR UPDATE`,
+          [policyType]
+        );
+        const maxVer = existing.reduce((m, r) => Math.max(m, Number(r.version_number || 0)), 0);
+        const nextVer = maxVer + 1;
+
+        await db.query(
+          `UPDATE public.policy_versions
+           SET status = 'archived'
+           WHERE policy_type = $1 AND status = 'published'`,
+          [policyType]
+        );
+
+        const { rows: [row] } = await db.query(
+          `INSERT INTO public.policy_versions (
+             policy_type, version_number, status, title, content_markdown, effective_from, created_by
+           ) VALUES ($1, $2, 'published', $3, $4, now(), $5)
+           RETURNING id, policy_type, version_number, status, title, content_markdown, effective_from, created_at`,
+          [policyType, nextVer, title, contentMarkdown, req.staff.id]
+        );
+
+        await audit(
+          db,
+          req.staff,
+          'policy.publish',
+          'policy_version',
+          `${policyType}:v${nextVer}`,
+          title,
+          null,
+          { policy_type: policyType, version_number: nextVer },
+          req.branchId
+        );
+        return row;
+      });
+
+      res.status(201).json(published);
+    })
+  );
 }

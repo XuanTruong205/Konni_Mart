@@ -5,6 +5,7 @@ import { StaffLogin } from './StaffLogin';
 import { CatalogPanel } from './CatalogPanel';
 import { RbacMatrix } from './RbacMatrix';
 import { OperationsConfig } from './OperationsConfig';
+import { StorefrontCmsPanel } from './StorefrontCmsPanel';
 import { OrdersWorkspace } from './OrdersWorkspace';
 import { formatRoleLabel } from './admin-format';
 import { getLegacyRedirect, getPagePath, isPlainLeftClick, parseAdminLocation } from './routes';
@@ -210,8 +211,8 @@ const WORKSPACE_TABS: Record<string, WorkspaceTabDef[]> = {
     { id: 'ledger', label: 'Sổ cái tồn kho', listPage: 'Sổ cái tồn kho' },
   ],
   'Trang chủ & Chính sách': [
-    { id: 'cms', label: 'Nội dung Trang chủ', listPage: 'Nội dung Mini App' },
-    { id: 'policies', label: 'Chính sách Cửa hàng', listPage: 'Chính sách & Thông báo Zalo' },
+    { id: 'cms', label: 'Nội dung Trang chủ' },
+    { id: 'policies', label: 'Chính sách Cửa hàng' },
   ],
   'Khách hàng & Hội viên': [
     { id: 'customers', label: 'Danh sách Khách hàng', listPage: 'Khách hàng' },
@@ -847,9 +848,19 @@ export function App() {
                 />
               ) : page === 'Vùng giao & Khung giờ' ? (
                 <OperationsConfig
-                  key={`${branch}:${activeTabId}`}
+                  key={branch}
                   branch={branch}
+                  token={token}
                   mode={activeTabId === 'branch' ? 'branch' : 'delivery'}
+                  onExpired={expired}
+                />
+              ) : page === 'Trang chủ & Chính sách' ? (
+                <StorefrontCmsPanel
+                  key={branch}
+                  branch={branch}
+                  token={token}
+                  activeTab={activeTabId === 'policies' ? 'policies' : 'cms'}
+                  onExpired={expired}
                 />
               ) : page === 'Nhân viên & Phân quyền' && activeTabId === 'rbac' ? (
                 <RbacMatrix
