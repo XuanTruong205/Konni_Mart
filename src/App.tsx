@@ -6,6 +6,9 @@ import { CatalogPanel } from './CatalogPanel';
 import { RbacMatrix } from './RbacMatrix';
 import { OperationsConfig } from './OperationsConfig';
 import { StorefrontCmsPanel } from './StorefrontCmsPanel';
+import { StaffPanel } from './StaffPanel';
+import { CodReconciliationPanel } from './CodReconciliationPanel';
+import { PromotionsPanel } from './PromotionsPanel';
 import { OrdersWorkspace } from './OrdersWorkspace';
 import { formatRoleLabel } from './admin-format';
 import { getLegacyRedirect, getPagePath, isPlainLeftClick, parseAdminLocation } from './routes';
@@ -223,12 +226,12 @@ const WORKSPACE_TABS: Record<string, WorkspaceTabDef[]> = {
     { id: 'tickets', label: 'Phiếu hỗ trợ CSKH', listPage: 'Hỗ trợ & đổi trả' },
   ],
   'Đối soát COD & Hoàn tiền': [
-    { id: 'cod', label: 'Đối soát COD', listPage: 'Đối soát COD' },
+    { id: 'cod', label: 'Đối soát COD' },
     { id: 'refunds', label: 'Phiếu hoàn tiền', listPage: 'Phiếu hoàn tiền' },
     { id: 'payments', label: 'Sổ giao dịch', listPage: 'Giao dịch' },
   ],
   'Nhân viên & Phân quyền': [
-    { id: 'staff', label: 'Tài khoản Nhân sự', listPage: 'Nhân viên & quyền' },
+    { id: 'staff', label: 'Tài khoản Nhân sự' },
     { id: 'rbac', label: 'Ma trận Phân quyền RBAC' },
     { id: 'audit', label: 'Nhật ký hoạt động', listPage: 'Nhật ký hoạt động' },
   ],
@@ -860,6 +863,24 @@ export function App() {
                   branch={branch}
                   token={token}
                   activeTab={activeTabId === 'policies' ? 'policies' : 'cms'}
+                  onExpired={expired}
+                />
+              ) : page === 'Khuyến mại' ? (
+                <PromotionsPanel key={branch} branch={branch} token={token} onExpired={expired} />
+              ) : page === 'Đối soát COD & Hoàn tiền' && activeTabId === 'cod' ? (
+                <CodReconciliationPanel
+                  key={branch}
+                  branch={branch}
+                  token={token}
+                  onExpired={expired}
+                />
+              ) : page === 'Nhân viên & Phân quyền' && activeTabId === 'staff' ? (
+                <StaffPanel
+                  key={branch}
+                  branch={branch}
+                  token={token}
+                  isOwner={Boolean(profile.is_owner)}
+                  currentEmail={profile.email}
                   onExpired={expired}
                 />
               ) : page === 'Nhân viên & Phân quyền' && activeTabId === 'rbac' ? (

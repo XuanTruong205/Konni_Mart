@@ -94,12 +94,6 @@ const MODULE_BLUEPRINTS: Record<string, ModuleBlueprint> = {
       { label: 'Điểm trung bình', value: items.length ? (sumCol(items, 'rating') / items.length).toFixed(1) + ' / 5' : '—' },
     ],
   },
-  'Khuyến mại': {
-    path: 'promotions',
-    roles: ['Owner', 'QL Chi nhánh', 'Biên tập Mini App'],
-    guardrail: 'Tự động khóa mã khi chạm trần ngân sách (budget_cap_vnd); giữ nguyên ưu đãi cho khách nếu kho giao thiếu hàng.',
-    primaryAction: 'Tạo / Cập nhật mã KM',
-  },
   'Hạng thành viên & Điểm': {
     path: 'loyalty',
     roles: ['Owner', 'QL Chi nhánh', 'CSKH', 'Biên tập Mini App'],
@@ -116,17 +110,6 @@ const MODULE_BLUEPRINTS: Record<string, ModuleBlueprint> = {
       { label: 'Tổng giá trị giao dịch', value: formatMoneyVnd(sumCol(items, 'amount_vnd')), tone: 'emerald' },
     ],
   },
-  'Đối soát COD': {
-    path: 'reconciliations',
-    roles: ['Owner', 'QL Chi nhánh', 'Kế toán'],
-    guardrail: 'Biên bản lệch tiền (variance_vnd <> 0) tự động chuyển trạng thái variance_open và bắt buộc gán người chịu trách nhiệm.',
-    computeKpis: (items) => [
-      { label: 'Số ca đối soát', value: numFmt.format(items.length) },
-      { label: 'Tổng COD phải nộp', value: formatMoneyVnd(sumCol(items, 'expected_total_vnd')) },
-      { label: 'Thực tế đã nộp', value: formatMoneyVnd(sumCol(items, 'handed_over_total_vnd')), tone: 'emerald' },
-      { label: 'Ca đang lệch tiền', value: numFmt.format(items.filter((r) => Number(r.variance_vnd || 0) !== 0).length), tone: 'danger' },
-    ],
-  },
   'Phiếu hoàn tiền': {
     path: 'refunds',
     roles: ['Owner', 'QL Chi nhánh', 'Kế toán'],
@@ -136,17 +119,6 @@ const MODULE_BLUEPRINTS: Record<string, ModuleBlueprint> = {
       { label: 'Đã hoàn thành công', value: numFmt.format(items.filter((r) => r.status === 'succeeded').length), tone: 'emerald' },
       { label: 'Đang chờ chuyển tiền', value: numFmt.format(items.filter((r) => r.status === 'pending').length), tone: 'amber' },
       { label: 'Tổng tiền chi hoàn', value: formatMoneyVnd(sumCol(items, 'amount_vnd')) },
-    ],
-  },
-  'Nhân viên & quyền': {
-    path: 'staff',
-    roles: ['Owner', 'QL Chi nhánh'],
-    guardrail: 'Phân quyền đa vai trò theo từng chi nhánh; thu hồi phiên đăng nhập tức thì qua cơ chế tăng session_version.',
-    computeKpis: (items) => [
-      { label: 'Bản ghi gán quyền CN', value: numFmt.format(items.length) },
-      { label: 'Đang hoạt động', value: numFmt.format(items.filter((r) => r.status === 'active').length), tone: 'emerald' },
-      { label: 'Được phép tra SĐT (PII)', value: numFmt.format(items.filter((r) => r.phone_lookup === 'allowed').length), tone: 'amber' },
-      { label: 'Vai trò khác nhau', value: numFmt.format(new Set(items.map((r) => r.role)).size) },
     ],
   },
   'Nhật ký hoạt động': {
@@ -199,7 +171,6 @@ export function AdminList({
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
-  const [workflowOpen, setWorkflowOpen] = useState(false);
   const [claimingId, setClaimingId] = useState<string>();
   const [claimError, setClaimError] = useState('');
   const [actionMsg, setActionMsg] = useState('');
@@ -207,12 +178,6 @@ export function AdminList({
   const [actionAmount, setActionAmount] = useState('');
   const [orderDetail, setOrderDetail] = useState<Record<string, unknown> | null>(null);
 
-  // Promo creation form states
-  const [promoCode, setPromoCode] = useState('');
-  const [promoTitle, setPromoTitle] = useState('');
-  const [promoType, setPromoType] = useState<'percent' | 'fixed' | 'freeship'>('percent');
-  const [promoValue, setPromoValue] = useState('10');
-  const [promoMin, setPromoMin] = useState('100000');
   const [result, setResult] = useState<{
     items: RowRecord[];
     nextOffset: number | null;
@@ -383,16 +348,15 @@ export function AdminList({
   }
 
   useEffect(() => {
-    if (selectedIndex == null && !workflowOpen) return;
+    if (selectedIndex == null) return;
     function onKey(e: KeyboardEvent) {
       if (e.key === 'Escape') {
         setSelectedIndex(null);
-        setWorkflowOpen(false);
       }
     }
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [selectedIndex, workflowOpen]);
+  }, [selectedIndex]);
 
   const items = result?.items ?? [];
   const sampleRow = items[0];
@@ -519,15 +483,6 @@ export function AdminList({
             >
               Làm mới dữ liệu
             </button>
-            {blueprint?.primaryAction && (
-              <button
-                type="button"
-                className="button primary"
-                onClick={() => setWorkflowOpen(true)}
-              >
-                {blueprint.primaryAction}
-              </button>
-            )}
           </div>
         </div>
 
@@ -1001,73 +956,6 @@ export function AdminList({
                 </div>
               )}
             </dl>
-          </aside>
-        </>
-      )}
-
-      {workflowOpen && blueprint && blueprint.primaryAction && (
-        <>
-          <button
-            type="button"
-            className="drawer-backdrop"
-            aria-label="Đóng biểu mẫu thao tác"
-            onClick={() => setWorkflowOpen(false)}
-          />
-          <aside className="detail-drawer" aria-label={blueprint.primaryAction}>
-            <div className="drawer-header">
-              <div>
-                <small>{page}</small>
-                <h2>{blueprint.primaryAction}</h2>
-              </div>
-              <button
-                type="button"
-                className="button sm subtle"
-                onClick={() => setWorkflowOpen(false)}
-              >
-                Đóng
-              </button>
-            </div>
-            <div className="drawer-body">
-              <p style={{ color: 'var(--ink-2)', fontSize: 13 }}>
-                {blueprint.guardrail}
-              </p>
-              {endpointPath === 'promotions' && (
-                <form
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    void runModuleMutation(
-                      '/api/v1/admin/promotions/upsert',
-                      {
-                        code: promoCode,
-                        title: promoTitle,
-                        promoType,
-                        percentOff: promoType === 'percent' ? Number(promoValue) : 0,
-                        fixedAmountVnd: promoType === 'fixed' ? Number(promoValue) : 0,
-                        minSubtotalVnd: Number(promoMin || 0),
-                        active: true,
-                      },
-                      'Đã lưu & kích hoạt mã khuyến mại trên App!'
-                    );
-                  }}
-                  style={{ display: 'grid', gap: 10, marginTop: 10, paddingTop: 10, borderTop: '1px solid var(--border)' }}
-                >
-                  <strong style={{ fontSize: 13 }}>Tạo / Cập nhật Mã Khuyến Mại trực tiếp</strong>
-                  <input placeholder="Mã ưu đãi (VD: KONNI20)" value={promoCode} onChange={(e) => setPromoCode(e.target.value.toUpperCase())} required />
-                  <input placeholder="Tên chương trình hiển thị trên App" value={promoTitle} onChange={(e) => setPromoTitle(e.target.value)} required />
-                  <select value={promoType} onChange={(e) => setPromoType(e.target.value as 'percent' | 'fixed' | 'freeship')}>
-                    <option value="percent">Giảm theo phần trăm (%)</option>
-                    <option value="fixed">Giảm tiền mặt (VND)</option>
-                    <option value="freeship">Miễn phí giao hàng</option>
-                  </select>
-                  {promoType !== 'freeship' && (
-                    <input type="number" min={1} placeholder={promoType === 'percent' ? 'Mức giảm (%)' : 'Số tiền giảm (VND)'} value={promoValue} onChange={(e) => setPromoValue(e.target.value)} required />
-                  )}
-                  <input type="number" min={0} step={1000} placeholder="Đơn tối thiểu (VND)" value={promoMin} onChange={(e) => setPromoMin(e.target.value)} />
-                  {actionMsg && <p style={{ fontSize: 12, color: 'var(--emerald)', fontWeight: 600 }}>{actionMsg}</p>}
-                  <button type="submit" className="button primary" disabled={claimingId !== undefined}>Lưu &amp; Phát hành lên App</button>
-                </form>
-              )}
-            </div>
           </aside>
         </>
       )}

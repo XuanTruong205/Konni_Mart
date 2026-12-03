@@ -1,5 +1,8 @@
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID, scrypt } from 'node:crypto';
+import { promisify } from 'node:util';
 import { withTransaction } from './db.mjs';
+
+const scryptAsync = promisify(scrypt);
 import {
   DomainError,
   handoverOrderStock,
@@ -996,15 +999,17 @@ export function mountAdminOps(router, pool, requireBranch, handler, audit) {
     })
   );
 
-  // 13. Promotion Upsert / Toggle (Syncs immediately to App /catalog & /checkout/quote)
+  // 13. Promotion Upsert (Syncs immediately to App /catalog & /checkout/quote)
   router.post(
     '/promotions/upsert',
     requireBranch(['owner', 'branch_manager', 'content_editor']),
     handler(async (req, res) => {
       requireSingleBranch(req.branchId);
-      const rawCode = String(req.body?.code || '').trim().toUpperCase();
-      const title = String(req.body?.title || '').trim();
-      const promoType = String(req.body?.promoType || 'percent');
+      const b = req.body ?? {};
+      const rawCode = String(b.code || '').trim().toUpperCase();
+      const title = String(b.title || '').trim();
+      const description = String(b.description || '').trim().slice(0, 300);
+      const promoType = String(b.promoType || 'percent');
       if (!/^[A-Z0-9_-]{3,24}$/.test(rawCode) || !title) {
         throw new DomainError('INVALID_PROMO', 'Nhập mã khuyến mại (3–24 ký tự in hoa/số) và tên chương trình.', 400);
       }
@@ -1012,30 +1017,78 @@ export function mountAdminOps(router, pool, requireBranch, handler, audit) {
         throw new DomainError('INVALID_PROMO_TYPE', 'Loại khuyến mại không hợp lệ.', 400);
       }
 
-      const percentOff = promoType === 'percent' ? Math.min(100, Math.max(1, Number(req.body?.percentOff || 10))) : 0;
-      const fixedAmount = promoType === 'fixed' ? Math.max(1000, Number(req.body?.fixedAmountVnd || 20000)) : 0;
-      const minSubtotal = Math.max(0, Number(req.body?.minSubtotalVnd || 0));
-      const maxDiscount = Math.max(0, Number(req.body?.maxDiscountVnd || 50000));
-      const active = req.body?.active !== false;
+      const percentOff = promoType === 'percent' ? Math.min(100, Math.max(1, Math.round(Number(b.percentOff || 10)))) : 0;
+      const fixedAmount = promoType === 'fixed' ? Math.max(1000, Math.round(Number(b.fixedAmountVnd || 20000))) : 0;
+      const minSubtotal = Math.max(0, Math.round(Number(b.minSubtotalVnd || 0)));
+      const maxDiscount = promoType === 'percent' ? Math.max(0, Math.round(Number(b.maxDiscountVnd || 0))) : 0;
+      const rawMaxUses = b.maxTotalUses;
+      const maxTotalUses =
+        rawMaxUses === '' || rawMaxUses == null || Number(rawMaxUses) <= 0
+          ? null
+          : Math.round(Number(rawMaxUses));
+      const startsAt = b.startsAt ? new Date(b.startsAt) : null;
+      const expiresAt = b.expiresAt ? new Date(b.expiresAt) : null;
+      if (startsAt && Number.isNaN(startsAt.getTime())) {
+        throw new DomainError('INVALID_PROMO_DATES', 'Thời điểm bắt đầu không hợp lệ.', 400);
+      }
+      if (expiresAt && Number.isNaN(expiresAt.getTime())) {
+        throw new DomainError('INVALID_PROMO_DATES', 'Thời điểm hết hạn không hợp lệ.', 400);
+      }
+      if (startsAt && expiresAt && expiresAt <= startsAt) {
+        throw new DomainError('INVALID_PROMO_DATES', 'Thời điểm kết thúc phải sau thời điểm bắt đầu.', 400);
+      }
+      const active = b.active !== false;
 
       const saved = await withTransaction(pool, async (db) => {
+        const { rows: [existing] } = await db.query(
+          'SELECT code, used_count FROM public.promotions WHERE code = $1 FOR UPDATE',
+          [rawCode]
+        );
+        if (existing && maxTotalUses !== null && existing.used_count > maxTotalUses) {
+          throw new DomainError(
+            'INVALID_MAX_USES',
+            `Giới hạn lượt dùng (${maxTotalUses}) không được nhỏ hơn số lượt đã dùng (${existing.used_count}).`,
+            409
+          );
+        }
+
         const { rows: [row] } = await db.query(
           `INSERT INTO public.promotions (
-             code, title, promo_type, percent_off, fixed_amount_vnd,
-             min_subtotal_vnd, max_discount_vnd, applicable_branch_ids, active
-           ) VALUES ($1, $2, $3, $4, $5, $6, $7, ARRAY[$8]::text[], $9)
+             code, title, description, promo_type, percent_off, fixed_amount_vnd,
+             min_subtotal_vnd, max_discount_vnd, max_total_uses, starts_at, expires_at,
+             applicable_branch_ids, active
+           ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, ARRAY[$12]::text[], $13)
            ON CONFLICT (code) DO UPDATE
            SET title = EXCLUDED.title,
+               description = EXCLUDED.description,
                promo_type = EXCLUDED.promo_type,
                percent_off = EXCLUDED.percent_off,
                fixed_amount_vnd = EXCLUDED.fixed_amount_vnd,
                min_subtotal_vnd = EXCLUDED.min_subtotal_vnd,
                max_discount_vnd = EXCLUDED.max_discount_vnd,
+               max_total_uses = EXCLUDED.max_total_uses,
+               starts_at = EXCLUDED.starts_at,
+               expires_at = EXCLUDED.expires_at,
                active = EXCLUDED.active,
                updated_at = now()
-           RETURNING code, title, promo_type, min_subtotal_vnd, used_count,
-                     CASE WHEN active THEN 'active' ELSE 'inactive' END AS status`,
-          [rawCode, title, promoType, percentOff, fixedAmount, minSubtotal, maxDiscount, req.branchId, active]
+           RETURNING code, title, description, promo_type, percent_off, fixed_amount_vnd,
+                     min_subtotal_vnd, max_discount_vnd, max_total_uses, used_count,
+                     starts_at, expires_at, active`,
+          [
+            rawCode,
+            title,
+            description,
+            promoType,
+            percentOff,
+            fixedAmount,
+            minSubtotal,
+            maxDiscount,
+            maxTotalUses,
+            startsAt ? startsAt.toISOString() : null,
+            expiresAt ? expiresAt.toISOString() : null,
+            req.branchId,
+            active,
+          ]
         );
         await audit(db, req.staff, 'promotion.upsert', 'promotion', rawCode, title, null, row, req.branchId);
         return row;
@@ -2264,6 +2317,551 @@ export function mountAdminOps(router, pool, requireBranch, handler, audit) {
       });
 
       res.status(201).json(published);
+    })
+  );
+
+  // 31. Promotions Workspace & 1-Click Toggle
+  router.get(
+    '/promotions/workspace',
+    requireBranch(['owner', 'branch_manager', 'content_editor', 'cskh', 'accountant']),
+    handler(async (req, res) => {
+      requireSingleBranch(req.branchId);
+      const { rows } = await pool.query(
+        `SELECT
+           code, title, description, promo_type, percent_off, fixed_amount_vnd,
+           min_subtotal_vnd, max_discount_vnd, max_total_uses, used_count,
+           starts_at, expires_at, active, created_at, updated_at
+         FROM public.promotions
+         WHERE applicable_branch_ids IS NULL OR $1 = ANY(applicable_branch_ids)
+         ORDER BY active DESC, created_at DESC, code ASC`,
+        [req.branchId]
+      );
+      res.json({ promotions: rows });
+    })
+  );
+
+  router.post(
+    '/promotions/toggle',
+    requireBranch(['owner', 'branch_manager', 'content_editor']),
+    handler(async (req, res) => {
+      requireSingleBranch(req.branchId);
+      const code = String(req.body?.code || '').trim().toUpperCase();
+      const active = Boolean(req.body?.active);
+      if (!code) throw new DomainError('INVALID_PROMO', 'Thiếu mã khuyến mại.', 400);
+
+      const result = await withTransaction(pool, async (db) => {
+        const { rows: [before] } = await db.query(
+          'SELECT code, active FROM public.promotions WHERE code = $1 FOR UPDATE',
+          [code]
+        );
+        if (!before) throw new DomainError('PROMO_NOT_FOUND', 'Không tìm thấy mã khuyến mại.', 404);
+        await db.query(
+          'UPDATE public.promotions SET active = $2, updated_at = now() WHERE code = $1',
+          [code, active]
+        );
+        await audit(
+          db,
+          req.staff,
+          'promotion.toggle',
+          'promotion',
+          code,
+          active ? 'Kích hoạt mã khuyến mại' : 'Tạm tắt mã khuyến mại',
+          { active: before.active },
+          { active },
+          req.branchId
+        );
+        return { code, active };
+      });
+      res.json(result);
+    })
+  );
+
+  // 32. Staff Management Workspace, Upsert (scrypt password) & Session Revocation
+  router.get(
+    '/staff/workspace',
+    requireBranch(['owner', 'branch_manager', 'accountant']),
+    handler(async (req, res) => {
+      requireSingleBranch(req.branchId);
+      const { rows } = await pool.query(
+        `SELECT
+           u.id, u.email, u.phone, u.full_name, u.is_owner,
+           u.can_search_customer_phone, u.status, u.session_version,
+           u.last_login_at, u.created_at,
+           COALESCE(
+             ARRAY_AGG(DISTINCT r.role) FILTER (WHERE r.role IS NOT NULL),
+             '{}'::text[]
+           ) AS roles,
+           (
+             SELECT COUNT(*)::int FROM public.staff_sessions s
+             WHERE s.staff_id = u.id AND s.revoked_at IS NULL AND s.expires_at > now()
+               AND s.session_version = u.session_version
+           ) AS active_sessions
+         FROM public.staff_users u
+         LEFT JOIN public.staff_branch_roles r ON r.staff_id = u.id AND r.branch_id = $1
+         WHERE u.is_owner = true OR EXISTS (
+           SELECT 1 FROM public.staff_branch_roles rb WHERE rb.staff_id = u.id AND rb.branch_id = $1
+         )
+         GROUP BY u.id
+         ORDER BY u.is_owner DESC, (u.status = 'active') DESC, u.full_name ASC`,
+        [req.branchId]
+      );
+      res.json({ staff: rows });
+    })
+  );
+
+  router.post(
+    '/staff/upsert',
+    requireBranch(['owner', 'branch_manager']),
+    handler(async (req, res) => {
+      requireSingleBranch(req.branchId);
+      const ALLOWED_ROLES = [
+        'owner',
+        'branch_manager',
+        'picker',
+        'warehouse',
+        'shipper',
+        'cskh',
+        'accountant',
+        'content_editor',
+      ];
+      const b = req.body ?? {};
+      const mode = b.mode === 'edit' ? 'edit' : 'create';
+      const fullName = String(b.fullName || '').trim();
+      const email = String(b.email || '').trim().toLowerCase();
+      const rawPhone = String(b.phone || '').trim();
+      const phone = rawPhone ? rawPhone : null;
+      const password = typeof b.password === 'string' ? b.password : '';
+      const status = ['active', 'locked', 'disabled'].includes(b.status) ? b.status : 'active';
+      const canSearchPhone = Boolean(b.canSearchCustomerPhone);
+      const incomingRoles = Array.isArray(b.roles) ? b.roles.map(String) : [];
+      const roles = [...new Set(incomingRoles.filter((r) => ALLOWED_ROLES.includes(r)))];
+
+      if (fullName.length < 2 || fullName.length > 100) {
+        throw new DomainError('INVALID_STAFF_NAME', 'Họ tên nhân viên phải từ 2 đến 100 ký tự.', 400);
+      }
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 320) {
+        throw new DomainError('INVALID_EMAIL', 'Nhập địa chỉ email nhân sự hợp lệ.', 400);
+      }
+      if (roles.includes('owner') && !req.staff.is_owner) {
+        throw new DomainError('OWNER_ONLY', 'Chỉ Chủ cửa hàng mới được gán vai trò Owner.', 403);
+      }
+      if (roles.length === 0) {
+        throw new DomainError('ROLES_REQUIRED', 'Chọn ít nhất 1 vai trò tại chi nhánh cho nhân sự.', 400);
+      }
+      if (mode === 'create' && (password.length < 6 || password.length > 128)) {
+        throw new DomainError('INVALID_PASSWORD', 'Mật khẩu khởi tạo phải từ 6 đến 128 ký tự.', 400);
+      }
+      if (mode === 'edit' && password && (password.length < 6 || password.length > 128)) {
+        throw new DomainError('INVALID_PASSWORD', 'Mật khẩu mới phải từ 6 đến 128 ký tự.', 400);
+      }
+
+      let passwordHash = null;
+      if (password) {
+        const salt = randomBytes(16).toString('hex');
+        const derived = await scryptAsync(password, salt, 64);
+        passwordHash = `scrypt$${salt}$${Buffer.from(derived).toString('hex')}`;
+      }
+
+      const saved = await withTransaction(pool, async (db) => {
+        if (mode === 'create') {
+          const { rows: emailClash } = await db.query('SELECT id FROM public.staff_users WHERE email = $1', [email]);
+          if (emailClash.length > 0) {
+            throw new DomainError('DUPLICATE_EMAIL', `Email "${email}" đã tồn tại trên hệ thống.`, 409);
+          }
+          if (phone) {
+            const { rows: phoneClash } = await db.query('SELECT id FROM public.staff_users WHERE phone = $1', [phone]);
+            if (phoneClash.length > 0) {
+              throw new DomainError('DUPLICATE_PHONE', 'Số điện thoại này đã được gán cho tài khoản khác.', 409);
+            }
+          }
+
+          const isOwnerFlag = Boolean(req.staff.is_owner && roles.includes('owner'));
+          const { rows: [user] } = await db.query(
+            `INSERT INTO public.staff_users (
+               email, phone, full_name, password_hash, is_owner, can_search_customer_phone, status
+             ) VALUES ($1, $2, $3, $4, $5, $6, $7)
+             RETURNING id, email, phone, full_name, is_owner, can_search_customer_phone, status, session_version`,
+            [email, phone, fullName, passwordHash, isOwnerFlag, canSearchPhone, status]
+          );
+
+          for (const role of roles) {
+            await db.query(
+              `INSERT INTO public.staff_branch_roles (staff_id, branch_id, role)
+               VALUES ($1, $2, $3) ON CONFLICT DO NOTHING`,
+              [user.id, req.branchId, role]
+            );
+          }
+
+          await audit(
+            db,
+            req.staff,
+            'staff.create',
+            'staff_user',
+            user.id,
+            `Cấp tài khoản nhân sự: ${fullName}`,
+            null,
+            { email, roles, status, canSearchPhone },
+            req.branchId
+          );
+          return { ...user, roles };
+        }
+
+        const staffId = String(b.id || '').trim();
+        if (!staffId) throw new DomainError('STAFF_ID_REQUIRED', 'Thiếu mã nhân sự cần cập nhật.', 400);
+        const { rows: [before] } = await db.query(
+          'SELECT * FROM public.staff_users WHERE id = $1 FOR UPDATE',
+          [staffId]
+        );
+        if (!before) throw new DomainError('STAFF_NOT_FOUND', 'Không tìm thấy tài khoản nhân sự.', 404);
+        if (before.is_owner && !req.staff.is_owner) {
+          throw new DomainError('OWNER_ONLY', 'Chỉ Chủ cửa hàng mới được chỉnh sửa tài khoản Owner.', 403);
+        }
+        if (before.id === req.staff.id && status !== 'active') {
+          throw new DomainError('CANNOT_LOCK_SELF', 'Không thể tự khóa tài khoản đang đăng nhập của chính bạn.', 409);
+        }
+
+        const { rows: emailClash } = await db.query(
+          'SELECT id FROM public.staff_users WHERE email = $1 AND id <> $2',
+          [email, staffId]
+        );
+        if (emailClash.length > 0) {
+          throw new DomainError('DUPLICATE_EMAIL', `Email "${email}" đã thuộc tài khoản khác.`, 409);
+        }
+        if (phone) {
+          const { rows: phoneClash } = await db.query(
+            'SELECT id FROM public.staff_users WHERE phone = $1 AND id <> $2',
+            [phone, staffId]
+          );
+          if (phoneClash.length > 0) {
+            throw new DomainError('DUPLICATE_PHONE', 'Số điện thoại này đã thuộc tài khoản khác.', 409);
+          }
+        }
+
+        const isOwnerFlag = req.staff.is_owner ? roles.includes('owner') : before.is_owner;
+        const shouldBumpSession = Boolean(passwordHash) || status !== 'active';
+
+        const { rows: [user] } = await db.query(
+          `UPDATE public.staff_users
+           SET email = $2,
+               phone = $3,
+               full_name = $4,
+               password_hash = COALESCE($5, password_hash),
+               is_owner = $6,
+               can_search_customer_phone = $7,
+               status = $8,
+               session_version = session_version + CASE WHEN $9 THEN 1 ELSE 0 END,
+               updated_at = now()
+           WHERE id = $1
+           RETURNING id, email, phone, full_name, is_owner, can_search_customer_phone, status, session_version`,
+          [staffId, email, phone, fullName, passwordHash, isOwnerFlag, canSearchPhone, status, shouldBumpSession]
+        );
+
+        if (shouldBumpSession) {
+          await db.query(
+            `UPDATE public.staff_sessions SET revoked_at = now()
+             WHERE staff_id = $1 AND revoked_at IS NULL`,
+            [staffId]
+          );
+        }
+
+        await db.query(
+          'DELETE FROM public.staff_branch_roles WHERE staff_id = $1 AND branch_id = $2',
+          [staffId, req.branchId]
+        );
+        for (const role of roles) {
+          await db.query(
+            `INSERT INTO public.staff_branch_roles (staff_id, branch_id, role)
+             VALUES ($1, $2, $3) ON CONFLICT DO NOTHING`,
+            [staffId, req.branchId, role]
+          );
+        }
+
+        await audit(
+          db,
+          req.staff,
+          passwordHash ? 'staff.reset_password' : 'staff.update',
+          'staff_user',
+          staffId,
+          passwordHash ? `Đặt lại mật khẩu & cập nhật quyền: ${fullName}` : `Cập nhật quyền: ${fullName}`,
+          { email: before.email, status: before.status, can_search_customer_phone: before.can_search_customer_phone },
+          { email, roles, status, canSearchPhone, passwordReset: Boolean(passwordHash) },
+          req.branchId
+        );
+        return { ...user, roles };
+      });
+
+      res.status(mode === 'create' ? 201 : 200).json(saved);
+    })
+  );
+
+  router.post(
+    '/staff/revoke-sessions',
+    requireBranch(['owner', 'branch_manager']),
+    handler(async (req, res) => {
+      requireSingleBranch(req.branchId);
+      const staffId = String(req.body?.staffId || '').trim();
+      const lockAccount = Boolean(req.body?.lockAccount);
+      if (!staffId) throw new DomainError('STAFF_ID_REQUIRED', 'Thiếu mã nhân sự.', 400);
+
+      const updated = await withTransaction(pool, async (db) => {
+        const { rows: [target] } = await db.query(
+          'SELECT id, full_name, is_owner, status FROM public.staff_users WHERE id = $1 FOR UPDATE',
+          [staffId]
+        );
+        if (!target) throw new DomainError('STAFF_NOT_FOUND', 'Không tìm thấy nhân sự.', 404);
+        if (target.is_owner && !req.staff.is_owner) {
+          throw new DomainError('OWNER_ONLY', 'Chỉ Chủ cửa hàng mới được thu hồi phiên của Owner.', 403);
+        }
+        if (target.id === req.staff.id && lockAccount) {
+          throw new DomainError('CANNOT_LOCK_SELF', 'Không thể tự khóa tài khoản đang đăng nhập.', 409);
+        }
+
+        const nextStatus = lockAccount ? 'locked' : target.status;
+        await db.query(
+          `UPDATE public.staff_users
+           SET session_version = session_version + 1,
+               status = $2,
+               updated_at = now()
+           WHERE id = $1`,
+          [staffId, nextStatus]
+        );
+        await db.query(
+          'UPDATE public.staff_sessions SET revoked_at = now() WHERE staff_id = $1 AND revoked_at IS NULL',
+          [staffId]
+        );
+        await audit(
+          db,
+          req.staff,
+          lockAccount ? 'staff.lock_account' : 'staff.revoke_sessions',
+          'staff_user',
+          staffId,
+          lockAccount ? `Khóa tài khoản: ${target.full_name}` : `Đăng xuất từ xa mọi thiết bị: ${target.full_name}`,
+          { status: target.status },
+          { status: nextStatus, sessionsRevoked: true },
+          req.branchId
+        );
+        return { staffId, status: nextStatus };
+      });
+      res.json(updated);
+    })
+  );
+
+  // 33. COD Shift Reconciliation Workspace, Reconcile & Resolve Variance
+  router.get(
+    '/cod/workspace',
+    requireBranch(['owner', 'branch_manager', 'accountant', 'shipper']),
+    handler(async (req, res) => {
+      requireSingleBranch(req.branchId);
+      const [pendingRes, recRes] = await Promise.all([
+        pool.query(
+          `SELECT
+             s.id AS shipment_id,
+             s.order_id,
+             s.shipper_staff_id,
+             s.shipper_name,
+             s.shipper_phone,
+             GREATEST(s.cod_collected_vnd, s.cod_expected_vnd, o.final_payable_vnd)::int AS expected_vnd,
+             COALESCE(s.completed_at, o.completed_at, o.updated_at) AS completed_at,
+             o.recipient_name
+           FROM public.delivery_shipments s
+           JOIN public.orders o ON o.id = s.order_id
+           WHERE o.branch_id = $1
+             AND o.payment_method = 'cod'
+             AND o.order_status = 'completed'
+             AND NOT EXISTS (
+               SELECT 1 FROM public.cod_reconciliation_items cri WHERE cri.shipment_id = s.id
+             )
+           ORDER BY s.shipper_name ASC, completed_at DESC`,
+          [req.branchId]
+        ),
+        pool.query(
+          `SELECT
+             r.id, r.shipper_name, r.expected_total_vnd, r.handed_over_total_vnd,
+             r.variance_vnd, r.status, r.note, r.created_at, r.closed_at,
+             COUNT(i.shipment_id)::int AS shipment_count
+           FROM public.cod_reconciliations r
+           LEFT JOIN public.cod_reconciliation_items i ON i.reconciliation_id = r.id
+           WHERE r.branch_id = $1
+           GROUP BY r.id
+           ORDER BY r.created_at DESC
+           LIMIT 50`,
+          [req.branchId]
+        ),
+      ]);
+      res.json({
+        pendingShipments: pendingRes.rows,
+        reconciliations: recRes.rows,
+      });
+    })
+  );
+
+  router.post(
+    '/cod/reconcile',
+    requireBranch(['owner', 'branch_manager', 'accountant']),
+    handler(async (req, res) => {
+      requireSingleBranch(req.branchId);
+      const b = req.body ?? {};
+      const shipmentIds = Array.isArray(b.shipmentIds) ? [...new Set(b.shipmentIds.map(String).filter(Boolean))] : [];
+      const handedOverTotalVnd = Math.round(Number(b.handedOverTotalVnd ?? -1));
+      const note = String(b.note || '').trim().slice(0, 400);
+
+      if (shipmentIds.length === 0) {
+        throw new DomainError('SHIPMENTS_REQUIRED', 'Chọn ít nhất 1 vận đơn COD để chốt ca bàn giao.', 400);
+      }
+      if (!Number.isSafeInteger(handedOverTotalVnd) || handedOverTotalVnd < 0) {
+        throw new DomainError('INVALID_HANDED_OVER', 'Số tiền thực nhận phải là số nguyên không âm.', 400);
+      }
+
+      const created = await withTransaction(pool, async (db) => {
+        const { rows: items } = await db.query(
+          `SELECT
+             s.id AS shipment_id, s.order_id, s.shipper_staff_id, s.shipper_name,
+             GREATEST(s.cod_collected_vnd, s.cod_expected_vnd, o.final_payable_vnd)::bigint AS expected_vnd
+           FROM public.delivery_shipments s
+           JOIN public.orders o ON o.id = s.order_id
+           WHERE s.id = ANY($1::text[])
+             AND o.branch_id = $2
+             AND o.payment_method = 'cod'
+             AND o.order_status = 'completed'
+           FOR UPDATE OF s, o`,
+          [shipmentIds, req.branchId]
+        );
+        if (items.length !== shipmentIds.length) {
+          throw new DomainError('INVALID_SHIPMENTS', 'Một số vận đơn không thuộc chi nhánh hoặc chưa hoàn tất giao COD.', 409);
+        }
+
+        const { rows: dupes } = await db.query(
+          'SELECT shipment_id FROM public.cod_reconciliation_items WHERE shipment_id = ANY($1::text[])',
+          [shipmentIds]
+        );
+        if (dupes.length > 0) {
+          throw new DomainError('ALREADY_RECONCILED', 'Có vận đơn đã được chốt ca đối soát trước đó.', 409);
+        }
+
+        const shipperName = String(b.shipperName || items[0].shipper_name || 'Shipper').trim();
+        const shipperStaffId = items[0].shipper_staff_id || null;
+        const expectedTotalVnd = items.reduce((sum, it) => sum + Number(it.expected_vnd || 0), 0);
+        const variance = handedOverTotalVnd - expectedTotalVnd;
+        const status = variance === 0 ? 'closed' : 'variance_open';
+        const stamp = new Date().toISOString().slice(2, 10).replace(/-/g, '');
+        const recId = `COD-${stamp}-${randomUUID().slice(0, 5).toUpperCase()}`;
+
+        const { rows: [rec] } = await db.query(
+          `INSERT INTO public.cod_reconciliations (
+             id, branch_id, shipper_staff_id, shipper_name, expected_total_vnd,
+             handed_over_total_vnd, status, variance_assignee_id, note, reconciled_by, closed_at
+           ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+           RETURNING id, shipper_name, expected_total_vnd, handed_over_total_vnd, variance_vnd, status, note, created_at, closed_at`,
+          [
+            recId,
+            req.branchId,
+            shipperStaffId,
+            shipperName,
+            expectedTotalVnd,
+            handedOverTotalVnd,
+            status,
+            variance === 0 ? null : req.staff.id,
+            note || (variance === 0 ? 'Đã thu đủ tiền mặt COD theo ca' : 'Đang ghi nhận chênh lệch tiền mặt COD'),
+            req.staff.id,
+            variance === 0 ? new Date() : null,
+          ]
+        );
+
+        let remainingToAllocate = handedOverTotalVnd;
+        for (let i = 0; i < items.length; i++) {
+          const it = items[i];
+          const exp = Number(it.expected_vnd || 0);
+          const actual =
+            i === items.length - 1
+              ? Math.max(0, remainingToAllocate)
+              : Math.min(exp, Math.max(0, remainingToAllocate));
+          remainingToAllocate -= actual;
+          await db.query(
+            `INSERT INTO public.cod_reconciliation_items (
+               reconciliation_id, shipment_id, order_id, expected_vnd, actual_handed_over_vnd
+             ) VALUES ($1, $2, $3, $4, $5)`,
+            [recId, it.shipment_id, it.order_id, exp, actual]
+          );
+        }
+
+        const orderIds = items.map((it) => it.order_id);
+        await db.query(
+          `UPDATE public.orders
+           SET cod_reconciliation_status = $2, updated_at = now()
+           WHERE id = ANY($1::text[])`,
+          [orderIds, variance === 0 ? 'reconciled' : 'variance_open']
+        );
+
+        await audit(
+          db,
+          req.staff,
+          'cod.reconcile',
+          'cod_reconciliation',
+          recId,
+          `Chốt ca COD (${shipperName}) · Chênh lệch ${variance} ₫`,
+          null,
+          rec,
+          req.branchId
+        );
+        return rec;
+      });
+      res.status(201).json(created);
+    })
+  );
+
+  router.post(
+    '/cod/resolve-variance',
+    requireBranch(['owner', 'branch_manager', 'accountant']),
+    handler(async (req, res) => {
+      requireSingleBranch(req.branchId);
+      const recId = String(req.body?.reconciliationId || '').trim();
+      const note = String(req.body?.note || '').trim().slice(0, 400);
+      const adjustedHanded =
+        req.body?.handedOverTotalVnd != null && req.body.handedOverTotalVnd !== ''
+          ? Math.max(0, Math.round(Number(req.body.handedOverTotalVnd)))
+          : null;
+      if (!recId) throw new DomainError('RECONCILIATION_ID_REQUIRED', 'Thiếu mã biên bản COD.', 400);
+      if (!note) throw new DomainError('NOTE_REQUIRED', 'Nhập ghi chú xử lý chênh lệch trước khi đóng ca.', 400);
+
+      const updated = await withTransaction(pool, async (db) => {
+        const { rows: [before] } = await db.query(
+          'SELECT * FROM public.cod_reconciliations WHERE id = $1 AND branch_id = $2 FOR UPDATE',
+          [recId, req.branchId]
+        );
+        if (!before) throw new DomainError('RECONCILIATION_NOT_FOUND', 'Không tìm thấy biên bản COD.', 404);
+
+        const { rows: [after] } = await db.query(
+          `UPDATE public.cod_reconciliations
+           SET handed_over_total_vnd = COALESCE($2, handed_over_total_vnd),
+               status = 'closed',
+               note = $3,
+               closed_at = now()
+           WHERE id = $1
+           RETURNING id, shipper_name, expected_total_vnd, handed_over_total_vnd, variance_vnd, status, note, closed_at`,
+          [recId, adjustedHanded, note]
+        );
+
+        await db.query(
+          `UPDATE public.orders
+           SET cod_reconciliation_status = 'reconciled', updated_at = now()
+           WHERE id IN (SELECT order_id FROM public.cod_reconciliation_items WHERE reconciliation_id = $1)`,
+          [recId]
+        );
+
+        await audit(
+          db,
+          req.staff,
+          'cod.resolve_variance',
+          'cod_reconciliation',
+          recId,
+          note,
+          { status: before.status, handed_over_total_vnd: before.handed_over_total_vnd },
+          after,
+          req.branchId
+        );
+        return after;
+      });
+      res.json(updated);
     })
   );
 }
