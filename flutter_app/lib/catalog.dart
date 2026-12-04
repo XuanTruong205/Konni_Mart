@@ -141,11 +141,26 @@ class ProductGrid extends StatelessWidget {
                 : constraints.maxWidth >= 620
                     ? 3
                     : 2;
-        final width = (constraints.maxWidth - (columns - 1) * 10) / columns;
-        return Wrap(spacing: 10, runSpacing: 10, children: [
-          for (final item in products)
-            SizedBox(
-                width: width, child: ProductTile(shop: shop, product: item)),
+        return Column(children: [
+          for (var start = 0; start < products.length; start += columns)
+            Padding(
+              padding: EdgeInsets.only(
+                  bottom: start + columns < products.length ? 10 : 0),
+              child: IntrinsicHeight(
+                  child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (var column = 0; column < columns; column++) ...[
+                    if (column > 0) const SizedBox(width: 10),
+                    Expanded(
+                        child: start + column < products.length
+                            ? ProductTile(
+                                shop: shop, product: products[start + column])
+                            : const SizedBox.shrink()),
+                  ],
+                ],
+              )),
+            ),
         ]);
       });
 }
@@ -165,6 +180,19 @@ class ProductTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final discounted = product.originalPrice > product.price;
+    final quantity = shop.cart[product.id] ?? 0;
+    const titleStyle =
+        TextStyle(fontSize: 14, height: 1.35, fontWeight: FontWeight.w600);
+    final painter = TextPainter(
+        text: TextSpan(
+            text: 'Ag',
+            style: DefaultTextStyle.of(context).style.merge(titleStyle)),
+        textScaler: MediaQuery.textScalerOf(context),
+        textDirection: Directionality.of(context),
+        maxLines: 1)
+      ..layout();
+    final titleHeight = painter.height * 2;
+    painter.dispose();
     return Material(
       color: Colors.white,
       shape: RoundedRectangleBorder(
@@ -215,33 +243,61 @@ class ProductTile extends StatelessWidget {
                         ? brand
                         : const Color(0xff76666c)),
               )),
+          if (quantity > 0 && quantity >= product.stock)
+            Positioned(
+                left: 6,
+                right: 6,
+                bottom: 6,
+                child: Semantics(
+                    liveRegion: true,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                          color: blush, borderRadius: BorderRadius.circular(6)),
+                      child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 6, vertical: 4),
+                          child: Text(
+                              product.stock <= 0
+                                  ? 'Sản phẩm vừa hết hàng'
+                                  : 'Đã đạt số lượng còn lại',
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                  fontSize: 11,
+                                  color: brand,
+                                  fontWeight: FontWeight.w600))),
+                    ))),
         ]),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(10, 10, 10, 8),
+        Expanded(
+            child: Padding(
+          padding: const EdgeInsets.fromLTRB(10, 6, 10, 6),
           child:
               Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             InkWell(
               onTap: () => pushProduct(context, shop, product),
-              child: Text(product.name,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                      fontSize: 14, height: 1.35, fontWeight: FontWeight.w600)),
+              child: SizedBox(
+                  height: titleHeight,
+                  child: Text(product.name,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: titleStyle)),
             ),
-            const SizedBox(height: 3),
-            Text(product.unit,
+            const SizedBox(height: 1),
+            Text(product.unit.isEmpty ? ' ' : product.unit,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
                 style: const TextStyle(fontSize: 12, color: Color(0xff76666c))),
-            const SizedBox(height: 8),
+            const SizedBox(height: 4),
             Text(vnd(product.price),
                 style: const TextStyle(
                     fontSize: 17, color: brand, fontWeight: FontWeight.w700)),
-            if (discounted)
-              Text(vnd(product.originalPrice),
-                  style: const TextStyle(
-                      fontSize: 12,
-                      color: Color(0xff76666c),
-                      decoration: TextDecoration.lineThrough)),
-            const SizedBox(height: 8),
+            Text(discounted ? vnd(product.originalPrice) : ' ',
+                style: const TextStyle(
+                    fontSize: 12,
+                    color: Color(0xff76666c),
+                    decoration: TextDecoration.lineThrough)),
+            const Spacer(),
+            const SizedBox(height: 4),
             if (product.stock <= 0 && (shop.cart[product.id] ?? 0) == 0)
               const SizedBox(
                   height: 44,
@@ -252,7 +308,7 @@ class ProductTile extends StatelessWidget {
             else
               QuantityControl(shop: shop, product: product),
           ]),
-        ),
+        )),
       ]),
     );
   }
@@ -277,6 +333,7 @@ class QuantityControl extends StatelessWidget {
                 : () => shop.setQuantity(product.id, 1),
             style: FilledButton.styleFrom(
               minimumSize: const Size(0, 44),
+              visualDensity: VisualDensity.standard,
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 9),
               backgroundColor: blush,
               foregroundColor: brand,
@@ -297,6 +354,8 @@ class QuantityControl extends StatelessWidget {
         ),
         child: Row(children: [
           IconButton(
+            constraints: const BoxConstraints.tightFor(width: 44, height: 44),
+            padding: EdgeInsets.zero,
             tooltip: 'Giảm số lượng',
             onPressed:
                 locked ? null : () => shop.setQuantity(product.id, qty - 1),
@@ -312,6 +371,8 @@ class QuantityControl extends StatelessWidget {
                     const TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
           )),
           IconButton(
+            constraints: const BoxConstraints.tightFor(width: 44, height: 44),
+            padding: EdgeInsets.zero,
             tooltip: qty >= product.stock
                 ? 'Đã đạt số lượng còn lại'
                 : 'Tăng số lượng',
@@ -322,15 +383,6 @@ class QuantityControl extends StatelessWidget {
           ),
         ]),
       ),
-      if (qty >= product.stock)
-        Padding(
-            padding: const EdgeInsets.only(top: 4),
-            child: Text(
-                product.stock == 0
-                    ? 'Sản phẩm vừa hết hàng'
-                    : 'Đã đạt số lượng còn lại',
-                style:
-                    const TextStyle(fontSize: 12, color: Color(0xff76666c)))),
     ]);
   }
 }
