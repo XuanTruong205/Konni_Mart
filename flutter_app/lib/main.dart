@@ -38,8 +38,11 @@ class _KonniMartState extends State<KonniMart> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed)
+    if (state == AppLifecycleState.resumed) {
       unawaited(widget.shop.checkPending());
+      unawaited(widget.shop.refresh());
+      unawaited(widget.shop.refreshHomeContext());
+    }
   }
 
   @override
@@ -66,7 +69,7 @@ class _KonniMartState extends State<KonniMart> with WidgetsBindingObserver {
             centerTitle: false,
             titleTextStyle: TextStyle(
               color: Color(0xff2d2528),
-              fontSize: 20,
+              fontSize: 18,
               fontWeight: FontWeight.w800,
             ),
           ),
@@ -140,15 +143,21 @@ class _StoreShellState extends State<StoreShell> {
           ][index];
           return Scaffold(
             appBar: AppBar(
+              toolbarHeight: 52,
               title: index == 0
                   ? Row(children: [
                       ClipOval(
                           child: Image.asset('assets/konni-mart-logo.jpg',
-                              width: 38, height: 38, fit: BoxFit.cover)),
+                              width: 34, height: 34, fit: BoxFit.cover)),
                       const SizedBox(width: 9),
-                      const Text('KONNI MART',
-                          style: TextStyle(
-                              color: brand, fontWeight: FontWeight.w800)),
+                      const Flexible(
+                          child: Text('KONNI MART',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                  fontSize: 18,
+                                  color: brand,
+                                  fontWeight: FontWeight.w800))),
                     ])
                   : Text(title),
               actions: [

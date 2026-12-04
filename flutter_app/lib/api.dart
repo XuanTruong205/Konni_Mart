@@ -283,7 +283,12 @@ class Catalog {
             .map((item) => Product.fromJson(item, base))
             .where((p) => p.id.isNotEmpty)
             .toList(),
-        categories = rows(json['categories']),
+        categories = rows(json['categories'])
+            .map((item) => <String, dynamic>{
+                  ...item,
+                  'image': imageUrl(item['image_url'] ?? item['image'], base),
+                })
+            .toList(),
         promotions = rows(json['promotions']),
         cms = object(object(json['cms'])['content_json'] ?? json['storefront']),
         delivery = object(json['delivery']),
@@ -292,12 +297,13 @@ class Catalog {
         branchId = str(object(json['branch'])['id'] ?? json['branchId']),
         supportPhone = str(object(json['branch'])['supportPhone'] ??
             object(json['delivery'])['supportPhone']),
+        pauseReason = str(object(json['branch'])['pauseReason']),
         acceptingOrders = object(json['branch'])['acceptingNewOrders'] != false;
   final List<Product> products;
   final List<Json> categories, promotions, deliveryZones;
   final Json cms, delivery;
   final List<String> areas;
-  final String branchId, supportPhone;
+  final String branchId, supportPhone, pauseReason;
   final bool acceptingOrders;
 
   bool matchesDeliveryArea(String address, String zoneName,

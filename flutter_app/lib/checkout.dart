@@ -128,6 +128,19 @@ class _CheckoutPageState extends State<CheckoutPage> {
     }
     if (mounted && scheduled) await _run(_loadAreas);
     if (!mounted) return;
+    final preferred = shop.deliveryPreference;
+    if (area == null && preferred != null) {
+      final candidate =
+          scheduled ? str(preferred['id']) : str(preferred['name']);
+      final matchesAddress = !validAddress ||
+          shop.catalog?.matchesDeliveryArea(
+                  address.text, str(preferred['name']),
+                  requireHint: true) ==
+              true;
+      if (matchesAddress &&
+          _areaOptions.any((option) => option.$1 == candidate))
+        area = candidate;
+    }
     setState(() => _initializing = false);
     _queuePreparation(immediate: true);
   }

@@ -11,6 +11,87 @@ class Shop extends ChangeNotifier {
   final StoreApi api;
 
   Catalog? catalog;
+  String lastSearchQuery = '';
+
+  void rememberSearchQuery(String value) {
+    lastSearchQuery = value;
+    notifyListeners();
+  }
+
+  Json? _deliveryPreference;
+  List<Json> recentOrders = [];
+  String? homeHistoryError;
+  int _homeRevision = 0;
+  bool _homeLoading = false;
+
+  Json? get deliveryPreference {
+    final preference = _deliveryPreference;
+    final current = catalog;
+    if (preference == null ||
+        current == null ||
+        preference['branch'] != current.branchId) return null;
+    return current.deliveryZones
+        .where((zone) =>
+            zone['active'] != false &&
+            (str(zone['id']).isNotEmpty
+                ? zone['id'] == preference['id']
+                : zone['name'] == preference['name']))
+        .firstOrNull;
+  }
+
+  String get _deliveryPreferenceKey =>
+      'konni.delivery-area.${Uri.parse(api.base).authority}';
+
+  Future<void> selectDeliveryArea(Json zone) async {
+    final current = catalog;
+    if (current == null ||
+        !current.deliveryZones.any((item) =>
+            item['active'] != false &&
+            item['id'] == zone['id'] &&
+            item['name'] == zone['name'])) {
+      throw const ApiError('Khu vực này vừa thay đổi. Hãy tải lại danh mục.');
+    }
+    final preference = <String, dynamic>{
+      'id': zone['id'],
+      'name': zone['name'],
+      'branch': current.branchId
+    };
+    final saved = await _preferences?.setString(
+        _deliveryPreferenceKey, jsonEncode(preference));
+    if (saved != true)
+      throw const ApiError('Chưa lưu được khu vực. Hãy thử lại.');
+    _deliveryPreference = preference;
+    notifyListeners();
+  }
+
+  Future<void> refreshHomeContext() async {
+    if (_homeLoading || restoring) return;
+    _homeLoading = true;
+    final revision = _homeRevision;
+    try {
+      final owner = await api.sessionFingerprint(create: false);
+      final result = await api.orders();
+      final currentOwner = await api.sessionFingerprint(create: false);
+      if (revision != _homeRevision || owner != currentOwner) return;
+      recentOrders = result;
+      homeHistoryError = null;
+    } on ApiError catch (error) {
+      if (revision != _homeRevision) return;
+      if (error.code == 'ORDER_SESSION_UNAVAILABLE') {
+        recentOrders = [];
+        homeHistoryError = null;
+      } else {
+        homeHistoryError = 'Chưa cập nhật được đơn hàng. Chạm để thử lại.';
+      }
+    } catch (_) {
+      if (revision == _homeRevision)
+        homeHistoryError = 'Chưa cập nhật được đơn hàng. Chạm để thử lại.';
+    } finally {
+      _homeLoading = false;
+      notifyListeners();
+    }
+  }
+
   bool loading = false;
   String? error;
   final Map<String, int> cart = {};
@@ -77,6 +158,9 @@ class Shop extends ChangeNotifier {
           (_preferences?.getStringList('konni.cart-unchecked') ?? [])
               .where(cart.containsKey));
       coupon = _preferences?.getString('konni.coupon') ?? '';
+      final savedArea = _preferences?.getString(_deliveryPreferenceKey);
+      if (savedArea != null)
+        _deliveryPreference = object(jsonDecode(savedArea));
     } catch (_) {
       // A corrupted local preference must not prevent public catalog access.
     }
@@ -109,6 +193,25 @@ class Shop extends ChangeNotifier {
     }
     restoring = false;
     await Future.wait([refresh(), checkPending()]);
+    if (_deliveryPreference == null) {
+      try {
+        final saved = await api.storage.read(key: 'konni.saved-recipient');
+        if (saved != null) {
+          final recipient = object(jsonDecode(saved));
+          final zone = catalog?.deliveryZones
+              .where((item) =>
+                  item['id'] == recipient['area'] ||
+                  item['name'] == recipient['area'])
+              .firstOrNull;
+          if (zone != null && recipient['branch'] == catalog?.branchId) {
+            _deliveryPreference = {...zone, 'branch': recipient['branch']};
+            notifyListeners();
+          }
+        }
+      } catch (_) {
+        // Public browsing remains available when optional saved information cannot be read.
+      }
+    }
   }
 
   Future<void> checkPending() async {
@@ -162,7 +265,8 @@ class Shop extends ChangeNotifier {
   }
 
   Future<void> setQuantity(String id, int quantity) async {
-    if (pending != null || ordering || restoring) return;
+    if (checkoutLocked) return;
+    if (quantity > (cart[id] ?? 0) && catalog?.acceptingOrders != true) return;
     final limit = product(id)?.stock ?? 0;
     if (quantity <= 0) {
       cart.remove(id);
@@ -188,11 +292,15 @@ class Shop extends ChangeNotifier {
   }
 
   Future<int> addRebuy(List<Json> lines) async {
-    if (pending != null || ordering) {
+    if (checkoutLocked) {
       throw const ApiError('Hãy kiểm tra đơn đang gửi trước khi mua lại.');
     }
     await refresh();
     if (error != null) throw ApiError(error!);
+    if (catalog?.acceptingOrders != true) {
+      throw const ApiError('Cửa hàng đang tạm ngưng nhận đơn mới.',
+          code: 'BRANCH_PAUSED');
+    }
     var added = 0;
     for (final line in lines) {
       final id = str(line['productId'] ?? line['product_id']);
@@ -365,7 +473,13 @@ class Shop extends ChangeNotifier {
       throw const ApiError(
           'Cần xử lý yêu cầu đặt hàng đang chờ trước khi xóa dữ liệu.');
     }
+    _homeRevision++;
     await api.resetSession();
+    recentOrders = [];
+    homeHistoryError = null;
+    _deliveryPreference = null;
+    lastSearchQuery = '';
+    await _preferences?.remove(_deliveryPreferenceKey);
     await api.storage.delete(key: 'konni.saved-recipient');
     checkoutDraft = null;
     lastOrder = null;
