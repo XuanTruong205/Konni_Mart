@@ -119,12 +119,10 @@ class StoreShell extends StatefulWidget {
 
 class _StoreShellState extends State<StoreShell> {
   int index = 0;
-  String category = '';
-  bool sale = false;
+  final catalogState = CatalogBrowseState();
 
   void browse({String categoryId = '', bool offers = false}) => setState(() {
-        category = categoryId;
-        sale = offers;
+        catalogState.open(category: categoryId, sale: offers);
         index = 1;
       });
 
@@ -176,10 +174,9 @@ class _StoreShellState extends State<StoreShell> {
                 child: switch (index) {
                   0 => HomePage(shop: shop, onBrowse: browse),
                   1 => CatalogPage(
-                      key: ValueKey('$category:$sale'),
+                      key: ValueKey(catalogState.revision),
                       shop: shop,
-                      initialCategory: category,
-                      initialSale: sale),
+                      state: catalogState),
                   2 => CartPage(shop: shop, browse: browse),
                   3 => shop.restoring
                       ? const Center(child: CircularProgressIndicator())
@@ -194,8 +191,7 @@ class _StoreShellState extends State<StoreShell> {
             bottomNavigationBar: NavigationBar(
               height: 66,
               selectedIndex: index,
-              onDestinationSelected: (value) =>
-                  value == 1 ? browse() : setState(() => index = value),
+              onDestinationSelected: (value) => setState(() => index = value),
               destinations: [
                 const NavigationDestination(
                     icon: Icon(Icons.home_outlined), label: 'Trang chủ'),

@@ -8,10 +8,14 @@ import 'purchase_ui.dart';
 import 'shop.dart';
 
 export 'home.dart' show HomePage;
+export 'catalog_page.dart' show CatalogPage;
+export 'catalog_state.dart';
 
 class BrowseSearch extends StatelessWidget {
-  const BrowseSearch({super.key, required this.shop});
+  const BrowseSearch(
+      {super.key, required this.shop, this.label = 'Tìm sản phẩm'});
   final Shop shop;
+  final String label;
 
   @override
   Widget build(BuildContext context) => Material(
@@ -34,7 +38,7 @@ class BrowseSearch extends StatelessWidget {
               Expanded(
                   child: Text(
                       shop.lastSearchQuery.isEmpty
-                          ? 'Tìm sản phẩm'
+                          ? label
                           : shop.lastSearchQuery,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
@@ -718,109 +722,6 @@ class ProductSearch extends SearchDelegate<void> {
             ),
         ],
       );
-}
-
-class CatalogPage extends StatefulWidget {
-  const CatalogPage(
-      {super.key,
-      required this.shop,
-      required this.initialCategory,
-      required this.initialSale});
-  final Shop shop;
-  final String initialCategory;
-  final bool initialSale;
-  @override
-  State<CatalogPage> createState() => _CatalogPageState();
-}
-
-class _CatalogPageState extends State<CatalogPage> {
-  late String category = widget.initialCategory;
-  late bool sale = widget.initialSale;
-  bool inStock = false;
-  int sort = 0;
-
-  @override
-  Widget build(BuildContext context) {
-    final shop = widget.shop;
-    if (shop.catalog == null) return CatalogAvailability(shop: shop);
-    final products = shop.products
-        .where((p) =>
-            (category.isEmpty || p.categoryId == category) &&
-            (!sale || p.originalPrice > p.price) &&
-            (!inStock || p.stock > 0))
-        .toList();
-    if (sort != 0) products.sort((a, b) => sort * a.price.compareTo(b.price));
-    return RefreshIndicator(
-        onRefresh: shop.refresh,
-        child: ListView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.all(16),
-          children: [
-            BrowseSearch(shop: shop),
-            const SizedBox(height: 12),
-            SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(children: [
-                  ChoiceChip(
-                      label: const Text('Tất cả'),
-                      selected: category.isEmpty,
-                      onSelected: (_) => setState(() => category = '')),
-                  for (final item in shop.catalog!.categories)
-                    Padding(
-                        padding: const EdgeInsets.only(left: 7),
-                        child: ChoiceChip(
-                          selected: category == item['id'],
-                          label: Text(str(item['name'])),
-                          onSelected: (_) =>
-                              setState(() => category = str(item['id'])),
-                        )),
-                ])),
-            Wrap(
-                spacing: 7,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  FilterChip(
-                      label: const Text('Ưu đãi'),
-                      selected: sale,
-                      onSelected: (value) => setState(() => sale = value)),
-                  FilterChip(
-                      label: const Text('Còn hàng'),
-                      selected: inStock,
-                      onSelected: (value) => setState(() => inStock = value)),
-                  DropdownButton<int>(
-                      value: sort,
-                      onChanged: (value) => setState(() => sort = value ?? 0),
-                      items: const [
-                        DropdownMenuItem(value: 0, child: Text('Mặc định')),
-                        DropdownMenuItem(value: 1, child: Text('Giá tăng dần')),
-                        DropdownMenuItem(
-                            value: -1, child: Text('Giá giảm dần')),
-                      ]),
-                ]),
-            const SizedBox(height: 8),
-            if (products.isNotEmpty) ...[
-              Text('${products.length} sản phẩm',
-                  style: Theme.of(context).textTheme.labelLarge),
-              const SizedBox(height: 8),
-            ],
-            if (products.isEmpty)
-              PurchaseEmpty(
-                'Không có sản phẩm phù hợp với bộ lọc.',
-                icon: Icons.filter_alt_off_outlined,
-                action: TextButton(
-                  onPressed: () => setState(() {
-                    category = '';
-                    sale = false;
-                    inStock = false;
-                    sort = 0;
-                  }),
-                  child: const Text('Xóa bộ lọc'),
-                ),
-              ),
-            ProductGrid(products: products, shop: shop),
-          ],
-        ));
-  }
 }
 
 class FavoritesPage extends StatelessWidget {
