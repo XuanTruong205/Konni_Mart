@@ -44,6 +44,7 @@ export function createApp(pool) {
   });
 
   app.get('/api/v1/catalog', async (req, res, next) => {
+    res.set('Cache-Control', 'no-store');
     try {
       const branchResult = req.query.branch_id
         ? await pool.query('SELECT * FROM public.branches WHERE id = $1 AND active = true', [req.query.branch_id])
@@ -54,14 +55,14 @@ export function createApp(pool) {
       }
       const branch = branchResult.rows[0];
 
-      const [configRes, categoriesRes, productsRes, zonesRes, slotsRes, cmsRes] = await Promise.all([
+      const [configRes, categoriesRes, productsRes, promosRes, zonesRes, slotsRes, cmsRes] = await Promise.all([
         pool.query('SELECT * FROM public.branch_operational_configs WHERE branch_id = $1', [branch.id]),
         pool.query('SELECT * FROM public.categories WHERE active = true ORDER BY sort_order ASC'),
         pool.query(
           `SELECT
              p.id, p.product_group_id, p.sku_code, p.category_id, p.name, p.brand, p.origin,
              p.unit_label, p.sale_mode, p.price_per_kg_vnd, p.estimated_weight_grams,
-             p.storage_mode, p.substitution_policy, p.image_url, p.description, p.tags,
+             p.storage_mode, p.substitution_policy, p.image_url, p.description, p.tags, p.rating_avg,
              COALESCE(bp.promo_price_vnd, bp.regular_price_vnd, p.base_price_vnd) AS price_vnd,
              p.compare_at_price_vnd,
              bp.online_available_qty AS stock
@@ -69,6 +70,18 @@ export function createApp(pool) {
            JOIN public.branch_products bp ON bp.product_id = p.id AND bp.branch_id = $1
            WHERE p.active = true AND bp.is_selling = true
            ORDER BY p.category_id, p.name ASC`,
+          [branch.id]
+        ),
+        pool.query(
+          `SELECT
+             code, title, promo_type AS type, percent_off AS percent,
+             fixed_amount_vnd AS "fixedAmount", min_subtotal_vnd AS minimum, max_discount_vnd AS maximum
+           FROM public.promotions
+           WHERE active = true
+             AND (starts_at IS NULL OR starts_at <= now())
+             AND (expires_at IS NULL OR expires_at > now())
+             AND (applicable_branch_ids IS NULL OR $1 = ANY(applicable_branch_ids))
+           ORDER BY code ASC`,
           [branch.id]
         ),
         pool.query('SELECT * FROM public.delivery_zones WHERE branch_id = $1 AND active = true ORDER BY sort_order ASC', [branch.id]),
@@ -88,12 +101,15 @@ export function createApp(pool) {
         branch: {
           id: branch.id,
           name: branch.name,
+          address: branch.address,
           acceptingNewOrders: branch.accepting_new_orders,
+          pauseReason: branch.pause_reason || '',
           supportPhone: branch.support_phone,
         },
         thresholds: configRes.rows[0] || null,
         categories: categoriesRes.rows,
         products: productsRes.rows,
+        promotions: promosRes.rows,
         deliveryZones: zonesRes.rows,
         ...(scheduledDeliveryEnabled() && { delivery: { contractVersion: 1 } }),
         slotTemplates: slotsRes.rows,
@@ -113,7 +129,7 @@ export function createApp(pool) {
       }
       const { rows } = await pool.query(
         `SELECT
-           p.id, p.sku_code, p.name, p.unit_label, p.sale_mode,
+           p.id, p.sku_code, p.category_id, p.name, p.origin, p.image_url, p.unit_label, p.sale_mode,
            p.price_per_kg_vnd, p.estimated_weight_grams,
            COALESCE(bp.promo_price_vnd, bp.regular_price_vnd, p.base_price_vnd) AS price_vnd,
            bp.online_available_qty AS stock

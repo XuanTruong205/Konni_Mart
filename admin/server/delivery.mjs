@@ -17,12 +17,6 @@ function containsAddressPart(address, part) {
   return key !== '' && (' ' + address + ' ').includes(' ' + key + ' ');
 }
 
-export function addressMatchesZone(address, zone) {
-  const normalized = normalizeAddress(address);
-  const ward = normalizeAddress(zone.name.split(',')[0]).replace(/^(phuong|xa|thi tran) /, '');
-  return [ward, ...zone.ward_keywords].some((part) => containsAddressPart(normalized, part));
-}
-
 function serviceDate(offset) {
   return new Date(Date.now() + offset * 86400000).toLocaleDateString('en-CA', { timeZone: vnZone });
 }
@@ -102,7 +96,8 @@ export function mountDelivery(router, pool, wrap, resolveSession) {
       throw new DomainError('INVALID_RECIPIENT', 'Bổ sung số nhà, đường và phường của địa chỉ giao.', 400);
     }
     const normalized = normalizeAddress(address);
-    if (!addressMatchesZone(address, zone)) {
+    const ward = zone.name.split(',')[0];
+    if (![ward, ...zone.ward_keywords].some((part) => containsAddressPart(normalized, part))) {
       return res.json({ status: 'out_of_zone', message: 'Địa chỉ chưa khớp khu vực đã chọn. Hãy kiểm tra phường hoặc chọn lại khu vực.' });
     }
     const { rows: [verification] } = await pool.query(

@@ -1,7 +1,8 @@
 import { randomBytes, createHash } from 'node:crypto';
 import { Router } from 'express';
 import { withTransaction } from './db.mjs';
-import { addressMatchesZone, mountDelivery, releaseDeliverySlot, reserveDeliverySlot, scheduledDeliveryEnabled, validateDelivery } from './delivery.mjs';
+import { shippingQuote } from './shipping-quote.mjs';
+import { mountDelivery, releaseDeliverySlot, reserveDeliverySlot, scheduledDeliveryEnabled, validateDelivery } from './delivery.mjs';
 import {
   DomainError,
   reserveOnlineStock,
@@ -63,7 +64,7 @@ async function resolveBuyerSession(db, req, autoCreate = false) {
   return { ...rows[0], rawToken };
 }
 
-async function computeQuoteData(db, { branchId, items, promoCode, fulfillmentMethod = 'delivery', deliveryArea = '', delivery = null, deliveryAddress, lockStock = false }) {
+async function computeQuoteData(db, { branchId, items, promoCode, fulfillmentMethod = 'delivery', deliveryArea = '', delivery = null, lockStock = false }) {
   if (!Array.isArray(items) || items.length === 0 || items.length > 50) {
     throw new DomainError('EMPTY_CART', 'Giỏ hàng trống hoặc vượt số dòng cho phép.', 400);
   }
@@ -178,42 +179,15 @@ async function computeQuoteData(db, { branchId, items, promoCode, fulfillmentMet
     promoQualified = true;
   }
 
-  // Shipping fee from selected zone or branch default
-  let baseFee = 25000;
-  let freeShipThreshold = 300000;
-  let zoneId = null;
-  const { rows: zoneRows } = deliveryArea
-    ? await db.query(
-        'SELECT * FROM public.delivery_zones WHERE branch_id = $1 AND active = true AND name = $2 LIMIT 1',
-        [branchId, deliveryArea]
-      )
-    : await db.query(
-        'SELECT * FROM public.delivery_zones WHERE branch_id = $1 AND active = true ORDER BY sort_order ASC LIMIT 1',
-        [branchId]
-      );
-  const isPickup = fulfillmentMethod === 'counter_pickup';
-  const zone = zoneRows[0];
-  if (!isPickup && deliveryArea && !zone) {
-    throw new DomainError('DELIVERY_ZONE_UNAVAILABLE', 'Khu vực giao hàng đã thay đổi. Vui lòng chọn lại.', 409);
-  }
-  if (!isPickup && !delivery && zone && deliveryAddress !== undefined && !addressMatchesZone(deliveryAddress, zone)) {
-    throw new DomainError('ADDRESS_OUT_OF_ZONE', 'Địa chỉ chưa khớp khu vực giao đã chọn. Sửa địa chỉ, đổi khu vực hoặc chọn Nhận tại quầy.', 409);
-  }
-  if (!isPickup && zone && subtotal < zone.min_order_vnd) {
-    throw new DomainError(
-      'MIN_ORDER_NOT_MET',
-      'Đơn giao khu vực này cần thêm ' + (zone.min_order_vnd - subtotal).toLocaleString('vi-VN') + ' ₫ tiền hàng.',
-      409
-    );
-  }
-  if (zone && !isPickup) {
-    zoneId = zone.id;
-    baseFee = zoneRows[0].base_fee_vnd;
-    freeShipThreshold = zoneRows[0].free_ship_threshold_vnd;
-  }
-
-  const freeshipQualified = isPickup || freeshipFromPromo || subtotal >= freeShipThreshold;
-  const shipping = (freeshipQualified ? 0 : baseFee) + (delivery?.surchargeVnd ?? 0);
+  // Delivery always uses an explicitly selected active zone of this branch.
+  const { rows: [zone] } = await db.query(
+    'SELECT * FROM public.delivery_zones WHERE branch_id = $1 AND active = true AND name = $2 LIMIT 1',
+    [branchId, deliveryArea]
+  );
+  const { zoneId, freeshipQualified, shipping } = shippingQuote(zone, {
+    subtotal, fulfillmentMethod, freeShipping: freeshipFromPromo,
+    surcharge: delivery?.surchargeVnd ?? 0,
+  });
   const total = Math.max(subtotal - discount + shipping, 0);
 
   const fingerprint = sha256(
@@ -251,7 +225,7 @@ export async function loadFormattedOrder(db, orderId) {
   const o = orderRows[0];
   if (!o) throw new DomainError('ORDER_NOT_FOUND', 'Không tìm thấy đơn hàng.', 404);
 
-  const [linesRes, confRes, retRes, tktRes, histRes, zoneRes, shipmentsRes] = await Promise.all([
+  const [linesRes, confRes, retRes, tktRes, histRes, zoneRes] = await Promise.all([
     db.query('SELECT * FROM public.order_items WHERE order_id = $1 ORDER BY line_no ASC', [orderId]),
     db.query('SELECT * FROM public.order_customer_confirmations WHERE order_id = $1 ORDER BY created_at DESC', [orderId]),
     db.query(
@@ -267,8 +241,6 @@ export async function loadFormattedOrder(db, orderId) {
     o.delivery_zone_id
       ? db.query('SELECT name FROM public.delivery_zones WHERE id = $1', [o.delivery_zone_id])
       : Promise.resolve({ rows: [] }),
-    db.query(`SELECT external_carrier, external_tracking_code, status, handed_over_at, completed_at
-      FROM public.delivery_shipments WHERE order_id = $1 ORDER BY shipment_seq DESC`, [orderId]),
   ]);
 
   return {
@@ -387,16 +359,8 @@ export async function loadFormattedOrder(db, orderId) {
       createdAt: t.created_at,
       updatedAt: t.updated_at,
     })),
-    shipments: shipmentsRes.rows.map((item) => ({
-      carrier: item.external_carrier,
-      trackingCode: item.external_tracking_code,
-      status: item.status,
-      handedOverAt: item.handed_over_at,
-      completedAt: item.completed_at,
-    })),
     history: histRes.rows.map((h) => ({
       status: h.to_order_status,
-      fulfillment: h.to_fulfillment_status,
       at: h.created_at,
       actor: h.actor_type,
       reason: h.reason || undefined,
@@ -435,21 +399,88 @@ export function storefrontRouter(pool) {
     })
   );
 
-  // Retrieve one order within the original buyer session
+  // 2. Verify / bind Zalo identity to session
+  router.post(
+    '/auth/zalo-verify',
+    wrap(async (req, res) => {
+      const session = await resolveBuyerSession(pool, req, true);
+      const displayName = String(req.body?.displayName || 'Khách Zalo').trim().slice(0, 100);
+      const zaloId = String(req.body?.zaloUserId || req.body?.zaloAccessToken || `zalo-${session.id}`).trim();
+      const avatar = req.body?.avatar ? String(req.body.avatar) : null;
+
+      const customer = await withTransaction(pool, async (db) => {
+        const { rows } = await db.query(
+          `INSERT INTO public.customers (zalo_user_id, full_name, avatar_url)
+           VALUES ($1, $2, $3)
+           ON CONFLICT (zalo_user_id) DO UPDATE SET
+             full_name = EXCLUDED.full_name,
+             avatar_url = COALESCE(EXCLUDED.avatar_url, public.customers.avatar_url),
+             updated_at = now()
+           RETURNING id, full_name, avatar_url`,
+          [zaloId, displayName, avatar]
+        );
+        const cust = rows[0];
+        await db.query(
+          `INSERT INTO public.loyalty_accounts (customer_id, tier_id, points_balance, lifetime_spent_vnd)
+           VALUES ($1, 'member', 0, 0)
+           ON CONFLICT (customer_id) DO NOTHING`,
+          [cust.id]
+        );
+        await db.query('UPDATE public.customer_sessions SET customer_id = $1 WHERE id = $2', [cust.id, session.id]);
+        return cust;
+      });
+
+      res.json({
+        customerId: customer.id,
+        name: customer.full_name,
+        avatar: customer.avatar_url,
+      });
+    })
+  );
+
+  // 3. Explicit guest-session order claiming
+  router.post(
+    '/sessions/claim-guest-orders',
+    wrap(async (req, res) => {
+      const session = await resolveBuyerSession(pool, req, false);
+      if (!session.customer_id) {
+        throw new DomainError('ACCOUNT_NOT_VERIFIED', 'Cần xác minh tài khoản Zalo trước khi liên kết đơn.', 400);
+      }
+      const claimedCount = await withTransaction(pool, async (db) => {
+        const { rows } = await db.query(
+          `UPDATE public.orders
+           SET buyer_customer_id = $1, updated_at = now()
+           WHERE buyer_session_id = $2 AND buyer_customer_id IS NULL
+           RETURNING id`,
+          [session.customer_id, session.id]
+        );
+        for (const r of rows) {
+          await db.query(
+            `INSERT INTO public.session_order_claims (buyer_session_id, customer_id, order_id)
+             VALUES ($1, $2, $3)
+             ON CONFLICT (order_id) DO NOTHING`,
+            [session.id, session.customer_id, r.id]
+          );
+        }
+        return rows.length;
+      });
+      res.json({ claimedCount });
+    })
+  );
+
+  // 4. Lost-session single order lookup
   router.post(
     '/orders/lookup-verify',
     wrap(async (req, res) => {
-      const session = await resolveBuyerSession(pool, req, false);
       const orderId = String(req.body?.orderId || '').trim().toUpperCase();
       const phone = normalizeVnPhone(req.body?.recipientPhone || '');
       if (!/^KM\d{6}-\d+$/.test(orderId) || !/^0[35789]\d{8}$/.test(phone)) {
         throw new DomainError('INVALID_LOOKUP', 'Nhập đúng mã đơn KM... và số điện thoại 10 chữ số.', 400);
       }
-      const { rows } = await pool.query('SELECT id, buyer_session_id, buyer_customer_id, recipient_phone FROM public.orders WHERE id = $1', [orderId]);
+      const { rows } = await pool.query('SELECT id, recipient_phone FROM public.orders WHERE id = $1', [orderId]);
       if (!rows[0] || normalizeVnPhone(rows[0].recipient_phone) !== phone) {
         throw new DomainError('ORDER_NOT_FOUND', 'Không tìm thấy đơn khớp thông tin xác minh.', 404);
       }
-      assertBuyerOwnsOrder(rows[0], session);
       res.json({ order: await loadFormattedOrder(pool, orderId) });
     })
   );
@@ -531,7 +562,13 @@ export function storefrontRouter(pool) {
       const session = await resolveBuyerSession(pool, req, true);
       const branch = await resolveDefaultBranch(pool, req.body?.branchId);
       if (!branch.accepting_new_orders) {
-        throw new DomainError('BRANCH_PAUSED', 'Cửa hàng đang tạm ngưng nhận đơn mới.', 409);
+        throw new DomainError(
+          'BRANCH_PAUSED',
+          branch.pause_reason
+            ? `Cửa hàng đang tạm ngưng nhận đơn: ${branch.pause_reason}`
+            : 'Cửa hàng đang tạm ngưng nhận đơn mới.',
+          409
+        );
       }
 
       const fulfillmentMethod = req.body?.fulfillmentMethod === 'counter_pickup' ? 'counter_pickup' : 'delivery';
@@ -544,7 +581,6 @@ export function storefrontRouter(pool) {
         promoCode: req.body?.promoCode ?? req.body?.coupon ?? '',
         fulfillmentMethod,
         deliveryArea: delivery?.areaName ?? req.body?.deliveryArea ?? '',
-        deliveryAddress: req.body?.deliveryAddress,
         delivery,
       });
 
@@ -691,7 +727,13 @@ export function storefrontRouter(pool) {
 
         const branch = await resolveDefaultBranch(db, req.body?.branchId);
         if (!branch.accepting_new_orders) {
-          throw new DomainError('BRANCH_PAUSED', 'Cửa hàng đang tạm ngưng nhận đơn mới.', 409);
+          throw new DomainError(
+            'BRANCH_PAUSED',
+            branch.pause_reason
+              ? `Cửa hàng đang tạm ngưng nhận đơn: ${branch.pause_reason}`
+              : 'Cửa hàng đang tạm ngưng nhận đơn mới.',
+            409
+          );
         }
 
         const cfgRes = await db.query(
@@ -709,7 +751,6 @@ export function storefrontRouter(pool) {
           promoCode: req.body?.promoCode ?? req.body?.coupon ?? '',
           fulfillmentMethod,
           deliveryArea: delivery?.areaName ?? req.body?.deliveryArea ?? '',
-          deliveryAddress: address,
           delivery,
           lockStock: true,
         });
@@ -1184,37 +1225,6 @@ export function storefrontRouter(pool) {
 
   // 12. Rebuy Preview & Support / Tickets / Returns / Reviews
   router.post(
-    '/orders/:id/confirm-receipt',
-    wrap(async (req, res) => {
-      const session = await resolveBuyerSession(pool, req, false);
-      const id = req.params.id;
-      await withTransaction(pool, async (db) => {
-        const { rows: [order] } = await db.query(
-          'SELECT * FROM public.orders WHERE id = $1 FOR UPDATE', [id]
-        );
-        if (!order) throw new DomainError('ORDER_NOT_FOUND', 'Không tìm thấy đơn hàng.', 404);
-        assertBuyerOwnsOrder(order, session);
-        if (order.order_status === 'completed') return;
-        if (order.fulfillment_status !== 'delivered' || order.order_status !== 'confirmed') {
-          throw new DomainError('ORDER_NOT_DELIVERED', 'Chỉ xác nhận sau khi cửa hàng ghi nhận đã giao.', 409);
-        }
-        await db.query(
-          `UPDATE public.orders SET order_status = 'completed', completed_at = now(),
-             updated_at = now(), version = version + 1 WHERE id = $1`, [id]
-        );
-        await db.query(
-          `INSERT INTO public.order_status_history (
-             order_id, from_order_status, to_order_status, from_fulfillment_status,
-             to_fulfillment_status, actor_type, actor_label, reason
-           ) VALUES ($1, 'confirmed', 'completed', 'delivered', 'delivered',
-                     'customer', 'Khách hàng', 'Khách xác nhận đã nhận hàng')`, [id]
-        );
-      });
-      res.json(await loadFormattedOrder(pool, id));
-    })
-  );
-
-  router.post(
     '/orders/:id/rebuy-preview',
     wrap(async (req, res) => {
       const session = await resolveBuyerSession(pool, req, false);
@@ -1343,7 +1353,7 @@ export function storefrontRouter(pool) {
       const order = rows[0];
       if (!order) throw new DomainError('ORDER_NOT_FOUND', 'Không tìm thấy đơn hàng.', 404);
       assertBuyerOwnsOrder(order, session);
-      if (order.order_status !== 'completed' && order.fulfillment_status !== 'delivered') {
+      if (order.order_status !== 'completed') {
         throw new DomainError('ORDER_NOT_COMPLETED', 'Chỉ mở yêu cầu đổi trả cho đơn đã giao.', 409);
       }
 
@@ -1388,12 +1398,6 @@ export function storefrontRouter(pool) {
           const qty = Number(it.claimedQty || 0);
           if (!line || !Number.isInteger(qty) || qty < 1 || qty > line.fulfilled_qty - line.refunded_qty) {
             throw new DomainError('RETURN_QTY_EXCEEDED', 'Số lượng yêu cầu hoàn vượt quá số lượng đã giao còn lại.', 409);
-          }
-          const { rows: [open] } = await db.query(`SELECT COALESCE(SUM(i.claimed_qty),0)::int AS quantity
-             FROM public.order_return_items i JOIN public.order_returns r ON r.id=i.return_id
-             WHERE i.order_item_id=$1 AND r.status IN ('pending', 'approved', 'awaiting_second_approver')`, [line.id]);
-          if (qty + open.quantity > line.fulfilled_qty - line.refunded_qty) {
-            throw new DomainError('RETURN_QTY_EXCEEDED', 'Một phần số lượng đang có yêu cầu đổi trả. Hãy kiểm tra lại.', 409);
           }
           await db.query(
             `INSERT INTO public.order_return_items (return_id, order_item_id, claimed_qty)

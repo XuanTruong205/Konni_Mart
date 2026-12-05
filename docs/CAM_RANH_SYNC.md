@@ -36,3 +36,7 @@ Thêm từng SKU thật theo đúng quy cách; kiểm tra giá/tồn, ảnh, nh�
 - scripts/refine-brand-name.mjs chỉ tạo revision mới để rút tên hiển thị, giữ các thiết lập khác và ghi audit.
 - Khôi phục CMS qua phiên bản trước trong Admin khi cần; không tự bật lại hàng mẫu. Tồn, đơn và lô không bị xóa.
 - Test PostgreSQL chỉ dùng rollback hoặc fixture được dọn; không dùng đơn thật để nghiệm thu.
+
+## Nghiệm thu mã nguồn hợp nhất
+
+Bản Admin/backend commit 4ca1874 cùng các commit Admin trước đó được bảo toàn trong admin/; lịch sử App 3879737 giữ ở gốc. Check và build tại admin/ đạt sau npm ci; npm test đạt 10/10 ca, suite checkout trên PostgreSQL cách ly vẫn chưa chạy. Hai dòng trắng/whitespace kế thừa được chuẩn hóa, không thay nghiệp vụ. Không chạy lại migration hoặc script apply cấu hình trong bước hợp nhất. Cấu trúc và quy tắc push xem [REPOSITORY_LAYOUT.md](REPOSITORY_LAYOUT.md).

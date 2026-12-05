@@ -1,8 +1,8 @@
 import { createApp } from '../server/app.mjs';
 import { createPool } from '../server/db.mjs';
 
-const readRoutes = /^(?:products\/(?:suggest|[a-z0-9_-]+\/reviews)|policies|delivery\/(?:areas|slots)|orders(?:\/KM[0-9-]+(?:\/support)?)?|order-requests\/[a-zA-Z0-9_-]+)$/;
-const writeRoutes = /^(?:sessions\/bootstrap|checkout\/quote|delivery\/verify-address|orders\/lookup-verify|orders(?:\/KM[0-9-]+\/(?:cancel|confirm-receipt|rebuy-preview|tickets|returns|reviews|confirmations\/[a-zA-Z0-9_-]+\/respond))?)$/;
+const readRoutes = /^(?:system\/health|loyalty\/me|products\/(?:suggest|[a-z0-9_-]+\/reviews)|policies|delivery\/(?:areas|slots)|orders(?:\/KM[0-9-]+(?:\/support)?)?|order-requests\/[a-zA-Z0-9_-]+)$/;
+const writeRoutes = /^(?:sessions\/(?:bootstrap|claim-guest-orders)|auth\/zalo-verify|checkout\/quote|delivery\/verify-address|orders\/lookup-verify|orders(?:\/KM[0-9-]+\/(?:cancel|rebuy-preview|tickets|returns|reviews|confirmations\/[a-zA-Z0-9_-]+\/respond))?)$/;
 let app;
 
 export default function storefront(req, res) {

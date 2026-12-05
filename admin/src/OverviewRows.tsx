@@ -1,20 +1,118 @@
-import { formatAdminCell } from './admin-format';
-import React,{useEffect,useState} from 'react';
+import React, { useEffect, useState } from 'react';
+import {
+  adminFieldLabels,
+  formatAdminCell,
+  getStatusTone,
+  isCodeField,
+  isNumericField,
+} from './admin-format';
 
-const labels:Record<string,string>={id:'Mã',order_id:'Đơn hàng',subject:'Nội dung',category:'Loại yêu cầu',priority:'Ưu tiên',status:'Trạng thái',actor_label:'Nhân viên',action:'Thao tác',target_type:'Đối tượng',created_at:'Thời gian',batch_code:'Lô',product_id:'Sản phẩm',remaining_qty:'Còn lại',expires_at:'Hạn dùng'};
-export function OverviewRows({title,path,token,branch,open}:{title:string;path:string;token:string;branch:string;open:()=>void}) {
-  const [rows,setRows]=useState<Record<string,unknown>[]>();
-  const [error,setError]=useState(false);
-  const [revision,setRevision]=useState(0);
-  useEffect(()=>{
-    const controller=new AbortController();
-    setRows(undefined);setError(false);
-    fetch('/api/v1/admin/'+path+'?branch_id='+encodeURIComponent(branch),{headers:{Authorization:'Bearer '+token},signal:controller.signal})
-      .then(async response=>{if(!response.ok)throw new Error();const data=await response.json();if(!Array.isArray(data.items))throw new Error();if(!controller.signal.aborted)setRows(data.items.slice(0,4));})
-      .catch(()=>{if(!controller.signal.aborted)setError(true);});
-    return ()=>controller.abort();
-  },[path,branch,token,revision]);
-  return <section className="card"><div className="row"><h2>{title}</h2><button onClick={open}>Xem danh sách</button></div>
-    {error?<p role="alert">Chưa tải được dữ liệu hoặc bạn chưa có quyền xem. <button onClick={()=>setRevision(v=>v+1)}>Thử lại</button></p>:!rows?<p>Đang tải…</p>:!rows.length?<div className="overview-empty">Chưa có bản ghi trong chi nhánh này.</div>:<div className="table-scroll"><table><thead><tr>{Object.keys(rows[0]).map(k=><th key={k}>{labels[k]??k}</th>)}</tr></thead><tbody>{rows.map((row,i)=><tr key={i}>{Object.entries(row).map(([k,v])=><td key={k}>{formatAdminCell(k,v)}</td>)}</tr>)}</tbody></table></div>}
-  </section>;
+export function OverviewRows({
+  title,
+  subtitle,
+  path,
+  token,
+  branch,
+  open,
+}: {
+  title: string;
+  subtitle?: string;
+  path: string;
+  token: string;
+  branch: string;
+  open: () => void;
+}) {
+  const [rows, setRows] = useState<Record<string, unknown>[]>();
+  const [error, setError] = useState(false);
+  const [revision, setRevision] = useState(0);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    setRows(undefined);
+    setError(false);
+    fetch('/api/v1/admin/' + path + '?branch_id=' + encodeURIComponent(branch), {
+      headers: { Authorization: 'Bearer ' + token },
+      signal: controller.signal,
+    })
+      .then(async (response) => {
+        if (!response.ok) throw new Error();
+        const data = await response.json();
+        if (!Array.isArray(data.items)) throw new Error();
+        if (!controller.signal.aborted) setRows(data.items.slice(0, 5));
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setError(true);
+      });
+    return () => controller.abort();
+  }, [path, branch, token, revision]);
+
+  return (
+    <section className="card feed-card">
+      <div className="panel-heading">
+        <div>
+          <h2>{title}</h2>
+          {subtitle && <p>{subtitle}</p>}
+        </div>
+        <button className="button sm subtle" onClick={open}>
+          Mở danh sách
+        </button>
+      </div>
+
+      {error ? (
+        <div className="empty-state" role="alert">
+          Không tải được dữ liệu hoặc tài khoản chưa được phân quyền mục này.{' '}
+          <button className="text-button" onClick={() => setRevision((v) => v + 1)}>
+            Thử lại
+          </button>
+        </div>
+      ) : !rows ? (
+        <div className="skeleton-stack" aria-label="Đang tải dữ liệu">
+          <div className="skeleton-line" />
+          <div className="skeleton-line" />
+          <div className="skeleton-line" />
+        </div>
+      ) : !rows.length ? (
+        <div className="overview-empty">Chưa phát sinh bản ghi tại chi nhánh này.</div>
+      ) : (
+        <div className="table-scroll">
+          <table>
+            <thead>
+              <tr>
+                {Object.keys(rows[0]).map((k) => (
+                  <th
+                    key={k}
+                    className={isNumericField(k, rows[0][k]) ? 'numeric' : undefined}
+                  >
+                    {adminFieldLabels[k] ?? k}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((row, i) => (
+                <tr key={i} className="clickable-row" onClick={open}>
+                  {Object.entries(row).map(([k, v]) => {
+                    const tone = getStatusTone(k, v);
+                    const formatted = formatAdminCell(k, v);
+                    const numeric = isNumericField(k, v);
+                    return (
+                      <td key={k} className={numeric ? 'numeric' : undefined}>
+                        {tone ? (
+                          <span className={`status-pill ${tone}`}>{formatted}</span>
+                        ) : isCodeField(k) ? (
+                          <span className="code-cell">{formatted}</span>
+                        ) : (
+                          formatted
+                        )}
+                      </td>
+                    );
+                  })}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  );
 }

@@ -12,3 +12,6 @@
 - [ ] Nghiệm thu trên iPhone vật lý và đặt đơn bằng SKU thật trên môi trường phù hợp.
 
 Chi tiết lệnh kiểm tra, migration chỉ đọc, đường dẫn Admin và giới hạn: [CAM_RANH_SYNC.md](../../docs/CAM_RANH_SYNC.md).
+
+- [x] Đối chiếu 76 file, sao lưu 44 file admin cũ và hợp nhất mã Admin/backend vào admin/; giữ lịch sử hai checkout.
+- [x] Backend tại admin/: npm ci, check và build đạt; npm test đạt 10/10 (suite checkout staging chưa chạy). Chuẩn bị commit hợp nhất và xác nhận remote sau push.

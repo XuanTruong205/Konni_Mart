@@ -6,3 +6,7 @@
 - Kiểm tra: unit phí/giao; PostgreSQL transaction rollback cho script và bất biến tồn; Flutter widget test nội dung CMS/config thay đổi, danh mục rỗng, không mạng; hồi quy checkout. Browser chỉ đọc public API, chặn toàn bộ request ghi.
 - Xuất bản: kiểm chứng trước apply data/deploy, đối chiếu live catalog; build Flutter và thay thư mục build của preview hiện tại, giữ Expo/tunnel đang hoạt động.
 - Rollback: CMS dùng revision trước. Archive SKU bảo toàn các bản ghi và trạng thái cũ trong audit; không dùng restore tự động để bật lại hàng mẫu. Code revert commit nếu cần. Không lưu bí mật vào artifact/log/commit.
+
+## Tích hợp Git sau triển khai
+
+Hai checkout cùng remote codex được hợp nhất lịch sử; giữ Flutter/Storefront ở gốc, đưa bản Admin/backend đã commit vào admin/. Trước khi ghi đã đối chiếu blob HEAD và sao lưu từng file. Xem docs/REPOSITORY_LAYOUT.md; kiểm thử lại check/test/build từ admin/ trước khi commit merge. Không ghi thêm database hoặc cấu hình hosting trong bước này.

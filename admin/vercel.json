@@ -12,6 +12,10 @@
     {
       "source": "/api/v1/:storeRoute*",
       "destination": "/api/storefront?storeRoute=:storeRoute*"
+    },
+    {
+      "source": "/((?!api/|assets/|.*\\..*).*)",
+      "destination": "/index.html"
     }
   ]
 }
