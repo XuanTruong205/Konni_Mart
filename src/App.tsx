@@ -9,6 +9,8 @@ import { StorefrontCmsPanel } from './StorefrontCmsPanel';
 import { StaffPanel } from './StaffPanel';
 import { CodReconciliationPanel } from './CodReconciliationPanel';
 import { PromotionsPanel } from './PromotionsPanel';
+import { InventoryBatchesPanel } from './InventoryBatchesPanel';
+import { CustomersPanel } from './CustomersPanel';
 import { OrdersWorkspace } from './OrdersWorkspace';
 import { formatRoleLabel } from './admin-format';
 import { getLegacyRedirect, getPagePath, isPlainLeftClick, parseAdminLocation } from './routes';
@@ -210,7 +212,7 @@ const WORKSPACE_TABS: Record<string, WorkspaceTabDef[]> = {
     { id: 'categories', label: 'Ngành hàng Mini App' },
   ],
   'Lô hạn dùng & Tồn kho': [
-    { id: 'batches', label: 'Lô hàng & Hạn dùng', listPage: 'Lô và hạn sử dụng' },
+    { id: 'batches', label: 'Lô hàng & Hạn dùng' },
     { id: 'ledger', label: 'Sổ cái tồn kho', listPage: 'Sổ cái tồn kho' },
   ],
   'Trang chủ & Chính sách': [
@@ -218,7 +220,7 @@ const WORKSPACE_TABS: Record<string, WorkspaceTabDef[]> = {
     { id: 'policies', label: 'Chính sách Cửa hàng' },
   ],
   'Khách hàng & Hội viên': [
-    { id: 'customers', label: 'Danh sách Khách hàng', listPage: 'Khách hàng' },
+    { id: 'customers', label: 'Danh sách Khách hàng' },
     { id: 'loyalty', label: 'Hạng thành viên & Điểm', listPage: 'Hạng thành viên & Điểm' },
   ],
   'Khiếu nại & Đổi trả': [
@@ -867,6 +869,20 @@ export function App() {
                 />
               ) : page === 'Khuyến mại' ? (
                 <PromotionsPanel key={branch} branch={branch} token={token} onExpired={expired} />
+              ) : page === 'Lô hạn dùng & Tồn kho' && activeTabId === 'batches' ? (
+                <InventoryBatchesPanel
+                  key={branch}
+                  branch={branch}
+                  token={token}
+                  onExpired={expired}
+                />
+              ) : page === 'Khách hàng & Hội viên' && activeTabId === 'customers' ? (
+                <CustomersPanel
+                  key={branch}
+                  branch={branch}
+                  token={token}
+                  onExpired={expired}
+                />
               ) : page === 'Đối soát COD & Hoàn tiền' && activeTabId === 'cod' ? (
                 <CodReconciliationPanel
                   key={branch}

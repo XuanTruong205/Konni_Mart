@@ -427,6 +427,52 @@ export function OperationsConfig({
     }
   }
 
+  async function deleteZone(z: DeliveryZone) {
+    if (!token || togglingId) return;
+    if (!window.confirm(`Xóa vĩnh viễn vùng giao "${z.name}"?`)) return;
+    setTogglingId('del-zone:' + z.id);
+    setToast(null);
+    try {
+      const res = await fetch(`/api/v1/admin/operations/zones/delete?branch_id=${encodeURIComponent(branch)}`, {
+        method: 'POST',
+        headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: z.id }),
+      });
+      if (res.status === 401) { onExpired?.(); return; }
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(body.error?.message || 'Không thể xóa vùng giao.');
+      setToast({ text: `Đã xóa vùng giao "${z.name}".` });
+      refresh();
+    } catch (err) {
+      setToast({ text: err instanceof Error ? err.message : 'Lỗi xóa vùng giao.', isError: true });
+    } finally {
+      setTogglingId(null);
+    }
+  }
+
+  async function deleteSlot(slot: SlotTemplate) {
+    if (!token || togglingId) return;
+    if (!window.confirm(`Xóa vĩnh viễn khung giờ "${slot.label}"?`)) return;
+    setTogglingId('del-slot:' + slot.id);
+    setToast(null);
+    try {
+      const res = await fetch(`/api/v1/admin/operations/slots/delete?branch_id=${encodeURIComponent(branch)}`, {
+        method: 'POST',
+        headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: slot.id }),
+      });
+      if (res.status === 401) { onExpired?.(); return; }
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(body.error?.message || 'Không thể xóa khung giờ.');
+      setToast({ text: `Đã xóa khung giờ "${slot.label}".` });
+      refresh();
+    } catch (err) {
+      setToast({ text: err instanceof Error ? err.message : 'Lỗi xóa khung giờ.', isError: true });
+    } finally {
+      setTogglingId(null);
+    }
+  }
+
   async function toggleSlotActive(slot: SlotTemplate) {
     if (!token || togglingId) return;
     const next = !slot.active;
@@ -739,13 +785,22 @@ export function OperationsConfig({
                               </span>
                             </div>
                           </td>
-                          <td onClick={(e) => e.stopPropagation()}>
+                          <td onClick={(e) => e.stopPropagation()} style={{ whiteSpace: 'nowrap' }}>
                             <button
                               type="button"
                               className="button sm subtle"
                               onClick={() => openEditZone(z)}
                             >
                               Sửa
+                            </button>{' '}
+                            <button
+                              type="button"
+                              className="button sm subtle"
+                              style={{ color: 'var(--danger)' }}
+                              disabled={togglingId === 'del-zone:' + z.id}
+                              onClick={() => void deleteZone(z)}
+                            >
+                              Xóa
                             </button>
                           </td>
                         </tr>
@@ -835,13 +890,22 @@ export function OperationsConfig({
                             </span>
                           </div>
                         </td>
-                        <td onClick={(e) => e.stopPropagation()}>
+                        <td onClick={(e) => e.stopPropagation()} style={{ whiteSpace: 'nowrap' }}>
                           <button
                             type="button"
                             className="button sm subtle"
                             onClick={() => openEditSlot(slot)}
                           >
                             Sửa
+                          </button>{' '}
+                          <button
+                            type="button"
+                            className="button sm subtle"
+                            style={{ color: 'var(--danger)' }}
+                            disabled={togglingId === 'del-slot:' + slot.id}
+                            onClick={() => void deleteSlot(slot)}
+                          >
+                            Xóa
                           </button>
                         </td>
                       </tr>

@@ -531,6 +531,52 @@ export function CatalogPanel({
     }
   }
 
+  async function deleteProduct(p: CatalogProduct) {
+    if (!token || togglingId) return;
+    if (!window.confirm(`Xóa vĩnh viễn sản phẩm "${p.name}"? (Nếu sản phẩm đã có đơn hàng, hệ thống sẽ chặn xóa và gợi ý Tắt bán.)`)) return;
+    setTogglingId('del-prod:' + p.id);
+    setToast(null);
+    try {
+      const res = await fetch(`/api/v1/admin/catalog/products/delete?branch_id=${encodeURIComponent(branch)}`, {
+        method: 'POST',
+        headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: p.id }),
+      });
+      if (res.status === 401) { onExpired?.(); return; }
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(body.error?.message || 'Không thể xóa sản phẩm.');
+      setToast({ text: `Đã xóa sản phẩm "${p.name}".` });
+      refresh();
+    } catch (err) {
+      setToast({ text: err instanceof Error ? err.message : 'Lỗi xóa sản phẩm.', isError: true });
+    } finally {
+      setTogglingId(null);
+    }
+  }
+
+  async function deleteCategory(cat: CatalogCategory) {
+    if (!token || togglingId) return;
+    if (!window.confirm(`Xóa vĩnh viễn ngành hàng "${cat.name}"?`)) return;
+    setTogglingId('del-cat:' + cat.id);
+    setToast(null);
+    try {
+      const res = await fetch(`/api/v1/admin/catalog/categories/delete?branch_id=${encodeURIComponent(branch)}`, {
+        method: 'POST',
+        headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: cat.id }),
+      });
+      if (res.status === 401) { onExpired?.(); return; }
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(body.error?.message || 'Không thể xóa ngành hàng.');
+      setToast({ text: `Đã xóa ngành hàng "${cat.name}".` });
+      refresh();
+    } catch (err) {
+      setToast({ text: err instanceof Error ? err.message : 'Lỗi xóa ngành hàng.', isError: true });
+    } finally {
+      setTogglingId(null);
+    }
+  }
+
   async function submitProductForm(e: React.FormEvent) {
     e.preventDefault();
     if (!productForm || !token || savingProduct) return;
@@ -846,6 +892,15 @@ export function CatalogPanel({
                               onClick={() => openEditCategory(cat)}
                             >
                               Sửa
+                            </button>{' '}
+                            <button
+                              type="button"
+                              className="button sm subtle"
+                              style={{ color: 'var(--danger)' }}
+                              disabled={togglingId === 'del-cat:' + cat.id}
+                              onClick={() => void deleteCategory(cat)}
+                            >
+                              Xóa
                             </button>
                           </td>
                         </tr>
@@ -1084,13 +1139,22 @@ export function CatalogPanel({
                                 </span>
                               </div>
                             </td>
-                            <td onClick={(e) => e.stopPropagation()}>
+                            <td onClick={(e) => e.stopPropagation()} style={{ whiteSpace: 'nowrap' }}>
                               <button
                                 type="button"
                                 className="button sm subtle"
                                 onClick={() => openEditProduct(p)}
                               >
                                 Sửa
+                              </button>{' '}
+                              <button
+                                type="button"
+                                className="button sm subtle"
+                                style={{ color: 'var(--danger)' }}
+                                disabled={togglingId === 'del-prod:' + p.id}
+                                onClick={() => void deleteProduct(p)}
+                              >
+                                Xóa
                               </button>
                             </td>
                           </tr>

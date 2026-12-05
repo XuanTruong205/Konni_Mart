@@ -1179,8 +1179,9 @@ export function mountAdminOps(router, pool, requireBranch, handler, audit) {
            FROM public.products p
            LEFT JOIN public.categories c ON c.id = p.category_id
            LEFT JOIN public.branch_products bp ON bp.product_id = p.id AND bp.branch_id = $1
+           WHERE p.active = true OR $2::boolean
            ORDER BY c.sort_order ASC NULLS LAST, p.name ASC`,
-          [req.branchId]
+          [req.branchId, req.query.include_archived === 'true']
         ),
       ]);
       if (!branchRes.rows[0]) {
@@ -2177,8 +2178,8 @@ export function mountAdminOps(router, pool, requireBranch, handler, audit) {
       const contentJson = {
         storeName: String(raw.storeName || 'KONNI MART').trim() || 'KONNI MART',
         announcement: String(raw.announcement || '').trim(),
-        heroEyebrow: String(raw.heroEyebrow || 'CHỌN TƯƠI. SỐNG LÀNH.').trim(),
-        heroTitle: String(raw.heroTitle || 'Mang cả khu vườn về căn bếp nhỏ.').trim(),
+        heroEyebrow: String(raw.heroEyebrow || 'Hàng nội địa Nhật · Mẹ & Bé').trim(),
+        heroTitle: String(raw.heroTitle || 'Hàng Nhật cho mẹ, bé và gia đình').trim(),
         heroSubtitle: String(raw.heroSubtitle || '').trim(),
         banners,
         blocks,
@@ -2862,6 +2863,680 @@ export function mountAdminOps(router, pool, requireBranch, handler, audit) {
         return after;
       });
       res.json(updated);
+    })
+  );
+
+  // 34. Group 1 — Safe Delete Endpoints (Products, Categories, Zones, Slots, Promotions)
+  router.post(
+    '/catalog/products/delete',
+    requireBranch(['owner', 'branch_manager', 'warehouse', 'content_editor']),
+    handler(async (req, res) => {
+      requireSingleBranch(req.branchId);
+      const id = String(req.body?.id || '').trim();
+      if (!id) throw new DomainError('PRODUCT_ID_REQUIRED', 'Thiếu mã sản phẩm cần xóa.', 400);
+
+      const deleted = await withTransaction(pool, async (db) => {
+        const { rows: [prod] } = await db.query('SELECT id, sku_code, name FROM public.products WHERE id = $1 FOR UPDATE', [id]);
+        if (!prod) throw new DomainError('PRODUCT_NOT_FOUND', 'Không tìm thấy sản phẩm.', 404);
+
+        const [{ rows: [oi] }, { rows: [bt] }] = await Promise.all([
+          db.query('SELECT COUNT(*)::int AS cnt FROM public.order_items WHERE product_id = $1', [id]),
+          db.query('SELECT COUNT(*)::int AS cnt FROM public.inventory_batches WHERE product_id = $1', [id]),
+        ]);
+        if (oi.cnt > 0 || bt.cnt > 0) {
+          throw new DomainError(
+            'PRODUCT_IN_USE',
+            'Sản phẩm đã phát sinh đơn hàng hoặc lô hạn dùng nên không thể xóa cứng. Vui lòng gạt nút Tắt bán.',
+            409
+          );
+        }
+
+        await db.query('DELETE FROM public.stock_movements WHERE product_id = $1', [id]);
+        await db.query('DELETE FROM public.product_reviews WHERE product_id = $1', [id]);
+        await db.query('DELETE FROM public.branch_products WHERE product_id = $1', [id]);
+        await db.query('DELETE FROM public.products WHERE id = $1', [id]);
+
+        await audit(db, req.staff, 'catalog.product_delete', 'product', id, `Xóa sản phẩm: ${prod.name}`, prod, null, req.branchId);
+        return prod;
+      });
+      res.json({ deleted });
+    })
+  );
+
+  router.post(
+    '/catalog/categories/delete',
+    requireBranch(['owner', 'branch_manager', 'content_editor']),
+    handler(async (req, res) => {
+      requireSingleBranch(req.branchId);
+      const id = String(req.body?.id || '').trim();
+      if (!id) throw new DomainError('CATEGORY_ID_REQUIRED', 'Thiếu mã ngành hàng cần xóa.', 400);
+
+      const deleted = await withTransaction(pool, async (db) => {
+        const { rows: [cat] } = await db.query('SELECT id, name FROM public.categories WHERE id = $1 FOR UPDATE', [id]);
+        if (!cat) throw new DomainError('CATEGORY_NOT_FOUND', 'Không tìm thấy ngành hàng.', 404);
+
+        const { rows: [used] } = await db.query('SELECT COUNT(*)::int AS cnt FROM public.products WHERE category_id = $1', [id]);
+        if (used.cnt > 0) {
+          throw new DomainError(
+            'CATEGORY_IN_USE',
+            `Ngành hàng đang chứa ${used.cnt} sản phẩm. Hãy chuyển sản phẩm sang ngành khác hoặc gạt nút Tắt hiển thị.`,
+            409
+          );
+        }
+
+        await db.query('DELETE FROM public.categories WHERE id = $1', [id]);
+        await audit(db, req.staff, 'catalog.category_delete', 'category', id, `Xóa ngành hàng: ${cat.name}`, cat, null, req.branchId);
+        return cat;
+      });
+      res.json({ deleted });
+    })
+  );
+
+  router.post(
+    '/operations/zones/delete',
+    requireBranch(['owner', 'branch_manager']),
+    handler(async (req, res) => {
+      requireSingleBranch(req.branchId);
+      const id = String(req.body?.id || '').trim();
+      if (!id) throw new DomainError('ZONE_ID_REQUIRED', 'Thiếu mã vùng giao hàng cần xóa.', 400);
+
+      const deleted = await withTransaction(pool, async (db) => {
+        const { rows: [zone] } = await db.query(
+          'SELECT id, name, code FROM public.delivery_zones WHERE id = $1 AND branch_id = $2 FOR UPDATE',
+          [id, req.branchId]
+        );
+        if (!zone) throw new DomainError('ZONE_NOT_FOUND', 'Không tìm thấy vùng giao hàng.', 404);
+
+        const { rows: [used] } = await db.query('SELECT COUNT(*)::int AS cnt FROM public.orders WHERE delivery_zone_id = $1', [id]);
+        if (used.cnt > 0) {
+          throw new DomainError(
+            'ZONE_IN_USE',
+            `Vùng giao "${zone.name}" đã gắn với ${used.cnt} đơn hàng lịch sử. Vui lòng gạt nút Tắt thay vì xóa.`,
+            409
+          );
+        }
+
+        await db.query('UPDATE public.checkout_quotes SET delivery_zone_id = NULL WHERE delivery_zone_id = $1', [id]);
+        await db.query('DELETE FROM public.delivery_zones WHERE id = $1 AND branch_id = $2', [id, req.branchId]);
+        await audit(db, req.staff, 'ops.zone_delete', 'delivery_zone', id, `Xóa vùng giao: ${zone.name}`, zone, null, req.branchId);
+        return zone;
+      });
+      res.json({ deleted });
+    })
+  );
+
+  router.post(
+    '/operations/slots/delete',
+    requireBranch(['owner', 'branch_manager']),
+    handler(async (req, res) => {
+      requireSingleBranch(req.branchId);
+      const id = String(req.body?.id || '').trim();
+      if (!id) throw new DomainError('SLOT_ID_REQUIRED', 'Thiếu mã khung giờ cần xóa.', 400);
+
+      const deleted = await withTransaction(pool, async (db) => {
+        const { rows: [slot] } = await db.query(
+          'SELECT id, label FROM public.delivery_slot_templates WHERE id = $1 AND branch_id = $2 FOR UPDATE',
+          [id, req.branchId]
+        );
+        if (!slot) throw new DomainError('SLOT_NOT_FOUND', 'Không tìm thấy khung giờ giao hàng.', 404);
+
+        const { rows: [used] } = await db.query(
+          `SELECT COUNT(*)::int AS cnt
+           FROM public.delivery_slot_capacities c
+           LEFT JOIN public.orders o ON o.slot_capacity_id = c.id
+           WHERE c.slot_template_id = $1 AND (c.booked_count > 0 OR o.id IS NOT NULL)`,
+          [id]
+        );
+        if (used.cnt > 0) {
+          throw new DomainError(
+            'SLOT_IN_USE',
+            'Khung giờ đã có đơn hàng đặt lịch nên không thể xóa cứng. Vui lòng gạt nút Tắt.',
+            409
+          );
+        }
+
+        await db.query('DELETE FROM public.delivery_slot_capacities WHERE slot_template_id = $1', [id]);
+        await db.query('DELETE FROM public.delivery_slot_templates WHERE id = $1 AND branch_id = $2', [id, req.branchId]);
+        await audit(db, req.staff, 'ops.slot_delete', 'delivery_slot_template', id, `Xóa khung giờ: ${slot.label}`, slot, null, req.branchId);
+        return slot;
+      });
+      res.json({ deleted });
+    })
+  );
+
+  router.post(
+    '/promotions/delete',
+    requireBranch(['owner', 'branch_manager', 'content_editor']),
+    handler(async (req, res) => {
+      requireSingleBranch(req.branchId);
+      const code = String(req.body?.code || '').trim().toUpperCase();
+      if (!code) throw new DomainError('PROMO_CODE_REQUIRED', 'Thiếu mã khuyến mại cần xóa.', 400);
+
+      const deleted = await withTransaction(pool, async (db) => {
+        const { rows: [promo] } = await db.query(
+          'SELECT code, title, used_count FROM public.promotions WHERE code = $1 FOR UPDATE',
+          [code]
+        );
+        if (!promo) throw new DomainError('PROMO_NOT_FOUND', 'Không tìm thấy mã khuyến mại.', 404);
+
+        const [{ rows: [ord] }, { rows: [red] }] = await Promise.all([
+          db.query('SELECT COUNT(*)::int AS cnt FROM public.orders WHERE promo_code = $1', [code]),
+          db.query('SELECT COUNT(*)::int AS cnt FROM public.promotion_redemptions WHERE promotion_code = $1', [code]),
+        ]);
+        if (promo.used_count > 0 || ord.cnt > 0 || red.cnt > 0) {
+          throw new DomainError(
+            'PROMO_IN_USE',
+            `Mã "${code}" đã phát sinh lượt sử dụng nên không thể xóa cứng. Vui lòng gạt nút Tắt.`,
+            409
+          );
+        }
+
+        await db.query('DELETE FROM public.promotions WHERE code = $1', [code]);
+        await audit(db, req.staff, 'promo.delete', 'promotion', code, `Xóa mã khuyến mại: ${code}`, promo, null, req.branchId);
+        return promo;
+      });
+      res.json({ deleted });
+    })
+  );
+
+  // 35. Group 2 — Inventory Batches (Date FEFO) CRUD + Dispose
+  router.get(
+    '/inventory/batches/workspace',
+    requireBranch(['owner', 'branch_manager', 'warehouse', 'picker']),
+    handler(async (req, res) => {
+      requireSingleBranch(req.branchId);
+      const [batchesRes, productsRes] = await Promise.all([
+        pool.query(
+          `SELECT
+             b.id, b.product_id, b.batch_code, b.storage_mode, b.status,
+             b.received_at, b.expires_at, b.near_expiry_warn_days,
+             b.initial_qty, b.remaining_qty, b.unit_cost_vnd, b.markdown_pct, b.note,
+             p.name AS product_name, p.sku_code, p.unit_label
+           FROM public.inventory_batches b
+           JOIN public.products p ON p.id = b.product_id
+           WHERE b.branch_id = $1
+           ORDER BY (b.status = 'sellable') DESC, b.expires_at ASC`,
+          [req.branchId]
+        ),
+        pool.query(
+          `SELECT p.id, p.sku_code, p.name, p.unit_label, bp.on_hand_qty
+           FROM public.products p
+           JOIN public.branch_products bp ON bp.product_id = p.id AND bp.branch_id = $1
+           WHERE p.active = true
+           ORDER BY p.name ASC`,
+          [req.branchId]
+        ),
+      ]);
+      res.json({ batches: batchesRes.rows, products: productsRes.rows });
+    })
+  );
+
+  router.post(
+    '/inventory/batches/upsert',
+    requireBranch(['owner', 'branch_manager', 'warehouse']),
+    handler(async (req, res) => {
+      requireSingleBranch(req.branchId);
+      const b = req.body || {};
+      const mode = b.mode === 'edit' ? 'edit' : 'create';
+      const productId = String(b.productId || '').trim();
+      const batchCode = String(b.batchCode || '').trim().toUpperCase();
+      const expiresAtRaw = String(b.expiresAt || '').trim();
+      const nearExpiryWarnDays = Math.min(365, Math.max(1, Math.round(Number(b.nearExpiryWarnDays ?? 30))));
+      const unitCostVnd = Math.max(0, Math.round(Number(b.unitCostVnd ?? 0)));
+      const markdownPct = Math.min(90, Math.max(0, Math.round(Number(b.markdownPct ?? 0))));
+      const status = ['sellable', 'quarantined', 'expired', 'disposed'].includes(b.status) ? b.status : 'sellable';
+      const storageMode = ['ambient', 'chilled'].includes(b.storageMode) ? b.storageMode : 'ambient';
+      const note = String(b.note || '').trim();
+      const syncStock = b.syncStock !== false;
+
+      if (!batchCode) throw new DomainError('BATCH_CODE_REQUIRED', 'Nhập mã lô hàng (VD: LOT-2026-08).', 400);
+      const expDate = new Date(expiresAtRaw);
+      if (!expiresAtRaw || Number.isNaN(expDate.getTime())) {
+        throw new DomainError('INVALID_EXPIRY', 'Chọn ngày hết hạn (Date) hợp lệ.', 400);
+      }
+
+      const saved = await withTransaction(pool, async (db) => {
+        if (mode === 'create') {
+          if (!productId) throw new DomainError('PRODUCT_ID_REQUIRED', 'Chọn sản phẩm cho lô hàng.', 400);
+          const initialQty = Math.round(Number(b.initialQty ?? 0));
+          if (!Number.isFinite(initialQty) || initialQty <= 0) {
+            throw new DomainError('INVALID_QTY', 'Số lượng nhập lô phải lớn hơn 0.', 400);
+          }
+
+          const { rows: [dup] } = await db.query(
+            'SELECT id FROM public.inventory_batches WHERE branch_id = $1 AND product_id = $2 AND batch_code = $3',
+            [req.branchId, productId, batchCode]
+          );
+          if (dup) throw new DomainError('DUPLICATE_BATCH', `Mã lô "${batchCode}" đã tồn tại cho sản phẩm này.`, 409);
+
+          const { rows: [created] } = await db.query(
+            `INSERT INTO public.inventory_batches (
+               branch_id, product_id, batch_code, storage_mode, status,
+               expires_at, near_expiry_warn_days, initial_qty, remaining_qty,
+               unit_cost_vnd, markdown_pct, note
+             ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $8, $9, $10, $11)
+             RETURNING *`,
+            [req.branchId, productId, batchCode, storageMode, status, expDate.toISOString(), nearExpiryWarnDays, initialQty, unitCostVnd, markdownPct, note]
+          );
+
+          if (syncStock && status === 'sellable') {
+            const { rows: [bp] } = await db.query(
+              'SELECT * FROM public.branch_products WHERE branch_id = $1 AND product_id = $2 FOR UPDATE',
+              [req.branchId, productId]
+            );
+            if (bp) {
+              const { rows: [afterBp] } = await db.query(
+                `UPDATE public.branch_products SET on_hand_qty = on_hand_qty + $3, updated_at = now()
+                 WHERE branch_id = $1 AND product_id = $2 RETURNING *`,
+                [req.branchId, productId, initialQty]
+              );
+              await db.query(
+                `INSERT INTO public.stock_movements (
+                   idempotency_key, branch_id, product_id, bucket, movement_type,
+                   qty_delta, on_hand_after, reserved_after, quarantined_after, available_after,
+                   reference_type, reference_id, reason, actor_staff_id, actor_label
+                 ) VALUES ($1, $2, $3, 'on_hand', 'receipt', $4, $5, $6, $7, $8, 'inventory_batch', $9, $10, $11, $12)`,
+                [
+                  `batch-in:${created.id}`,
+                  req.branchId,
+                  productId,
+                  initialQty,
+                  afterBp.on_hand_qty,
+                  afterBp.reserved_qty,
+                  afterBp.quarantined_qty,
+                  afterBp.available_qty,
+                  created.id,
+                  `Nhập lô Date ${batchCode} (+${initialQty})`,
+                  req.staff.id,
+                  req.staff.full_name || req.staff.email,
+                ]
+              );
+            }
+          }
+
+          await audit(db, req.staff, 'inventory.batch_create', 'inventory_batch', created.id, `Nhập lô ${batchCode}`, null, created, req.branchId);
+          return created;
+        }
+
+        const id = String(b.id || '').trim();
+        if (!id) throw new DomainError('BATCH_ID_REQUIRED', 'Thiếu mã ID lô hàng cần cập nhật.', 400);
+        const { rows: [before] } = await db.query(
+          'SELECT * FROM public.inventory_batches WHERE id = $1 AND branch_id = $2 FOR UPDATE',
+          [id, req.branchId]
+        );
+        if (!before) throw new DomainError('BATCH_NOT_FOUND', 'Không tìm thấy lô hàng.', 404);
+
+        const nextRemaining = Math.round(Number(b.remainingQty ?? before.remaining_qty));
+        const nextInitial = Math.max(before.initial_qty, nextRemaining);
+        if (!Number.isFinite(nextRemaining) || nextRemaining < 0) {
+          throw new DomainError('INVALID_QTY', 'Số lượng tồn trong lô không được âm.', 400);
+        }
+
+        const { rows: [after] } = await db.query(
+          `UPDATE public.inventory_batches
+           SET batch_code = $3,
+               storage_mode = $4,
+               status = $5,
+               expires_at = $6,
+               near_expiry_warn_days = $7,
+               initial_qty = $8,
+               remaining_qty = $9,
+               unit_cost_vnd = $10,
+               markdown_pct = $11,
+               note = $12
+           WHERE id = $1 AND branch_id = $2
+           RETURNING *`,
+          [id, req.branchId, batchCode, storageMode, status, expDate.toISOString(), nearExpiryWarnDays, nextInitial, nextRemaining, unitCostVnd, markdownPct, note]
+        );
+
+        const delta = nextRemaining - before.remaining_qty;
+        if (syncStock && delta !== 0) {
+          const { rows: [bp] } = await db.query(
+            'SELECT * FROM public.branch_products WHERE branch_id = $1 AND product_id = $2 FOR UPDATE',
+            [req.branchId, before.product_id]
+          );
+          if (bp) {
+            const minAllowed = bp.reserved_qty + bp.quarantined_qty;
+            const nextOnHand = Math.max(minAllowed, bp.on_hand_qty + delta);
+            const appliedDelta = nextOnHand - bp.on_hand_qty;
+            if (appliedDelta !== 0) {
+              const { rows: [afterBp] } = await db.query(
+                `UPDATE public.branch_products SET on_hand_qty = $3, updated_at = now()
+                 WHERE branch_id = $1 AND product_id = $2 RETURNING *`,
+                [req.branchId, before.product_id, nextOnHand]
+              );
+              await db.query(
+                `INSERT INTO public.stock_movements (
+                   idempotency_key, branch_id, product_id, bucket, movement_type,
+                   qty_delta, on_hand_after, reserved_after, quarantined_after, available_after,
+                   reference_type, reference_id, reason, actor_staff_id, actor_label
+                 ) VALUES ($1, $2, $3, 'on_hand', 'adjustment', $4, $5, $6, $7, $8, 'inventory_batch', $9, $10, $11, $12)`,
+                [
+                  `batch-adj:${id}:${randomUUID()}`,
+                  req.branchId,
+                  before.product_id,
+                  appliedDelta,
+                  afterBp.on_hand_qty,
+                  afterBp.reserved_qty,
+                  afterBp.quarantined_qty,
+                  afterBp.available_qty,
+                  id,
+                  `Điều chỉnh SL lô ${batchCode} (${appliedDelta > 0 ? '+' : ''}${appliedDelta})`,
+                  req.staff.id,
+                  req.staff.full_name || req.staff.email,
+                ]
+              );
+            }
+          }
+        }
+
+        await audit(db, req.staff, 'inventory.batch_update', 'inventory_batch', id, `Cập nhật lô ${batchCode}`, before, after, req.branchId);
+        return after;
+      });
+      res.json(saved);
+    })
+  );
+
+  router.post(
+    '/inventory/batches/dispose',
+    requireBranch(['owner', 'branch_manager', 'warehouse']),
+    handler(async (req, res) => {
+      requireSingleBranch(req.branchId);
+      const id = String(req.body?.id || '').trim();
+      const reason = String(req.body?.reason || 'Xuất hủy lô hết hạn / hư hỏng').trim();
+      if (!id) throw new DomainError('BATCH_ID_REQUIRED', 'Thiếu mã lô hàng.', 400);
+
+      const updated = await withTransaction(pool, async (db) => {
+        const { rows: [before] } = await db.query(
+          'SELECT * FROM public.inventory_batches WHERE id = $1 AND branch_id = $2 FOR UPDATE',
+          [id, req.branchId]
+        );
+        if (!before) throw new DomainError('BATCH_NOT_FOUND', 'Không tìm thấy lô hàng.', 404);
+
+        const { rows: [after] } = await db.query(
+          `UPDATE public.inventory_batches
+           SET status = 'disposed', remaining_qty = 0, note = $3
+           WHERE id = $1 AND branch_id = $2
+           RETURNING *`,
+          [id, req.branchId, reason]
+        );
+
+        if (before.remaining_qty > 0) {
+          const { rows: [bp] } = await db.query(
+            'SELECT * FROM public.branch_products WHERE branch_id = $1 AND product_id = $2 FOR UPDATE',
+            [req.branchId, before.product_id]
+          );
+          if (bp) {
+            const minAllowed = bp.reserved_qty + bp.quarantined_qty;
+            const nextOnHand = Math.max(minAllowed, bp.on_hand_qty - before.remaining_qty);
+            const appliedDelta = nextOnHand - bp.on_hand_qty;
+            if (appliedDelta !== 0) {
+              const { rows: [afterBp] } = await db.query(
+                `UPDATE public.branch_products SET on_hand_qty = $3, updated_at = now()
+                 WHERE branch_id = $1 AND product_id = $2 RETURNING *`,
+                [req.branchId, before.product_id, nextOnHand]
+              );
+              await db.query(
+                `INSERT INTO public.stock_movements (
+                   idempotency_key, branch_id, product_id, bucket, movement_type,
+                   qty_delta, on_hand_after, reserved_after, quarantined_after, available_after,
+                   reference_type, reference_id, reason, actor_staff_id, actor_label
+                 ) VALUES ($1, $2, $3, 'on_hand', 'disposal', $4, $5, $6, $7, $8, 'inventory_batch', $9, $10, $11, $12)`,
+                [
+                  `batch-disp:${id}:${randomUUID()}`,
+                  req.branchId,
+                  before.product_id,
+                  appliedDelta,
+                  afterBp.on_hand_qty,
+                  afterBp.reserved_qty,
+                  afterBp.quarantined_qty,
+                  afterBp.available_qty,
+                  id,
+                  `Xuất hủy lô ${before.batch_code}: ${reason}`,
+                  req.staff.id,
+                  req.staff.full_name || req.staff.email,
+                ]
+              );
+            }
+          }
+        }
+
+        await audit(db, req.staff, 'inventory.batch_dispose', 'inventory_batch', id, reason, before, after, req.branchId);
+        return after;
+      });
+      res.json(updated);
+    })
+  );
+
+  router.post(
+    '/inventory/batches/delete',
+    requireBranch(['owner', 'branch_manager', 'warehouse']),
+    handler(async (req, res) => {
+      requireSingleBranch(req.branchId);
+      const id = String(req.body?.id || '').trim();
+      if (!id) throw new DomainError('BATCH_ID_REQUIRED', 'Thiếu mã lô hàng cần xóa.', 400);
+
+      const deleted = await withTransaction(pool, async (db) => {
+        const { rows: [before] } = await db.query(
+          'SELECT * FROM public.inventory_batches WHERE id = $1 AND branch_id = $2 FOR UPDATE',
+          [id, req.branchId]
+        );
+        if (!before) throw new DomainError('BATCH_NOT_FOUND', 'Không tìm thấy lô hàng.', 404);
+
+        const { rows: [picks] } = await db.query(
+          'SELECT COUNT(*)::int AS cnt FROM public.order_item_picks WHERE batch_id = $1',
+          [id]
+        );
+        if (picks.cnt > 0) {
+          throw new DomainError(
+            'BATCH_IN_USE',
+            'Lô hàng đã xuất nhặt cho đơn hàng nên không thể xóa cứng. Hãy dùng chức năng Xuất hủy.',
+            409
+          );
+        }
+
+        if (before.remaining_qty > 0 && before.status === 'sellable') {
+          const { rows: [bp] } = await db.query(
+            'SELECT * FROM public.branch_products WHERE branch_id = $1 AND product_id = $2 FOR UPDATE',
+            [req.branchId, before.product_id]
+          );
+          if (bp) {
+            const minAllowed = bp.reserved_qty + bp.quarantined_qty;
+            const nextOnHand = Math.max(minAllowed, bp.on_hand_qty - before.remaining_qty);
+            if (nextOnHand !== bp.on_hand_qty) {
+              await db.query(
+                'UPDATE public.branch_products SET on_hand_qty = $3, updated_at = now() WHERE branch_id = $1 AND product_id = $2',
+                [req.branchId, before.product_id, nextOnHand]
+              );
+            }
+          }
+        }
+
+        await db.query('DELETE FROM public.inventory_batches WHERE id = $1 AND branch_id = $2', [id, req.branchId]);
+        await audit(db, req.staff, 'inventory.batch_delete', 'inventory_batch', id, `Xóa lô tạo nhầm ${before.batch_code}`, before, null, req.branchId);
+        return before;
+      });
+      res.json({ deleted });
+    })
+  );
+
+  // 36. Group 2 — Customers & Loyalty CRUD + Manual Points Adjust
+  router.get(
+    '/customers/workspace',
+    requireBranch(['owner', 'branch_manager', 'cskh']),
+    handler(async (req, res) => {
+      requireSingleBranch(req.branchId);
+      const [custRes, tiersRes] = await Promise.all([
+        pool.query(
+          `SELECT
+             c.id,
+             c.full_name,
+             CASE
+               WHEN c.phone_e164 IS NULL OR length(c.phone_e164) < 6 THEN 'Chưa có SĐT'
+               ELSE left(c.phone_e164, 4) || '***' || right(c.phone_e164, 3)
+             END AS phone_masked,
+             c.risk_level,
+             c.internal_tags,
+             c.internal_note,
+             c.created_at,
+             COALESCE(la.tier_id, 'member') AS tier_id,
+             COALESCE(lt.name, 'Thành viên') AS tier_name,
+             COALESCE(la.points_balance, 0)::int AS points_balance,
+             COALESCE(la.lifetime_spent_vnd, 0)::bigint AS lifetime_spent_vnd,
+             COUNT(o.id)::int AS order_count
+           FROM public.customers c
+           LEFT JOIN public.loyalty_accounts la ON la.customer_id = c.id
+           LEFT JOIN public.loyalty_tiers lt ON lt.id = la.tier_id
+           LEFT JOIN public.orders o ON o.buyer_customer_id = c.id AND o.branch_id = $1
+           GROUP BY c.id, la.tier_id, lt.name, la.points_balance, la.lifetime_spent_vnd
+           ORDER BY c.created_at DESC
+           LIMIT 200`,
+          [req.branchId]
+        ),
+        pool.query('SELECT id, name, min_lifetime_spend_vnd FROM public.loyalty_tiers ORDER BY sort_order ASC'),
+      ]);
+      res.json({
+        customers: custRes.rows,
+        tiers: tiersRes.rows,
+        canSearchPhone: Boolean(req.staff.can_search_customer_phone),
+      });
+    })
+  );
+
+  router.post(
+    '/customers/upsert',
+    requireBranch(['owner', 'branch_manager', 'cskh']),
+    handler(async (req, res) => {
+      requireSingleBranch(req.branchId);
+      const b = req.body || {};
+      const mode = b.mode === 'edit' ? 'edit' : 'create';
+      const fullName = String(b.fullName || '').trim();
+      const rawPhone = String(b.phone || '').replace(/[\s().-]/g, '');
+      const phoneE164 = rawPhone
+        ? rawPhone.startsWith('+84')
+          ? rawPhone
+          : rawPhone.startsWith('0')
+            ? `+84${rawPhone.slice(1)}`
+            : rawPhone
+        : null;
+      const riskLevel = ['normal', 'watch', 'cod_blocked'].includes(b.riskLevel) ? b.riskLevel : 'normal';
+      const internalNote = String(b.internalNote || '').trim();
+      const internalTags = Array.isArray(b.internalTags)
+        ? b.internalTags.map((t) => String(t).trim()).filter(Boolean)
+        : String(b.internalTags || '')
+            .split(',')
+            .map((t) => t.trim())
+            .filter(Boolean);
+
+      if (fullName.length < 2) {
+        throw new DomainError('INVALID_NAME', 'Nhập họ tên khách hàng (tối thiểu 2 ký tự).', 400);
+      }
+
+      const saved = await withTransaction(pool, async (db) => {
+        if (mode === 'create') {
+          if (phoneE164) {
+            const { rows: [dup] } = await db.query('SELECT id FROM public.customers WHERE phone_e164 = $1', [phoneE164]);
+            if (dup) throw new DomainError('DUPLICATE_PHONE', 'Số điện thoại này đã tồn tại trên hệ thống khách hàng.', 409);
+          }
+
+          const { rows: [created] } = await db.query(
+            `INSERT INTO public.customers (full_name, phone_e164, risk_level, internal_tags, internal_note)
+             VALUES ($1, $2, $3, $4, $5)
+             RETURNING id, full_name, risk_level, internal_tags, internal_note, created_at`,
+            [fullName, phoneE164, riskLevel, internalTags, internalNote]
+          );
+          await db.query(
+            `INSERT INTO public.loyalty_accounts (customer_id, tier_id, points_balance, lifetime_spent_vnd)
+             VALUES ($1, 'member', 0, 0) ON CONFLICT DO NOTHING`,
+            [created.id]
+          );
+          await audit(db, req.staff, 'customer.create', 'customer', created.id, `Tạo hồ sơ khách: ${fullName}`, null, { fullName, riskLevel, internalTags }, req.branchId);
+          return created;
+        }
+
+        const id = String(b.id || '').trim();
+        if (!id) throw new DomainError('CUSTOMER_ID_REQUIRED', 'Thiếu mã khách hàng cần cập nhật.', 400);
+        const { rows: [before] } = await db.query('SELECT * FROM public.customers WHERE id = $1 FOR UPDATE', [id]);
+        if (!before) throw new DomainError('CUSTOMER_NOT_FOUND', 'Không tìm thấy hồ sơ khách hàng.', 404);
+
+        const { rows: [after] } = await db.query(
+          `UPDATE public.customers
+           SET full_name = $2,
+               risk_level = $3,
+               internal_tags = $4,
+               internal_note = $5,
+               updated_at = now()
+           WHERE id = $1
+           RETURNING id, full_name, risk_level, internal_tags, internal_note, updated_at`,
+          [id, fullName, riskLevel, internalTags, internalNote]
+        );
+        await audit(db, req.staff, 'customer.update', 'customer', id, `Cập nhật hồ sơ khách: ${fullName}`, { full_name: before.full_name, risk_level: before.risk_level }, after, req.branchId);
+        return after;
+      });
+      res.json(saved);
+    })
+  );
+
+  router.post(
+    '/customers/adjust-points',
+    requireBranch(['owner', 'branch_manager', 'cskh']),
+    handler(async (req, res) => {
+      requireSingleBranch(req.branchId);
+      const customerId = String(req.body?.customerId || '').trim();
+      const pointsDelta = Math.round(Number(req.body?.pointsDelta ?? 0));
+      const reason = String(req.body?.reason || '').trim();
+      if (!customerId) throw new DomainError('CUSTOMER_ID_REQUIRED', 'Thiếu mã khách hàng.', 400);
+      if (!Number.isFinite(pointsDelta) || pointsDelta === 0) {
+        throw new DomainError('INVALID_POINTS', 'Số điểm điều chỉnh phải khác 0.', 400);
+      }
+      if (reason.length < 3) {
+        throw new DomainError('REASON_REQUIRED', 'Nhập lý do cộng/trừ điểm (tối thiểu 3 ký tự).', 400);
+      }
+
+      const result = await withTransaction(pool, async (db) => {
+        const { rows: [cust] } = await db.query('SELECT id, full_name FROM public.customers WHERE id = $1', [customerId]);
+        if (!cust) throw new DomainError('CUSTOMER_NOT_FOUND', 'Không tìm thấy khách hàng.', 404);
+
+        await db.query(
+          `INSERT INTO public.loyalty_accounts (customer_id, tier_id, points_balance, lifetime_spent_vnd)
+           VALUES ($1, 'member', 0, 0) ON CONFLICT DO NOTHING`,
+          [customerId]
+        );
+
+        const { rows: [acc] } = await db.query(
+          'SELECT * FROM public.loyalty_accounts WHERE customer_id = $1 FOR UPDATE',
+          [customerId]
+        );
+        const nextBalance = acc.points_balance + pointsDelta;
+        if (nextBalance < 0) {
+          throw new DomainError('INSUFFICIENT_POINTS', `Số dư hiện tại (${acc.points_balance} điểm) không đủ để trừ ${Math.abs(pointsDelta)} điểm.`, 409);
+        }
+
+        await db.query(
+          'UPDATE public.loyalty_accounts SET points_balance = $2, updated_at = now() WHERE customer_id = $1',
+          [customerId, nextBalance]
+        );
+        await db.query(
+          `INSERT INTO public.loyalty_ledger (
+             idempotency_key, customer_id, entry_type, points_delta, balance_after, reason, actor_staff_id
+           ) VALUES ($1, $2, 'manual_adjust', $3, $4, $5, $6)`,
+          [`manual-pts:${customerId}:${randomUUID()}`, customerId, pointsDelta, nextBalance, reason, req.staff.id]
+        );
+
+        await audit(
+          db,
+          req.staff,
+          'loyalty.manual_adjust',
+          'customer',
+          customerId,
+          reason,
+          { points_balance: acc.points_balance },
+          { points_balance: nextBalance, points_delta: pointsDelta },
+          req.branchId
+        );
+        return { customerId, pointsBalance: nextBalance, pointsDelta };
+      });
+      res.json(result);
     })
   );
 }

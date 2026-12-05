@@ -254,6 +254,29 @@ export function PromotionsPanel({
     }
   }
 
+  async function deletePromo(p: PromotionItem) {
+    if (!token || togglingCode) return;
+    if (!window.confirm(`Xóa vĩnh viễn mã khuyến mại "${p.code}"?`)) return;
+    setTogglingCode('del:' + p.code);
+    setToast(null);
+    try {
+      const res = await fetch(`/api/v1/admin/promotions/delete?branch_id=${encodeURIComponent(branch)}`, {
+        method: 'POST',
+        headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code: p.code }),
+      });
+      if (res.status === 401) { onExpired?.(); return; }
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(body.error?.message || 'Không thể xóa mã khuyến mại.');
+      setToast({ text: `Đã xóa mã khuyến mại ${p.code}.` });
+      refresh();
+    } catch (err) {
+      setToast({ text: err instanceof Error ? err.message : 'Lỗi xóa mã khuyến mại.', isError: true });
+    } finally {
+      setTogglingCode(null);
+    }
+  }
+
   const list = promos ?? [];
   const activeCount = list.filter((p) => p.active).length;
   const pausedCount = list.length - activeCount;
@@ -429,13 +452,22 @@ export function PromotionsPanel({
                             </span>
                           </div>
                         </td>
-                        <td onClick={(e) => e.stopPropagation()}>
+                        <td onClick={(e) => e.stopPropagation()} style={{ whiteSpace: 'nowrap' }}>
                           <button
                             type="button"
                             className="button sm subtle"
                             onClick={() => openEdit(p)}
                           >
                             Sửa
+                          </button>{' '}
+                          <button
+                            type="button"
+                            className="button sm subtle"
+                            style={{ color: 'var(--danger)' }}
+                            disabled={togglingCode === 'del:' + p.code}
+                            onClick={() => void deletePromo(p)}
+                          >
+                            Xóa
                           </button>
                         </td>
                       </tr>
