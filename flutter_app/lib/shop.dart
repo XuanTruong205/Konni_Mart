@@ -6,6 +6,12 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'api.dart';
 
+class CartAddition {
+  const CartAddition({required this.quantity, required this.persisted});
+  final int quantity;
+  final bool persisted;
+}
+
 class Shop extends ChangeNotifier {
   Shop(this.api);
   final StoreApi api;
@@ -226,7 +232,11 @@ class Shop extends ChangeNotifier {
   String get _pendingKey =>
       'konni.pending-order.${Uri.parse(api.base).authority}';
 
-  Future<void> refresh() async {
+  Future<void>? _catalogRefresh;
+  Future<void> refresh() => _catalogRefresh ??=
+      _refreshCatalog().whenComplete(() => _catalogRefresh = null);
+
+  Future<void> _refreshCatalog() async {
     loading = true;
     error = null;
     notifyListeners();
@@ -245,10 +255,84 @@ class Shop extends ChangeNotifier {
     }
   }
 
+  Future<void>? _cartSaveTail;
+  bool _addingToCart = false;
+
+  // Start the queue lazily in the caller's async context. Each completed
+  // snapshot releases the tail only if no newer write has been queued.
+  Future<bool> persistCart() {
+    final snapshot = jsonEncode(cart);
+    final unchecked = uncheckedCartItems.toList();
+    Future<bool> write() async {
+      try {
+        final preferences = _preferences;
+        if (preferences == null) return false;
+        final saved = await preferences.setString('konni.cart', snapshot);
+        final selection =
+            await preferences.setStringList('konni.cart-unchecked', unchecked);
+        return saved && selection;
+      } catch (_) {
+        return false;
+      }
+    }
+
+    final previous = _cartSaveTail;
+    final result = previous == null ? write() : previous.then((_) => write());
+    late final Future<void> completion;
+    completion = result.then<void>((_) {}).whenComplete(() {
+      if (identical(_cartSaveTail, completion)) _cartSaveTail = null;
+    });
+    _cartSaveTail = completion;
+    return result;
+  }
+
   Future<void> _saveCart() async {
-    await _preferences?.setString('konni.cart', jsonEncode(cart));
-    await _preferences?.setStringList(
-        'konni.cart-unchecked', uncheckedCartItems.toList());
+    await persistCart();
+  }
+
+  Future<CartAddition> addToCart(
+    String id,
+    int increment, {
+    required String expectedBranch,
+    required int expectedPrice,
+    required String expectedUnit,
+  }) async {
+    if (_addingToCart)
+      throw const ApiError('Đang lưu giỏ hàng. Vui lòng chờ.',
+          code: 'CART_BUSY');
+    if (checkoutLocked)
+      throw const ApiError('Hãy kiểm tra đơn đang gửi trước khi mua tiếp.',
+          code: 'CHECKOUT_LOCKED');
+    if (catalog?.branchId != expectedBranch)
+      throw const ApiError('Chi nhánh vừa thay đổi. Hãy kiểm tra lại sản phẩm.',
+          code: 'BRANCH_CHANGED');
+    if (catalog?.acceptingOrders != true)
+      throw const ApiError('Cửa hàng đang tạm ngưng nhận đơn.',
+          code: 'BRANCH_PAUSED');
+    if (loading || error != null)
+      throw const ApiError('Chưa xác nhận được thông tin mới. Hãy tải lại.',
+          code: 'CATALOG_STALE');
+    final item = product(id);
+    if (item == null)
+      throw const ApiError('Sản phẩm hiện ngừng bán.',
+          code: 'PRODUCT_UNAVAILABLE');
+    if (item.price != expectedPrice || item.unit != expectedUnit)
+      throw const ApiError('Giá hoặc quy cách vừa thay đổi. Hãy kiểm tra lại.',
+          code: 'PRODUCT_CHANGED');
+    final next = (cart[id] ?? 0) + increment;
+    if (increment < 1 || next > item.stock)
+      throw const ApiError('Số lượng vượt quá hàng còn lại.',
+          code: 'INSUFFICIENT_STOCK');
+    _addingToCart = true;
+    try {
+      cart[id] = next;
+      uncheckedCartItems.remove(id);
+      notifyListeners();
+      final saved = await persistCart();
+      return CartAddition(quantity: increment, persisted: saved);
+    } finally {
+      _addingToCart = false;
+    }
   }
 
   Future<void> selectCartItems(Iterable<String> ids, bool selected) async {
@@ -278,10 +362,16 @@ class Shop extends ChangeNotifier {
     await _saveCart();
   }
 
-  Future<void> toggleFavorite(String id) async {
+  Future<bool> toggleFavorite(String id) async {
     if (!favorites.add(id)) favorites.remove(id);
     notifyListeners();
-    await _preferences?.setStringList('konni.favorites', favorites.toList());
+    try {
+      return await _preferences?.setStringList(
+              'konni.favorites', favorites.toList()) ??
+          false;
+    } catch (_) {
+      return false;
+    }
   }
 
   Future<void> setCoupon(String value) async {

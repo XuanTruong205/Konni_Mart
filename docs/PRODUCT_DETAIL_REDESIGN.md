@@ -1,8 +1,8 @@
-# Đề xuất thiết kế lại Chi tiết sản phẩm Flutter
+# Thiết kế lại Chi tiết sản phẩm Flutter
 
-Trạng thái: phân tích và đề xuất ngày 05/12/2026, chưa triển khai giao diện. Phạm vi là Chi tiết sản phẩm, theo ý định chính trong yêu cầu; từ “trang chủ” được hiểu là nhầm tên màn hình. Quy trình SDD và frontend-design được áp dụng. Giữ cấu trúc và màu của Home/Danh mục vừa hoàn thiện.
+Trạng thái: được người dùng chốt triển khai và đã hoàn thiện phần App ngày 05/12/2026. Phạm vi là Chi tiết sản phẩm, theo ý định chính trong yêu cầu; từ “trang chủ” được hiểu là nhầm tên màn hình. Quy trình SDD và frontend-design được áp dụng. Giữ cấu trúc và màu của Home/Danh mục vừa hoàn thiện. Các hạng mục gallery/biến thể/aggregate đánh giá chỉ kích hoạt khi có hợp đồng dữ liệu phù hợp.
 
-## 1. Hiện trạng đã kiểm tra
+## 1. Hiện trạng trước khi triển khai
 
 - Nhánh `codex`, Flutter `ProductPage` trong `flutter_app/lib/catalog.dart`, dữ liệu qua `/api/v1/catalog` và `/api/v1/products/:id/reviews`. Build hiện tại được kiểm tra qua preview localhost, API thật chỉ GET, chặn mọi API ghi. Không tạo đơn thử.
 - Đã có ảnh, yêu thích, tên, nguồn gốc/quy cách, giá/giá cũ, tồn, mô tả, đánh giá và thanh Thêm vào giỏ/Mua ngay cố định.
@@ -134,3 +134,35 @@ Không mở rộng luồng nhận/thanh toán tại quầy, thiếu món hoặc 
 - [Baymard: các nhóm vấn đề của trang sản phẩm](https://baymard.com/research/product-page).
 
 Các quyết định bố cục, luồng và ưu tiên trên là đề xuất cụ thể cho KONNI MART dựa trên mã và dữ liệu đã kiểm tra, không phải toàn bộ ví dụ trong nguồn tham khảo đều trở thành yêu cầu.
+
+## 8. Triển khai và bằng chứng nghiệm thu
+
+| Phạm vi | Mã nguồn | Kiểm chứng |
+|---|---|---|
+| Ảnh đầy đủ, zoom, tên/giá, quantity nháp, thanh mua an toàn | `flutter_app/lib/product_detail.dart` | Widget test và duyệt browser 390/320 px; zoom/Back, hai nút bằng nhau 48 px |
+| Điều hướng giỏ thật và quay lại giữ lựa chọn | `flutter_app/lib/cart.dart`, `main.dart` | CartPage được tách để tái sử dụng; test mở CartRoute và Back; browser cùng giỏ 2 sản phẩm |
+| Tái kiểm tra giá/tồn/chi nhánh, mua ngay giữ giỏ | `product_detail.dart`, `shop.dart` | Test nháp/chọn một lần, giá/quy cách đổi cần xác nhận, tồn giảm không tự hạ, nhận diện chi nhánh mới, hết phần có thể thêm vẫn mua ngay được |
+| Chống thêm lặp, lưu lỗi và thứ tự ghi giỏ | `shop.dart` | `addToCart` kiểm tra điều kiện và trả kết quả lưu; hàng đợi ghi tuần tự khởi tạo lười; test lỗi false/ghi chậm/thử lưu không cộng thêm/2 lần bấm |
+| Đánh giá độc lập với mua, retry và mô tả dài | `product_detail.dart` | Lỗi review được biểu diễn thành trạng thái để Future hoàn tất trước khi phần cuộn dựng cũng được xử lý; test retry, rỗng và mua vẫn khả dụng |
+| Dữ liệu thật về thương hiệu/bảo quản, khu vực đã lưu | `api.dart`, `home.dart` | Model map trường có sẵn, nhãn bảo quản theo enum schema; HomeDeliveryArea tái sử dụng với tùy chọn padding, không điền lại người nhận |
+| Không ảnh hưởng Home/Danh mục/checkout cũ | Các thành phần dùng chung | Toàn bộ bộ kiểm thử Flutter đạt; các kiểm thử quote, idempotency và khôi phục đơn hiện có giữ nguyên |
+
+Kết quả các lệnh chạy:
+
+- `flutter analyze --no-pub`: đạt, không có lỗi/cảnh báo.
+- `flutter test --no-pub --reporter expanded`: **61/61 đạt**, gồm 18 bài mới và 43 bài hồi quy đã có.
+- `flutter build web --no-pub --no-wasm-dry-run --base-href /storefront/ --dart-define=KONNI_API_BASE_URL=https://konni-mart-admin.vercel.app`: đạt.
+- Browser với API công khai thật: ảnh/zoom, quantity 2, thêm giỏ, giỏ/Back, Mua ngay đến checkout và Back đều đạt. API ghi bị chặn, không có yêu cầu ghi nào phát sinh. Không đặt đơn thật.
+- Bố cục 390/320 px không có lỗi RenderFlex/overflow/JS. Widget test chữ 200% ở 320 px đạt, thanh mua bằng chiều cao, quantity thao tác được.
+- Manifest iOS của Expo trả 200; bundle dùng đúng HTTPS mới và SHA256 JS đang phục vụ khớp build. Revision nghiệm thu `c9e656805d03`.
+
+Phạm vi chưa kiểm chứng: iPhone vật lý và đặt đơn thực tế trên database thử tách biệt. Không thay đổi giao diện Admin, backend, database hay hợp đồng API đặt đơn trong đợt này.
+
+## 9. Kết nối Expo trong phiên nghiệm thu
+
+Địa chỉ LAN của máy thay đổi từ `192.168.1.8` sang `192.168.1.15`. Hostname quick tunnel cũ trả NXDOMAIN qua DNS công khai, nên không thể giữ nguyên liên kết Expo cũ chỉ bằng Reload.
+
+- Giữ cùng dự án Expo và cổng **8082**, địa chỉ hiện tại `exp://192.168.1.15:8082`.
+- WebView trỏ `https://flag-backed-significant-meal.trycloudflare.com/storefront/`. Entry này tự chuyển đến revision mới, lần cập nhật sau cùng IP/tunnel chỉ cần Reload.
+- Origin HTTPS thử thay đổi. Bộ nhớ WebView/giỏ/phiên ở origin cũ không tự chuyển sang origin mới; không xóa hay đọc xuất thông tin ở origin cũ. Dữ liệu API cửa hàng tiếp tục dùng cùng backend.
+- Phiên thử phụ thuộc IP/tunnel còn hoạt động. Nên dùng hostname HTTPS cố định cho các lần nghiệm thu dài hạn.

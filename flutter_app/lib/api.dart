@@ -230,6 +230,8 @@ class Product {
     required this.byWeight,
     required this.pricePerKg,
     required this.estimatedGrams,
+    this.brand = '',
+    this.storageMode = '',
   });
 
   factory Product.fromJson(Json json, [Uri? base]) => Product(
@@ -244,6 +246,8 @@ class Product {
         stock: integer(json['stock'] ?? json['online_available_qty']),
         description: str(json['description']),
         origin: str(json['origin']),
+        brand: str(json['brand']),
+        storageMode: str(json['storage_mode']),
         byWeight: (json['sale_mode'] ?? json['saleMode']) == 'weight',
         pricePerKg: integer(json['price_per_kg_vnd'] ?? json['pricePerKgVnd']),
         estimatedGrams: integer(
@@ -253,6 +257,7 @@ class Product {
   final String id, name, categoryId, unit, image, description, origin;
   final int price, originalPrice, stock, pricePerKg, estimatedGrams;
   final bool byWeight;
+  final String brand, storageMode;
 }
 
 String imageUrl(Object? raw, Uri? base) {

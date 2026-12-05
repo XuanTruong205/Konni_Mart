@@ -352,8 +352,12 @@ class _HomePageState extends State<HomePage> {
 }
 
 class HomeDeliveryArea extends StatelessWidget {
-  const HomeDeliveryArea({super.key, required this.shop});
+  const HomeDeliveryArea(
+      {super.key,
+      required this.shop,
+      this.padding = const EdgeInsets.symmetric(horizontal: 16)});
   final Shop shop;
+  final EdgeInsetsGeometry padding;
 
   Future<void> _choose(BuildContext context) => showModalBottomSheet<void>(
         context: context,
@@ -366,7 +370,7 @@ class HomeDeliveryArea extends StatelessWidget {
   Widget build(BuildContext context) {
     final zone = shop.deliveryPreference;
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16),
+      padding: padding,
       child: InkWell(
         borderRadius: BorderRadius.circular(10),
         onTap: () => _choose(context),
