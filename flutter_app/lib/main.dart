@@ -30,24 +30,38 @@ class KonniMart extends StatefulWidget {
 }
 
 class _KonniMartState extends State<KonniMart> with WidgetsBindingObserver {
+  Timer? _catalogTimer;
+
+  void _startCatalogUpdates() {
+    _catalogTimer?.cancel();
+    _catalogTimer = Timer.periodic(const Duration(seconds: 45), (_) {
+      unawaited(widget.shop.refresh());
+    });
+  }
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     unawaited(widget.shop.initialize());
+    _startCatalogUpdates();
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
+      _startCatalogUpdates();
       unawaited(widget.shop.checkPending());
       unawaited(widget.shop.refresh());
       unawaited(widget.shop.refreshHomeContext());
+    } else {
+      _catalogTimer?.cancel();
     }
   }
 
   @override
   void dispose() {
+    _catalogTimer?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -135,7 +149,7 @@ class _StoreShellState extends State<StoreShell> {
         builder: (context, _) {
           final title = [
             'KONNI MART',
-            'Đi chợ',
+            'Danh mục',
             'Giỏ hàng',
             'Đơn hàng',
             'Tài khoản'
@@ -149,8 +163,8 @@ class _StoreShellState extends State<StoreShell> {
                           child: Image.asset('assets/konni-mart-logo.jpg',
                               width: 34, height: 34, fit: BoxFit.cover)),
                       const SizedBox(width: 9),
-                      const Flexible(
-                          child: Text('KONNI MART',
+                      Flexible(
+                          child: Text(shop.catalog?.storeName ?? 'KONNI MART',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(

@@ -173,7 +173,7 @@ void main() {
     await tester.tap(find.text('Hàng chờ về'));
     await tester.pumpAndSettle();
     expect(state.query.category, 'sold');
-    expect(find.textContaining('Các món trong nhóm đang hết hàng'),
+    expect(find.textContaining('Các sản phẩm trong nhóm đang hết hàng'),
         findsOneWidget);
     expect(find.text('Hết hàng'), findsOneWidget);
     expect(find.widgetWithText(FilledButton, 'Thêm vào giỏ'), findsNothing);

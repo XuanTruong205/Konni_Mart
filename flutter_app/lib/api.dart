@@ -300,6 +300,8 @@ class Catalog {
         areas = deliveryAreas(json),
         deliveryZones = rows(json['deliveryZones']),
         branchId = str(object(json['branch'])['id'] ?? json['branchId']),
+        branchName = str(object(json['branch'])['name']),
+        storeAddress = str(object(json['branch'])['address']),
         supportPhone = str(object(json['branch'])['supportPhone'] ??
             object(json['delivery'])['supportPhone']),
         pauseReason = str(object(json['branch'])['pauseReason']),
@@ -308,7 +310,12 @@ class Catalog {
   final List<Json> categories, promotions, deliveryZones;
   final Json cms, delivery;
   final List<String> areas;
-  final String branchId, supportPhone, pauseReason;
+  final String branchId, branchName, storeAddress, supportPhone, pauseReason;
+  String get storeName => str(cms['storeName']).trim().isNotEmpty
+      ? str(cms['storeName']).trim()
+      : branchName.isNotEmpty
+          ? branchName
+          : 'KONNI MART';
   final bool acceptingOrders;
 
   bool matchesDeliveryArea(String address, String zoneName,

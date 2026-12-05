@@ -62,9 +62,10 @@ class CartPage extends StatelessWidget {
                   PurchaseEmpty(
                     'Giỏ hàng đang trống.',
                     icon: Icons.shopping_basket_outlined,
-                    message: 'Chọn món bạn muốn mua tại gian hàng.',
+                    message: 'Khám phá sản phẩm cho mẹ, bé và gia đình.',
                     action: FilledButton(
-                        onPressed: browse, child: const Text('Đi chợ')),
+                        onPressed: browse,
+                        child: const Text('Khám phá sản phẩm')),
                   ),
                   if (last != null) ...[
                     const SizedBox(height: 12),

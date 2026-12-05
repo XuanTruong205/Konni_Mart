@@ -146,7 +146,8 @@ void main() {
     expect(find.text('Giao đến · Phường Tân Phong, Quận 7'), findsOneWidget);
     await tester.tap(find.text('Sữa & trứng'));
     expect(category, 'dairy');
-    await tester.scrollUntilVisible(find.text('Lưu mã'), 150);
+    await tester.scrollUntilVisible(find.text('Lưu mã').hitTestable(), 150);
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Lưu mã'));
     await tester.pumpAndSettle();
     expect(shop.coupon, 'HOME10');
@@ -280,8 +281,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Đang giao'), findsOneWidget);
     expect(find.text('KM261205-2'), findsOneWidget);
-    await tester.scrollUntilVisible(find.text('Mua lại món quen'), 200);
-    expect(find.text('Mua lại món quen'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('Sản phẩm đã mua'), 200);
+    expect(find.text('Sản phẩm đã mua'), findsOneWidget);
   });
 
   testWidgets('Bố cục 320 điểm với chữ lớn không tràn', (tester) async {

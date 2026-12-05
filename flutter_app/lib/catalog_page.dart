@@ -260,7 +260,7 @@ class _CatalogPageState extends State<CatalogPage> {
           else ...[
             if (products.every((p) => p.stock <= 0))
               const _Notice(
-                  'Các món trong nhóm đang hết hàng. Cửa hàng sẽ cập nhật khi có hàng mới.'),
+                  'Các sản phẩm trong nhóm đang hết hàng. Cửa hàng sẽ cập nhật khi có hàng mới.'),
             ProductGrid(products: products, shop: shop),
           ],
         ];
@@ -342,8 +342,9 @@ class _CategorySheet extends StatelessWidget {
         for (final product in shop.products) {
           counts.update(product.categoryId, (n) => n + 1, ifAbsent: () => 1);
         }
-        final categories = shop.catalog!.categories
-            .where((c) => c['active'] != false && (counts[c['id']] ?? 0) > 0);
+        final categories = shop.catalog!.categories.where((c) =>
+            c['active'] != false &&
+            (shop.products.isEmpty || (counts[c['id']] ?? 0) > 0));
         return SizedBox(
             height: MediaQuery.sizeOf(context).height * .78,
             child: Padding(
@@ -388,7 +389,8 @@ class _CategorySheet extends StatelessWidget {
                                       style: const TextStyle(
                                           fontSize: 15,
                                           fontWeight: FontWeight.w600)),
-                                  subtitle: Text('${counts[c['id']]} sản phẩm',
+                                  subtitle: Text(
+                                      '${counts[c['id']] ?? 0} sản phẩm',
                                       style: const TextStyle(fontSize: 12)),
                                   trailing: c['id'] == selected
                                       ? const Icon(Icons.check, color: brand)
@@ -470,7 +472,7 @@ class _FilterSheetState extends State<_FilterSheet> {
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                           const SizedBox(height: 8),
-                          const Text('Chọn món phù hợp',
+                          const Text('Chọn sản phẩm phù hợp',
                               style: TextStyle(
                                   fontSize: 16, fontWeight: FontWeight.w600)),
                           SwitchListTile(

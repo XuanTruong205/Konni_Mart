@@ -10,4 +10,4 @@ Hàng nội địa Nhật Bản, tập trung đồ dùng mẹ và bé cho mẹ c
 
 Mã React/TypeScript/Vite hiện có nằm trong `src/`. Các lệnh `npm run dev`, `npm run build`, `npm run build:zalo` và `npm run test:e2e` áp dụng cho phần mã đó. Các bài kiểm thử và lệnh build Flutter nằm trong `flutter_app/`.
 
-Đợt định vị ngày 05/12/2026 hoàn thiện tài liệu và nội dung chuẩn; dữ liệu hàng hóa, cấu hình giao hàng và giao diện đang chạy sẽ được đồng bộ theo đặc tả sau khi thông tin kinh doanh đã được xác nhận.
+Đã đồng bộ CMS, thông tin điểm bán, danh mục hàng Nhật/mẹ & bé và cấu hình giao hàng từ Admin; gỡ bộ SKU mẫu. Tên trên app là KONNI MART. Cửa hàng cần nhập SKU/giá/tồn/ảnh thật trước khi bán. Xem [bàn giao đồng bộ](docs/CAM_RANH_SYNC.md).

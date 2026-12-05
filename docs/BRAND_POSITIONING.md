@@ -1,12 +1,12 @@
 # KONNI MART Cam Ranh — Định vị thương hiệu
 
-Cập nhật 05/12/2026. Tài liệu kinh doanh làm căn cứ cho nhận diện, nội dung App, CMS, danh mục và chăm sóc khách hàng. Đợt này hoàn thiện định vị và kế hoạch áp dụng; chưa đổi giao diện, dữ liệu sản phẩm, vùng giao hay xuất bản CMS.
+Cập nhật 05/12/2026. Tài liệu kinh doanh làm căn cứ cho nhận diện, nội dung App, CMS, danh mục và chăm sóc khách hàng. Định vị đã được áp dụng vào CMS và Flutter; xem kết quả và giới hạn tại [bàn giao đồng bộ](CAM_RANH_SYNC.md). Chưa có danh sách SKU thật từ cửa hàng để nhập.
 
 ## 1. Căn cứ và thông tin đã được xác nhận
 
 Người dùng xác nhận cửa hàng chuyên **hàng nội địa Nhật Bản, đồ dùng mẹ và bé**, khách hàng trọng tâm là **mẹ có con nhỏ, gia đình trẻ**. Ảnh mặt tiền do người dùng cung cấp thể hiện thương hiệu KONNI MART tại Cam Ranh, biển đỏ/chữ trắng, biểu tượng tròn trắng với các tia màu vàng và chữ KONNI MART màu đen. Biển phụ thể hiện sữa, bỉm và ăn dặm.
 
-Tên thương hiệu giữ **KONNI MART**; tên điểm bán trên kênh số là **KONNI MART Cam Ranh**. Chữ Cam Ranh xác định cửa hàng phục vụ khách, không tự vẽ lại thành một logo mới hoặc tự nhận sở hữu toàn hệ thống.
+Tên thương hiệu giữ **KONNI MART**; tên hiển thị trên kênh số là **KONNI MART** theo phản hồi giao diện của người dùng; Cam Ranh giữ ở thông tin điểm bán. Chữ Cam Ranh xác định cửa hàng phục vụ khách, không tự vẽ lại thành một logo mới hoặc tự nhận sở hữu toàn hệ thống.
 
 Ảnh có địa chỉ 35 Đường 22/8, P. Cam Linh, Cam Ranh; số 0906 50 01 04 và tên Facebook KONNI39CAMRANH. Đây là thông tin đọc từ biển trong ảnh, cần đối chiếu địa chỉ/liên hệ hiện hành trước khi đưa vào cấu hình vận hành. Không tự lấy thông tin của cửa hàng khác trong danh bạ mạng để ghi đè.
 
@@ -78,10 +78,10 @@ Mẫu cấu trúc tên, không phải sản phẩm đã có bán:
 
 | Vị trí | Nội dung |
 |---|---|
-| Tên cửa hàng hiển thị | KONNI MART Cam Ranh |
+| Tên cửa hàng hiển thị | KONNI MART |
 | Mô tả ngắn | Hàng nội địa Nhật · Mẹ & Bé |
 | Tiêu đề trang chủ | Hàng Nhật cho mẹ, bé và gia đình |
-| Nội dung phụ | Khám phá bỉm, sữa, đồ chăm bé và tiện ích gia đình tại KONNI MART Cam Ranh. |
+| Nội dung phụ | Khám phá bỉm, sữa, đồ chăm bé và tiện ích gia đình tại KONNI MART. |
 | Nút chính | Khám phá sản phẩm |
 | Tìm kiếm | Tìm tên sản phẩm, thương hiệu hoặc quy cách |
 | Nhóm chủ lực | Chọn cho mẹ và bé |
@@ -123,7 +123,7 @@ Chăm sóc cá nhân và các ngành phụ khác có thể bổ sung theo danh m
 
 ## 9. Các điểm đang lệch và ưu tiên xử lý
 
-Quan sát API ngày 05/12/2026: đang trả 14 sản phẩm thuộc rau/trái cây/hải sản/sữa trứng/bánh mì/đồ uống; các nhóm Thực phẩm Nhật Bản và Mẹ & Bé chưa có SKU được gán. Đây là hiện trạng dữ liệu app, không phải bằng chứng cho danh mục kinh doanh thực tế của cửa hàng.
+Trước khi đồng bộ, API ngày 05/12/2026 trả 14 sản phẩm thuộc rau/trái cây/hải sản/sữa trứng/bánh mì/đồ uống; các nhóm Thực phẩm Nhật Bản và Mẹ & Bé chưa có SKU được gán. Đây là hiện trạng dữ liệu app, không phải bằng chứng cho danh mục kinh doanh thực tế của cửa hàng.
 
 CMS có mô tả giao thực phẩm tại Quận 7 và những lời hứa liên quan thực cân, giữ giá, khung giờ. Vùng giao hiện có cũng trỏ về Quận 7. Các thông tin này không thể tiếp tục làm mặc định khi đưa thương hiệu Cam Ranh lên bán thật.
 
@@ -143,7 +143,7 @@ Theo dõi tỷ lệ khách vào nhóm chủ lực, tìm kiếm ra hàng, xem chi
 
 ## 11. Phạm vi và tài liệu tham khảo
 
-Thông tin ngành hàng/khách hàng và ảnh cửa hàng do người dùng xác nhận là nguồn quyết định định vị. Chưa cập nhật App/CMS/database trong đợt định vị này.
+Thông tin ngành hàng/khách hàng và ảnh cửa hàng do người dùng xác nhận là nguồn quyết định định vị. Kết quả áp dụng App/CMS/database xem [CAM_RANH_SYNC.md](CAM_RANH_SYNC.md).
 
 [Giới thiệu Sakuko Japanese Store](https://sakukostore.com.vn/pages/about-us) được dùng để tham khảo cách một đơn vị công bố trọng tâm hàng Nhật và nhóm ngành; không suy ra quan hệ sở hữu, nguồn cung, chứng nhận hoặc cam kết của KONNI MART.
 

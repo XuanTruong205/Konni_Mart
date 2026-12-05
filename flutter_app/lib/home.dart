@@ -71,7 +71,7 @@ class _HomePageState extends State<HomePage> {
       }
     } else if (shop.catalog!.categories.any((item) => item['id'] == target)) {
       widget.onBrowse(categoryId: target);
-    } else if (target.isEmpty || target == 'catalog') {
+    } else if (target.isEmpty || target == 'catalog' || target == 'all') {
       widget.onBrowse();
     } else {
       _unavailableBanner();
@@ -125,7 +125,7 @@ class _HomePageState extends State<HomePage> {
         .take(4)
         .toList();
     final featuredIds = cms['featuredProductIds'];
-    final featured = (featuredIds is List
+    final featured = (featuredIds is List && featuredIds.isNotEmpty
             ? featuredIds.map(str).map(shop.product).whereType<Product>()
             : shop.products)
         .where((product) =>
@@ -169,13 +169,6 @@ class _HomePageState extends State<HomePage> {
     final banners = rows(cms['banners'])
         .where((banner) => banner['active'] == true)
         .toList();
-    if (banners.isEmpty && str(cms['heroTitle']).isNotEmpty) {
-      banners.add({
-        'title': cms['heroTitle'],
-        'target': 'catalog',
-        'image': shop.products.firstOrNull?.image ?? ''
-      });
-    }
     return RefreshIndicator(
       onRefresh: _refresh,
       child: CustomScrollView(
@@ -191,7 +184,8 @@ class _HomePageState extends State<HomePage> {
             titleSpacing: 16,
             backgroundColor: cream,
             surfaceTintColor: Colors.transparent,
-            title: BrowseSearch(shop: shop),
+            title: BrowseSearch(
+                shop: shop, label: 'Tìm tên, thương hiệu hoặc quy cách'),
           ),
           SliverPadding(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
@@ -247,16 +241,42 @@ class _HomePageState extends State<HomePage> {
                             padding: const EdgeInsets.only(top: 12),
                             child: HomePromotions(shop: shop)),
                       if (rebuy.isNotEmpty) ...[
-                        const SectionHeading('Mua lại món quen'),
+                        const SectionHeading('Sản phẩm đã mua'),
                         ProductGrid(products: rebuy, shop: shop),
                       ],
                     ],
                   'featured' when featured.isNotEmpty => [
-                      SectionHeading('Konni lựa chọn',
+                      SectionHeading(
+                          featuredIds is List && featuredIds.isEmpty
+                              ? 'Sản phẩm tại cửa hàng'
+                              : 'Konni lựa chọn',
                           action: () => widget.onBrowse()),
                       ProductGrid(products: featured, shop: shop),
                     ],
                   'hero' => [
+                      if (str(cms['heroEyebrow']).isNotEmpty)
+                        Padding(
+                            padding: const EdgeInsets.only(top: 12, bottom: 6),
+                            child: Text(str(cms['heroEyebrow']),
+                                style: const TextStyle(
+                                    color: brand,
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w500))),
+                      if (str(cms['heroTitle']).isNotEmpty)
+                        Text(str(cms['heroTitle']),
+                            key: const Key('home-hero-title'),
+                            style: const TextStyle(
+                                fontSize: 25,
+                                height: 1.2,
+                                fontWeight: FontWeight.w700)),
+                      if (str(cms['heroSubtitle']).isNotEmpty)
+                        Padding(
+                            padding: const EdgeInsets.only(top: 8),
+                            child: Text(str(cms['heroSubtitle']),
+                                style: const TextStyle(
+                                    fontSize: 14,
+                                    height: 1.5,
+                                    color: Color(0xff76666c)))),
                       for (final banner in banners)
                         Padding(
                           padding: const EdgeInsets.only(top: 18),
@@ -282,7 +302,7 @@ class _HomePageState extends State<HomePage> {
                                               fontSize: 18,
                                               fontWeight: FontWeight.w700)),
                                       const SizedBox(height: 8),
-                                      const Text('Khám phá',
+                                      const Text('Khám phá sản phẩm',
                                           style: TextStyle(
                                               color: brand,
                                               fontWeight: FontWeight.w600)),
@@ -308,14 +328,28 @@ class _HomePageState extends State<HomePage> {
                       const SizedBox(height: 24),
                       const Divider(color: Color(0xffecdde1)),
                       const SizedBox(height: 12),
-                      const Text('Giao tận nhà, mua sắm an tâm',
-                          style: TextStyle(
+                      Text(catalog.storeName,
+                          style: const TextStyle(
                               fontSize: 16, fontWeight: FontWeight.w600)),
+                      if (catalog.storeAddress.isNotEmpty) ...[
+                        const SizedBox(height: 6),
+                        SelectableText(catalog.storeAddress,
+                            style: const TextStyle(fontSize: 14, height: 1.5)),
+                      ],
                       const SizedBox(height: 6),
-                      const Text(
-                          'Phí giao và tổng tiền được xác nhận trước khi đặt đơn.',
-                          style:
-                              TextStyle(color: Color(0xff76666c), height: 1.5)),
+                      Text(
+                          str(cms['deliveryPolicyNote']).isNotEmpty
+                              ? str(cms['deliveryPolicyNote'])
+                              : 'Phí giao và tổng tiền được xác nhận trước khi đặt đơn.',
+                          style: const TextStyle(
+                              color: Color(0xff76666c), height: 1.5)),
+                      if (catalog.deliveryZones.isEmpty) ...[
+                        const SizedBox(height: 6),
+                        const Text(
+                            'Cửa hàng chưa công bố khu vực giao. Liên hệ cửa hàng để được hỗ trợ.',
+                            style: TextStyle(
+                                color: Color(0xff76666c), height: 1.5)),
+                      ],
                       if (str(cms['announcement']).isNotEmpty) ...[
                         const SizedBox(height: 8),
                         Text(str(cms['announcement']),
@@ -493,8 +527,9 @@ class HomeCategories extends StatelessWidget {
     final categories = shop.catalog!.categories
         .where((category) =>
             category['active'] != false &&
-            shop.products
-                .any((product) => product.categoryId == category['id']))
+            (shop.products.isEmpty ||
+                shop.products
+                    .any((product) => product.categoryId == category['id'])))
         .toList();
     if (categories.isEmpty) return const SizedBox.shrink();
     final visible = categories.take(categories.length > 8 ? 7 : 8).toList();
@@ -516,7 +551,7 @@ class HomeCategories extends StatelessWidget {
                 width: width, name: 'Tất cả', onTap: () => onBrowse()),
         ]);
       }),
-      const SizedBox(height: 16),
+      const SizedBox(height: 12),
     ]);
   }
 }
@@ -537,27 +572,43 @@ class _CategoryShortcut extends StatelessWidget {
       child: InkWell(
         onTap: onTap,
         borderRadius: BorderRadius.circular(12),
-        child: Column(children: [
-          ClipRRect(
-              borderRadius: BorderRadius.circular(14),
-              child: SizedBox(
-                width: 54,
-                height: 48,
-                child: image == null
-                    ? const ColoredBox(
-                        color: blush,
-                        child: Icon(Icons.grid_view_outlined,
-                            color: brand, size: 24))
-                    : ProductImage(src: image!),
-              )),
-          const SizedBox(height: 5),
-          Text(name,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              textAlign: TextAlign.center,
-              style: const TextStyle(
-                  fontSize: 12, height: 1.25, fontWeight: FontWeight.w500)),
-        ]),
+        child: image == null || image!.isEmpty
+            ? Container(
+                constraints: const BoxConstraints(minHeight: 68),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 4, vertical: 10),
+                decoration: BoxDecoration(
+                    color: blush, borderRadius: BorderRadius.circular(12)),
+                alignment: Alignment.center,
+                child: Text(name,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                        fontSize: 12,
+                        height: 1.3,
+                        fontWeight: FontWeight.w500)))
+            : Column(children: [
+                ClipRRect(
+                    borderRadius: BorderRadius.circular(14),
+                    child: SizedBox(
+                      width: 54,
+                      height: 48,
+                      child: image == null
+                          ? const ColoredBox(
+                              color: blush,
+                              child: Icon(Icons.grid_view_outlined,
+                                  color: brand, size: 24))
+                          : ProductImage(src: image!),
+                    )),
+                const SizedBox(height: 5),
+                Text(name,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                        fontSize: 12,
+                        height: 1.25,
+                        fontWeight: FontWeight.w500)),
+              ]),
       ));
 }
 
