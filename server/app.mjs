@@ -44,6 +44,7 @@ export function createApp(pool) {
   });
 
   app.get('/api/v1/catalog', async (req, res, next) => {
+    res.set('Cache-Control', 'no-store');
     try {
       const branchResult = req.query.branch_id
         ? await pool.query('SELECT * FROM public.branches WHERE id = $1 AND active = true', [req.query.branch_id])
@@ -100,6 +101,7 @@ export function createApp(pool) {
         branch: {
           id: branch.id,
           name: branch.name,
+          address: branch.address,
           acceptingNewOrders: branch.accepting_new_orders,
           pauseReason: branch.pause_reason || '',
           supportPhone: branch.support_phone,

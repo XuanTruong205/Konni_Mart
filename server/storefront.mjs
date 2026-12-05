@@ -1,6 +1,7 @@
 import { randomBytes, createHash } from 'node:crypto';
 import { Router } from 'express';
 import { withTransaction } from './db.mjs';
+import { shippingQuote } from './shipping-quote.mjs';
 import { mountDelivery, releaseDeliverySlot, reserveDeliverySlot, scheduledDeliveryEnabled, validateDelivery } from './delivery.mjs';
 import {
   DomainError,
@@ -178,39 +179,15 @@ async function computeQuoteData(db, { branchId, items, promoCode, fulfillmentMet
     promoQualified = true;
   }
 
-  // Shipping fee from selected zone or branch default
-  let baseFee = 25000;
-  let freeShipThreshold = 300000;
-  let zoneId = null;
-  const { rows: zoneRows } = deliveryArea
-    ? await db.query(
-        'SELECT * FROM public.delivery_zones WHERE branch_id = $1 AND active = true AND name = $2 LIMIT 1',
-        [branchId, deliveryArea]
-      )
-    : await db.query(
-        'SELECT * FROM public.delivery_zones WHERE branch_id = $1 AND active = true ORDER BY sort_order ASC LIMIT 1',
-        [branchId]
-      );
-  const isPickup = fulfillmentMethod === 'counter_pickup';
-  const zone = zoneRows[0];
-  if (!isPickup && deliveryArea && !zone) {
-    throw new DomainError('DELIVERY_ZONE_UNAVAILABLE', 'Khu vực giao hàng đã thay đổi. Vui lòng chọn lại.', 409);
-  }
-  if (!isPickup && zone && subtotal < zone.min_order_vnd) {
-    throw new DomainError(
-      'MIN_ORDER_NOT_MET',
-      'Đơn giao khu vực này cần thêm ' + (zone.min_order_vnd - subtotal).toLocaleString('vi-VN') + ' ₫ tiền hàng.',
-      409
-    );
-  }
-  if (zone && !isPickup) {
-    zoneId = zone.id;
-    baseFee = zoneRows[0].base_fee_vnd;
-    freeShipThreshold = zoneRows[0].free_ship_threshold_vnd;
-  }
-
-  const freeshipQualified = isPickup || freeshipFromPromo || subtotal >= freeShipThreshold;
-  const shipping = (freeshipQualified ? 0 : baseFee) + (delivery?.surchargeVnd ?? 0);
+  // Delivery always uses an explicitly selected active zone of this branch.
+  const { rows: [zone] } = await db.query(
+    'SELECT * FROM public.delivery_zones WHERE branch_id = $1 AND active = true AND name = $2 LIMIT 1',
+    [branchId, deliveryArea]
+  );
+  const { zoneId, freeshipQualified, shipping } = shippingQuote(zone, {
+    subtotal, fulfillmentMethod, freeShipping: freeshipFromPromo,
+    surcharge: delivery?.surchargeVnd ?? 0,
+  });
   const total = Math.max(subtotal - discount + shipping, 0);
 
   const fingerprint = sha256(

@@ -1,6 +1,7 @@
 import { describe, it, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
+import { randomUUID } from 'node:crypto';
 import { createPool, withTransaction } from '../server/db.mjs';
 import {
   reserveOnlineStock,
@@ -15,7 +16,7 @@ describe('Konni Mart v3 Central Stock Ledger & API v1 on Supabase', () => {
   let server;
   let baseUrl;
   const testBranchId = 'test-branch-pilot';
-  const testSkuId = 'sku-sua-meiji-1l';
+  const testSkuId = 'test-stock-' + randomUUID();
 
   before(async () => {
     pool = createPool(process.env.DIRECT_DATABASE_URL || process.env.DATABASE_URL);
@@ -33,6 +34,10 @@ describe('Konni Mart v3 Central Stock Ledger & API v1 on Supabase', () => {
        VALUES ($1, 'KM-TEST-99', 'Chi nhánh Kiểm thử Tự động', 'Quận 7', '0900000000', true)`,
       [testBranchId]
     );
+    await pool.query(
+      `INSERT INTO public.products(id,sku_code,category_id,name,unit_label,base_price_vnd,compare_at_price_vnd,image_url)
+       VALUES($1,$1,'mom-baby','Sữa kiểm thử tìm kiếm','1 hộp',62000,62000,'')`, [testSkuId]);
+    await pool.query('INSERT INTO public.branch_products(branch_id,product_id,on_hand_qty) VALUES($1,$2,2)', [testBranchId,testSkuId]);
   });
 
   after(async () => {
@@ -42,6 +47,7 @@ describe('Konni Mart v3 Central Stock Ledger & API v1 on Supabase', () => {
     if (pool) {
       await pool.query(`DELETE FROM public.stock_movements WHERE branch_id = $1`, [testBranchId]);
       await pool.query(`DELETE FROM public.branches WHERE id = $1`, [testBranchId]);
+      await pool.query('DELETE FROM public.products WHERE id=$1',[testSkuId]);
       await pool.end();
     }
   });
@@ -53,17 +59,17 @@ describe('Konni Mart v3 Central Stock Ledger & API v1 on Supabase', () => {
     assert.equal(health.ok, true);
     assert.equal(health.database.total_tables, health.database.rls_tables);
 
-    const catRes = await fetch(`${baseUrl}/api/v1/catalog`);
+    const catRes = await fetch(`${baseUrl}/api/v1/catalog?branch_id=${testBranchId}`);
     assert.equal(catRes.status, 200);
     const cat = await catRes.json();
-    assert.equal(cat.branch.id, 'konni-main');
-    assert.ok(cat.products.length >= 5);
+    assert.equal(cat.branch.id, testBranchId);
+    assert.ok(cat.products.some(p=>p.id===testSkuId));
 
-    // Search "sua" without accents finds "Sữa tươi thanh trùng Meiji" & "Sữa công thức Meiji"
-    const sugRes = await fetch(`${baseUrl}/api/v1/products/suggest?q=sua`);
+    // Accent-insensitive search uses only an isolated fixture, not store merchandise.
+    const sugRes = await fetch(`${baseUrl}/api/v1/products/suggest?q=sua&branch_id=${testBranchId}`);
     assert.equal(sugRes.status, 200);
     const sug = await sugRes.json();
-    assert.ok(sug.items.length >= 2);
+    assert.ok(sug.items.some(p=>p.id===testSkuId));
   });
 
   it('Acceptance Case #1: Counter and Mini App racing for the LAST 1 item -> exactly 1 wins, stock never negative', async () => {
