@@ -587,9 +587,9 @@ export function OrderDetailDrawer({
                 onChange={(e) => setCancelReason(e.target.value)}
               >
                 <option value="Khách hàng liên hệ nhờ hủy đơn">Khách hàng liên hệ nhờ hủy đơn</option>
-                <option value="Hết hàng tươi sống trong ngày, khách không đổi món">Hết hàng tươi sống trong ngày, khách không đổi món</option>
+                <option value="Hết size / số sữa hoặc sản phẩm, khách không đổi món">Hết size / số sữa hoặc sản phẩm, khách không đổi món</option>
                 <option value="Không liên hệ được người nhận sau 3 lần gọi">Không liên hệ được người nhận sau 3 lần gọi</option>
-                <option value="Địa chỉ nằm ngoài phạm vi phục vụ hàng lạnh">Địa chỉ nằm ngoài phạm vi phục vụ hàng lạnh</option>
+                <option value="Địa chỉ nằm ngoài khu vực giao nhanh Cam Ranh">Địa chỉ nằm ngoài khu vực giao nhanh Cam Ranh</option>
               </select>
               <div style={{ display: 'flex', gap: 8 }}>
                 <button
@@ -731,20 +731,20 @@ export function OrderDetailDrawer({
                     </strong>
                   </div>
                   <div className="oms-info-item">
-                    <span>Chỉ thị khi hết món / cân ký</span>
+                    <span>Chỉ thị khi hết món</span>
                     <strong>
-                      {oosLabelMap[String(o.default_oos_action)] || String(o.default_oos_action)} (Dung sai -{String(o.allow_underweight_pct)}%)
+                      {oosLabelMap[String(o.default_oos_action)] || String(o.default_oos_action)}
                     </strong>
                   </div>
                 </div>
               </section>
 
-              {/* Block 2: Itemized Lines + Inline Gram/Qty Weighing */}
+              {/* Block 2: Itemized Lines + Inline Fulfilled Qty */}
               <section className="oms-section-card">
                 <div className="oms-section-title">
-                  <span>Chi tiết giỏ hàng &amp; Cân ký thực tế ({dossier.items.length} dòng)</span>
+                  <span>Chi tiết sản phẩm trong đơn ({dossier.items.length} dòng)</span>
                   <small style={{ color: 'var(--muted)', fontWeight: 500 }}>
-                    {canEditPicking ? 'Có thể nhập gram thực cân / SL nhặt trực tiếp bên dưới' : 'Đã chốt số lượng thực giao'}
+                    {canEditPicking ? 'Có thể cập nhật số lượng thực soạn trực tiếp bên dưới' : 'Đã chốt số lượng thực giao'}
                   </small>
                 </div>
 
@@ -814,7 +814,7 @@ export function OrderDetailDrawer({
                                   )
                                 }
                               >
-                                Lưu cân / SL
+                                Lưu SL thực giao
                               </button>
                             </div>
                           )}

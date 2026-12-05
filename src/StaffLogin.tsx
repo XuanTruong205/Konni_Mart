@@ -85,9 +85,9 @@ export function StaffLogin({
         </header>
 
         <div className="km-login-statement">
-          <h2>Bàn làm việc chung cho quầy hàng, kho lô hạn dùng và giao nhận trong ngày.</h2>
+          <h2>Hệ thống Siêu thị Nhật Bản · Quản trị Hàng nội địa Nhật &amp; Mẹ và Bé.</h2>
           <p>
-            Mọi thay đổi về tồn kho, cân ký thực tế và tiền thu hộ COD đều cập nhật thẳng về sổ trung tâm và ứng dụng đặt hàng của khách.
+            Mọi thay đổi về sản phẩm, tồn kho theo hạn sử dụng (Date) và tiền thu hộ COD đều cập nhật thẳng về sổ trung tâm Konni Mart Cam Ranh.
           </p>
         </div>
 

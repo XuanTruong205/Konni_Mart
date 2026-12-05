@@ -760,7 +760,7 @@ export function Overview({
     ? fullVnDate(filteredDaily[filteredDaily.length - 1].date)
     : fullVnDate(appliedRange.to);
 
-  const branchName = branch === 'konni-main' ? 'Konni Main' : branch;
+  const branchName = branch === 'konni-main' ? 'Konni Mart Cam Ranh' : branch;
 
   const term = searchKey(query.trim());
   const searchResults =
@@ -1152,7 +1152,7 @@ export function Overview({
           >
             {branches.map((id) => (
               <option key={id} value={id}>
-                {id === 'konni-main' ? `Konni Main (${branches.length})` : id}
+                {id === 'konni-main' ? `Konni Mart Cam Ranh (${branches.length})` : id}
               </option>
             ))}
           </select>

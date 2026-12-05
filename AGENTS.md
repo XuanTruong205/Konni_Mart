@@ -31,3 +31,20 @@ npm run check
 npm test
 npm run build
 ```
+
+## 5. Quy trình Phát triển theo Đặc tả (Spec-Driven Development — SDD)
+Cửa hàng vận hành thực tế là **Konni Mart Cam Ranh — Hệ thống Siêu thị Nhật Bản** (Hàng nội địa Nhật Bản · Đồ dùng Mẹ & Bé · Combo đi sinh · Sữa – Bỉm – Ăn dặm; không kinh doanh rau thịt cân ký hay hàng đông lạnh). Mọi tính năng mới, phân hệ vận hành hoặc thay đổi nghiệp vụ lớn (biến thể Size bỉm/Số sữa, Combo đi sinh, quét mã vạch JAN Nhật, quản lý Date lô Sữa/TPCN, VietQR Webhook, Zalo ZNS, POS tại quầy...) áp dụng quy trình SDD dựa trên `docs/constitution.md` và thư mục `specs/<module>/`:
+
+1. **Constitution**: Đối chiếu `docs/constitution.md`, `docs/DATABASE_DESIGN.md` và `docs/API_CONTRACT.md`.
+2. **Specify (`specs/<module>/spec.md`)**: Chốt rõ nghiệp vụ, phân quyền 8 vai trò RBAC, ràng buộc giao dịch/tồn kho/tiền tệ, trường hợp ngoại lệ và **Tiêu chí nghiệm thu (Acceptance Criteria)**.
+3. **Clarify**: Hỏi làm rõ ngay mọi điểm thiếu, mâu thuẫn hoặc lựa chọn nghiệp vụ trước khi thiết kế.
+4. **Plan (`specs/<module>/plan.md`)**: Thiết kế migration (nếu cần), endpoint `/api/v1/admin/*`, giao diện Admin, đồng bộ sang Mini App (`/api/v1/catalog` / `/api/v1/policies`) và chiến lược kiểm thử.
+5. **Checklist**: Kiểm tra chéo tính nhất quán DB ↔ API ↔ UI ↔ RBAC ↔ Audit Log.
+6. **Tasks (`specs/<module>/tasks.md`)**: Chia nhỏ task theo thứ tự phụ thuộc (DB → Backend → Frontend → E2E).
+7. **Analyze**: Rà soát lại toàn bộ `spec.md`, `plan.md`, `tasks.md` để loại bỏ lỗ hổng trước khi viết code.
+8. **Implement**: Triển khai đúng chuẩn code, giữ nguyên Design System Admin, không thêm tính năng thừa.
+9. **Converge**: Chạy `npm run build`, Playwright E2E + kiểm tra DB thực tế + kiểm tra ảnh chụp giao diện, dọn sạch dữ liệu test trong DB và đối chiếu từng AC trong `spec.md` trước khi báo hoàn tất.
+
+### Quy tắc Rút gọn (Fast-Track)
+- Sửa nhỏ cục bộ (đổi chữ, tinh chỉnh CSS, sửa 1 bug đơn giản không đổi nghiệp vụ/schema/RBAC): làm thẳng không cần tạo `specs/<module>/`, vẫn bắt buộc xác minh build & test liên quan.
+- Tính năng mới hoặc nghiệp vụ nhiều bước: bắt buộc đi theo SDD theo mẫu tại `specs/README.md`.

@@ -502,7 +502,7 @@ export function OrdersWorkspace({
         idx + 1,
         r.id,
         csvDateFmt.format(new Date(r.created_at)),
-        r.branch_id === 'konni-main' ? 'Konni Main' : r.branch_id,
+        r.branch_id === 'konni-main' ? 'Konni Mart Cam Ranh' : r.branch_id,
         r.source_channel === 'zalo_mini_app' ? 'Zalo Mini App' : 'Web App',
         r.fulfillment_method === 'counter_pickup' ? 'Nhận tại quầy' : 'Giao tận nơi',
         r.recipient_name,

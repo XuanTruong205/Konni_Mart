@@ -909,7 +909,7 @@ export function OperationsConfig({
             </div>
 
             <div style={{ display: 'grid', gap: 12, alignContent: 'start' }}>
-              <span className="cat-section-label">2. Ngưỡng SLA &amp; Hàng cân ký</span>
+              <span className="cat-section-label">2. Ngưỡng SLA &amp; Cảnh báo Hạn dùng (Date)</span>
               <div className="cat-grid-2">
                 <label className="cat-field">
                   <span>SLA xác nhận đơn COD (phút)</span>
@@ -948,39 +948,13 @@ export function OperationsConfig({
                   />
                 </label>
                 <label className="cat-field">
-                  <span>Cảnh báo sớm lô cận hạn (ngày)</span>
+                  <span>Cảnh báo sớm lô cận hạn Date (ngày)</span>
                   <input
                     type="number"
                     min={1}
-                    max={90}
+                    max={180}
                     value={nearExpiryDays}
                     onChange={(e) => setNearExpiryDays(e.target.value)}
-                    required
-                  />
-                </label>
-              </div>
-
-              <div className="cat-grid-2">
-                <label className="cat-field">
-                  <span>Dung sai nhẹ cân tự động giảm tiền (%)</span>
-                  <input
-                    type="number"
-                    min={0}
-                    max={30}
-                    step="0.5"
-                    value={underweightPct}
-                    onChange={(e) => setUnderweightPct(e.target.value)}
-                    required
-                  />
-                </label>
-                <label className="cat-field">
-                  <span>Trần phụ thu vượt cân / đơn (VND)</span>
-                  <input
-                    type="number"
-                    min={0}
-                    step={1000}
-                    value={overageCapVnd}
-                    onChange={(e) => setOverageCapVnd(e.target.value)}
                     required
                   />
                 </label>

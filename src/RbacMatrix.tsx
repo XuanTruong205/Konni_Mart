@@ -46,18 +46,18 @@ export const ROLE_DEFINITIONS: RoleDefinition[] = [
     name: 'Nhân viên soạn hàng',
     shortName: 'Soạn hàng',
     scope: 'Khu vực kệ & đóng gói',
-    approvalLimit: 'Trong dung sai cân ký -5%',
+    approvalLimit: 'Soạn hàng & đóng gói đúng số lượng',
     piiAccess: 'Ẩn SĐT người mua',
-    summary: 'Tiếp nhận đơn mới, nhặt hàng theo lô FEFO, nhập gram cân ký thực tế và gửi yêu cầu xác nhận khi thiếu món.',
+    summary: 'Tiếp nhận đơn mới, nhặt hàng đúng size/số sữa theo lô Date FEFO và gửi xác nhận nếu hết hàng.',
   },
   {
     code: 'warehouse',
     name: 'Thủ kho & Nhập hàng',
     shortName: 'Thủ kho',
-    scope: 'Kho hàng & Lô FEFO',
-    approvalLimit: 'Quản lý lô & cách ly hàng hoàn',
+    scope: 'Kho hàng & Lô Date FEFO',
+    approvalLimit: 'Quản lý lô Date & kiểm hàng hoàn',
     piiAccess: 'Cấm truy cập',
-    summary: 'Theo dõi tồn khả dụng, nhập lô hạn dùng FEFO, cách ly hàng lạnh hoàn về và đối chiếu sổ cái tồn kho.',
+    summary: 'Theo dõi tồn khả dụng, nhập lô hạn dùng FEFO cho Sữa – Ăn dặm – TPCN và đối chiếu sổ cái tồn kho.',
   },
   {
     code: 'shipper',
@@ -75,7 +75,7 @@ export const ROLE_DEFINITIONS: RoleDefinition[] = [
     scope: 'Chi nhánh phụ trách',
     approvalLimit: 'Tạo đề xuất đổi trả (Không tự duyệt tiền)',
     piiAccess: 'Được phép khi bật cờ PII + nhập lý do',
-    summary: 'Xử lý phiếu hỗ trợ, xác nhận thay món/đổi giờ giao với khách, tiếp nhận khiếu nại hàng tươi sống và đánh giá.',
+    summary: 'Tư vấn Sữa – Bỉm – Combo đi sinh, xác nhận đổi món với khách, tiếp nhận khiếu nại móp méo/đổi trả và đánh giá.',
   },
   {
     code: 'accountant',
@@ -115,7 +115,7 @@ const MATRIX_ROWS: MatrixRow[] = [
   {
     domain: 'Điều hành & Đơn hàng',
     module: 'Đơn hàng',
-    sensitiveRule: 'Tách biệt 3 con số Đặt / Thực giao / Thực thu, cân ký thực tế & khóa phiên bản 409',
+    sensitiveRule: 'Tách biệt 3 con số Đặt / Thực giao / Thực thu, kiểm đúng size/số sữa & khóa phiên bản 409',
     perms: { owner: 'full', branch_manager: 'full', picker: 'write', warehouse: 'write', shipper: 'write', cskh: 'write', accountant: 'read', content_editor: 'none' },
   },
   {

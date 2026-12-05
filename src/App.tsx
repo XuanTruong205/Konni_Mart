@@ -248,7 +248,7 @@ const normalize = (value: string) =>
     .replace(/\p{M}/gu, '')
     .replace(/đ/g, 'd');
 
-export const branchLabel = (id: string) => (id === defaultBranch ? 'Konni Main' : id);
+export const branchLabel = (id: string) => (id === defaultBranch ? 'Konni Mart Cam Ranh' : id);
 
 interface Profile {
   full_name?: string;

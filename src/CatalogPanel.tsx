@@ -1265,20 +1265,20 @@ export function CatalogPanel({
 
                   <div className="cat-grid-2">
                     <label className="cat-field">
-                      <span>Hình thức bán</span>
-                      <select
-                        value={productForm.saleMode}
+                      <span>Giá bán chính thức trên Mini App (VND) *</span>
+                      <input
+                        type="number"
+                        min={0}
+                        step={500}
+                        placeholder="VD: 395000"
+                        value={productForm.regularPriceVnd}
                         onChange={(e) =>
                           setProductForm((prev) =>
-                            prev
-                              ? { ...prev, saleMode: e.target.value === 'weight' ? 'weight' : 'unit' }
-                              : prev
+                            prev ? { ...prev, regularPriceVnd: e.target.value, saleMode: 'unit' } : prev
                           )
                         }
-                      >
-                        <option value="unit">Bán theo gói / phần cố định</option>
-                        <option value="weight">Bán theo cân ký thực tế</option>
-                      </select>
+                        required
+                      />
                     </label>
 
                     <label className="cat-field">
@@ -1297,64 +1297,6 @@ export function CatalogPanel({
                       />
                     </label>
                   </div>
-
-                  {productForm.saleMode === 'weight' ? (
-                    <>
-                      <div className="cat-grid-2">
-                        <label className="cat-field">
-                          <span>Đơn giá theo kg (VND/kg) *</span>
-                          <input
-                            type="number"
-                            min={1000}
-                            step={500}
-                            value={productForm.pricePerKgVnd}
-                            onChange={(e) =>
-                              setProductForm((prev) =>
-                                prev ? { ...prev, pricePerKgVnd: e.target.value } : prev
-                              )
-                            }
-                            required
-                          />
-                        </label>
-                        <label className="cat-field">
-                          <span>Khối lượng dự kiến / phần (gram) *</span>
-                          <input
-                            type="number"
-                            min={50}
-                            step={50}
-                            value={productForm.estimatedWeightGrams}
-                            onChange={(e) =>
-                              setProductForm((prev) =>
-                                prev ? { ...prev, estimatedWeightGrams: e.target.value } : prev
-                              )
-                            }
-                            required
-                          />
-                        </label>
-                      </div>
-                      <div className="cat-calc-box">
-                        <span>Giá tạm tính hiển thị trên Mini App mỗi phần:</span>
-                        <strong>{formatMoneyVnd(weightPreviewVnd)}</strong>
-                      </div>
-                    </>
-                  ) : (
-                    <label className="cat-field">
-                      <span>Giá bán chính thức trên Mini App (VND) *</span>
-                      <input
-                        type="number"
-                        min={0}
-                        step={500}
-                        placeholder="VD: 35000"
-                        value={productForm.regularPriceVnd}
-                        onChange={(e) =>
-                          setProductForm((prev) =>
-                            prev ? { ...prev, regularPriceVnd: e.target.value } : prev
-                          )
-                        }
-                        required
-                      />
-                    </label>
-                  )}
                 </div>
 
                 <div className="cat-drawer-section">
@@ -1427,9 +1369,8 @@ export function CatalogPanel({
                           )
                         }
                       >
-                        <option value="ambient">Nhiệt độ thường</option>
-                        <option value="chilled">Bảo quản mát (0–4°C)</option>
-                        <option value="frozen">Đông lạnh (-18°C)</option>
+                        <option value="ambient">Kệ tiêu chuẩn (Nhiệt độ phòng)</option>
+                        <option value="chilled">Bảo quản mát (Sữa / Hàng nhạy nhiệt)</option>
                       </select>
                     </label>
 

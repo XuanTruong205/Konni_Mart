@@ -116,7 +116,7 @@ export const vocabulary: Record<string, string> = {
   delivery: 'Chính sách giao hàng',
   return_refund: 'Chính sách đổi trả & hoàn tiền',
   privacy: 'Bảo mật dữ liệu cá nhân',
-  weight_substitution: 'Quy tắc cân ký & thay món',
+  weight_substitution: 'Quy tắc đổi món & hết hàng',
   pickup: 'Nhận tại quầy',
   forward: 'Chuyến giao đi',
   return_pickup: 'Thu hồi đổi trả',

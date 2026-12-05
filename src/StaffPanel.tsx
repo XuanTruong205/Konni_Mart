@@ -31,7 +31,7 @@ interface StaffFormState {
 
 const ROLE_OPTIONS: { code: string; label: string; hint: string }[] = [
   { code: 'branch_manager', label: 'Quản lý chi nhánh', hint: 'Điều hành đơn, kho, duyệt hoàn <= 500k' },
-  { code: 'picker', label: 'Soạn hàng', hint: 'Nhặt hàng FEFO & nhập cân ký thực tế' },
+  { code: 'picker', label: 'Soạn hàng', hint: 'Nhặt hàng đúng size/số sữa theo lô Date FEFO' },
   { code: 'warehouse', label: 'Thủ kho', hint: 'Quản lý lô hạn dùng & sổ cái tồn kho' },
   { code: 'shipper', label: 'Giao nhận (Shipper)', hint: 'Nhận chuyến giao & thu tiền COD' },
   { code: 'cskh', label: 'Chăm sóc khách hàng', hint: 'Xử lý phiếu hỗ trợ, đổi trả & đánh giá' },

@@ -77,9 +77,9 @@ const DEFAULT_BANNERS: CmsBanner[] = [
 const BLOCK_META: Record<string, { title: string; subtitle: string }> = {
   hero: { title: 'Banner mở đầu & Lời chào', subtitle: 'Khối đầu trang chủ Zalo Mini App' },
   benefits: { title: 'Thanh Cam kết dịch vụ', subtitle: '4 điểm nổi bật dưới Hero' },
-  categories: { title: 'Đi chợ theo danh mục', subtitle: 'Lưới ngành hàng trên trang chủ' },
-  sale: { title: 'Tươi ngon đang ưu đãi', subtitle: 'Các món có giá gốc gạch ngang' },
-  featured: { title: 'Gợi ý cho bếp nhà', subtitle: 'Nhóm sản phẩm nổi bật tự chọn' },
+  categories: { title: 'Mua sắm theo ngành hàng', subtitle: 'Lưới ngành hàng Sữa, Bỉm, Ăn dặm, Mỹ phẩm Nhật' },
+  sale: { title: 'Ưu đãi Hàng nội địa Nhật', subtitle: 'Các sản phẩm có giá niêm yết gạch ngang' },
+  featured: { title: 'Gợi ý Mẹ & Bé · Combo đi sinh', subtitle: 'Nhóm sản phẩm nổi bật tự chọn' },
 };
 
 const POLICY_DOMAINS: {
@@ -91,20 +91,20 @@ const POLICY_DOMAINS: {
   {
     type: 'delivery',
     label: 'Giao hàng & Phí vận chuyển',
-    defaultTitle: 'Chính sách Giao hàng & Phí ship Konni Mart',
-    defaultBody: 'Giao hàng tận nơi theo khung giờ khách chọn. Miễn phí giao hàng cho đơn đạt ngưỡng Freeship của từng khu vực.',
+    defaultTitle: 'Chính sách Giao hàng & Phí ship Konni Mart Cam Ranh',
+    defaultBody: 'Giao nhanh tận nơi tại TP. Cam Ranh theo khung giờ khách chọn. Miễn phí giao hàng cho đơn đạt ngưỡng Freeship của từng khu vực.',
   },
   {
     type: 'weight_substitution',
-    label: 'Hàng cân ký & Thay thế món',
-    defaultTitle: 'Chính sách Hàng cân ký thực tế & Đổi món',
-    defaultBody: 'Hàng bán theo cân được cân thực tế tại cửa hàng; nhẹ hơn trong dung sai -5% tự động giảm tiền.',
+    label: 'Xử lý hết hàng & Thay thế món',
+    defaultTitle: 'Chính sách xử lý hết hàng & đổi món thay thế',
+    defaultBody: 'Không tự ý đổi Sữa công thức, Bỉm theo size hoặc Thực phẩm chức năng khi chưa có sự xác nhận trực tiếp từ khách hàng qua Zalo 0906 50 01 04.',
   },
   {
     type: 'return_refund',
     label: 'Đổi trả & Hoàn tiền',
-    defaultTitle: 'Chính sách Đổi trả & Hoàn tiền Hàng tươi sống',
-    defaultBody: 'Tiếp nhận khiếu nại độ tươi sống trong vòng 12–24 giờ kể từ lúc nhận hàng với hình ảnh minh chứng.',
+    defaultTitle: 'Chính sách Đổi trả & Hoàn tiền Hàng nội địa Nhật Bản',
+    defaultBody: 'Hỗ trợ đổi trả trong vòng 7 ngày đối với sản phẩm nguyên seal hoặc báo lỗi móp méo/rò rỉ trong 24 giờ kể từ lúc nhận hàng kèm ảnh/clip mở hộp.',
   },
   {
     type: 'privacy',
@@ -118,10 +118,10 @@ function hydrateCmsContent(raw?: CmsContent | null) {
   const canonicalIds = ['hero', 'benefits', 'categories', 'sale', 'featured'];
   const rawBlocks = Array.isArray(raw?.blocks) ? raw.blocks : [];
   return {
-    storeName: raw?.storeName || 'KONNI MART',
-    announcement: raw?.announcement ?? 'Tươi từ vườn · Lành đến nhà',
-    heroEyebrow: raw?.heroEyebrow ?? 'CHỌN TƯƠI. SỐNG LÀNH.',
-    heroTitle: raw?.heroTitle ?? 'Mang cả khu vườn về căn bếp nhỏ.',
+    storeName: raw?.storeName || 'KONNI MART CAM RANH',
+    announcement: raw?.announcement ?? 'Hàng nội địa Nhật Bản · Mẹ & Bé · Sữa - Bỉm - Ăn dặm · Zalo 0906 50 01 04',
+    heroEyebrow: raw?.heroEyebrow ?? 'HỆ THỐNG SIÊU THỊ NHẬT BẢN',
+    heroTitle: raw?.heroTitle ?? 'Hàng nội địa Nhật Bản · Đồ dùng Mẹ & Bé — Combo đi sinh',
     heroSubtitle:
       raw?.heroSubtitle ?? 'Rau củ đúng mùa, thực phẩm chọn lọc. Một giỏ tươi ngon cho cả nhà.',
     banners:
