@@ -1,0 +1,31 @@
+{
+  "checkedAt": "2026-12-07T13:58:27.420Z",
+  "deploymentId": "dpl_3keRWB6rZJRwN47fJEe7jieZasum",
+  "url": "https://konni-mart-admin-8wdm6qsjd-xuan-truong8.vercel.app",
+  "readyState": "READY",
+  "environment": "production",
+  "domainPromoted": false,
+  "candidateContractVerified": true,
+  "verification": "Native Edge navigation to /api/v1/catalog; observed rendered JSON after automatic CLI bypass was revoked",
+  "catalog": {
+    "contractVersion": 1,
+    "orderRequestContractVersion": 1,
+    "identity": {
+      "accountLinkingEnabled": false
+    },
+    "branchId": "konni-main",
+    "productsCount": 0
+  },
+  "existingCustomerDomain": {
+    "url": "https://konni-mart-admin.vercel.app",
+    "httpStatus": 200,
+    "orderRequestContractVersion": null
+  },
+  "security": {
+    "automaticCliBypassRevoked": true,
+    "remainingBypassCount": 0,
+    "ssoUnchanged": true
+  },
+  "iphoneVerified": false,
+  "appReleaseVerified": false
+}

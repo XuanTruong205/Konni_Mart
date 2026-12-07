@@ -4,10 +4,10 @@ Trạng thái 07/12/2026: **chưa thực hiện trên iPhone vật lý**. Không
 
 ## Điều kiện bắt đầu
 
-1. `cd admin; npm run test:phase1:postgres` phải exit 0, `status=passed`, không có bài bị bỏ qua. Báo cáo ở `admin/test-results/phase1-postgres.json`.
-2. Backend thử và bản Flutter thử dùng chung Supabase thử riêng; Admin dùng cùng backend. Không chuyển URI PostgreSQL vào Flutter/Expo. App chỉ nhận URL HTTPS công khai của API qua `KONNI_API_BASE_URL`.
+1. `cd admin; npm run test:phase1:postgres -- --shared-branch` phải exit 0, `status=passed`, không có bài bị bỏ qua. Báo cáo ở `admin/test-results/phase1-postgres.json`.
+2. Theo lựa chọn đã duyệt, backend ứng viên và bản Flutter thử dùng chung Supabase KONNI; chỉ dùng dữ liệu chi nhánh thử riêng. Admin dùng cùng backend. Không chuyển URI PostgreSQL vào Flutter/Expo. App chỉ nhận URL HTTPS công khai của API qua `KONNI_API_BASE_URL`.
 3. Catalog trên URL thử phải trả `orderRequestContractVersion=1` và `identity.accountLinkingEnabled=false`. Chưa có Zalo verifier thật thì không bật liên kết tài khoản.
-4. Dữ liệu test có nhãn rõ, thuộc chi nhánh thử riêng, không tạo đơn trên Production. HTTP integration tự dọn fixture ngay sau chạy; muốn thử bằng người cần chuẩn bị fixture có vòng đời riêng trong staging, không tái dùng ID đã bị dọn.
+4. Dữ liệu test có nhãn rõ, thuộc chi nhánh thử riêng, không dùng SKU/chi nhánh thật cho thao tác nghiệm thu. HTTP integration tự dọn fixture ngay sau chạy; muốn thử bằng người cần chuẩn bị fixture có vòng đời riêng trong staging, không tái dùng ID đã bị dọn.
 5. Ghi lại commit App/backend, URL API, model iPhone, iOS, Expo Go/WebView hoặc bản iOS native và thời gian. Kết quả Expo WebView không chứng minh SDK Zalo hoặc bản iOS native.
 
 ## Ma trận thao tác
@@ -41,7 +41,7 @@ Lỗi secure storage và cleanup sau commit đã có test tự động. Chỉ đ
 | Commit App / backend / URL thử | Chưa cấu hình |
 | Mã đơn trên App / orders / Admin | Chưa có bằng chứng |
 | D01–D15 | Chưa chạy |
-| Lỗi còn mở | Chưa có staging riêng; chưa có thiết bị nghiệm thu kết nối |
+| Lỗi còn mở | PostgreSQL shared-scoped đã đạt; chưa có thiết bị nghiệm thu kết nối |
 
 Không ghi SĐT thật, sessionToken, URI database, password hoặc access token vào ảnh/báo cáo/Git.
 

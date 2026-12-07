@@ -68,3 +68,13 @@ Flutter web release build chạy lại đạt (exit 0); chưa phát hành runtim
 - Supabase UI đã xác minh quota và nhánh; chi tiết trong acceptance.md. Chưa có URI riêng để ghi thử. Không thay thế bằng database đang dùng.
 - Fixture proxy sau commit và 15 ca thiết bị đã chuẩn bị, chưa coi là bằng chứng thực thi PostgreSQL/iPhone.
 - Admin npm run build chạy lại: đạt, còn cảnh báo kích thước chunk. Người dùng chọn đăng nhập tài khoản Supabase khác còn quota Free; đã mở phiên đăng nhập riêng, chưa có staging mới.
+
+## PostgreSQL dùng chung — đã được duyệt và thực thi
+
+Đỏ: test chế độ shared chưa có export, thất bại; sau khi cơ chế xét duyệt yêu cầu xác nhận phạm vi, đã gỡ test tạm và giữ guard. Sau xác nhận rõ của người dùng, triển khai exception chỉ cho fixture Phase 1; 2 test chọn đích đạt. Các suite khác vẫn gọi isolatedTestDatabase, không được mở ghi lên KONNI.
+
+Preflight shared và ca tích hợp thực đã đạt. Bằng chứng cùng mã KM261207-0123, các số tồn/slot và kiểm dọn dữ liệu ở postgres-evidence.json. Bộ backend mặc định: 15 pass, 0 fail; ca PG được chạy riêng qua lệnh opt-in, không suy từ skip trong npm test. Admin check/build đạt, còn cảnh báo chunk lớn. Flutter không đổi trong đợt này; kết quả 84/84 của đợt trước vẫn được ghi riêng.
+
+## Runtime ứng viên đã kiểm chứng
+
+Deployment ứng viên READY, --skip-domain; Edge đọc trực tiếp JSON catalog xác nhận capability v1 và khóa account binding. Chưa promote domain, chưa phát hành App mới, chưa nghiệm thu iPhone vật lý. Chi tiết cùng trạng thái bảo vệ được ghi trong candidate-evidence.json. Secret bypass CLI tự sinh đã được thu hồi, không tắt Vercel Authentication.

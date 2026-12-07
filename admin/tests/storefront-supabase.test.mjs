@@ -1,30 +1,31 @@
-import { isolatedTestDatabase } from './database-target.mjs';
+import { branchAcceptanceDatabase } from './database-target.mjs';
 import { describe, it, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { createServer } from 'node:http';
+import fs from 'node:fs/promises';
 import { randomUUID, scryptSync, createHash } from 'node:crypto';
 import { createPool, withTransaction } from '../server/db.mjs';
 import { createApp } from '../server/app.mjs';
 
-const isolatedDatabase = isolatedTestDatabase();
-describe('Phase 1 PostgreSQL isolated checkout / recovery / Admin acceptance', {skip:!isolatedDatabase},()=>{
+const acceptanceDatabase = branchAcceptanceDatabase();
+describe('Phase 1 PostgreSQL scoped checkout / recovery / Admin acceptance', {skip:!acceptanceDatabase},()=>{
   const suffix=randomUUID();
   const branchId='acceptance-'+suffix, skuId='sku-'+suffix, categoryId='cat-'+suffix, slotId='slot-'+suffix;
   const zoneId=randomUUID(), staffId=randomUUID();
   const sessionIds=[];
   const zoneName='Phường Cam Linh, Cam Ranh (kiểm thử)';
-  let pool, server, base, fixturesCreated=false;
+  let pool, server, base, fixturesCreated=false, evidence;
   const previousScheduled=process.env.KONNI_SCHEDULED_DELIVERY;
 
   before(async()=>{
-    pool=createPool(isolatedDatabase);
+    pool=createPool(acceptanceDatabase);
     // Every mutable fixture belongs to one randomly generated branch. No seed
     // SKU, default branch, store zone or existing slot capacity is modified.
     await withTransaction(pool,async db=>{
       await db.query('INSERT INTO public.branches(id,code,name,address,support_phone) VALUES($1,$1,$2,$3,$4)',[branchId,'KONNI MART — kiểm thử cách ly','35 Đường 22/8, Cam Ranh','0900000000']);
       await db.query('INSERT INTO public.branch_operational_configs(branch_id) VALUES($1)',[branchId]);
-      await db.query('INSERT INTO public.categories(id,name) VALUES($1,$2)',[categoryId,'Danh mục kiểm thử '+suffix]);
+      await db.query('INSERT INTO public.categories(id,name,active) VALUES($1,$2,false)',[categoryId,'Danh mục kiểm thử '+suffix]);
       await db.query(`INSERT INTO public.products(id,sku_code,category_id,name,unit_label,base_price_vnd,compare_at_price_vnd,image_url)
         VALUES($1,$1,$2,'Sản phẩm kiểm thử độc lập','1 hộp',24000,24000,'')`,[skuId,categoryId]);
       await db.query('INSERT INTO public.branch_products(branch_id,product_id,on_hand_qty,regular_price_vnd,is_selling) VALUES($1,$2,10,24000,true)',[branchId,skuId]);
@@ -59,6 +60,10 @@ describe('Phase 1 PostgreSQL isolated checkout / recovery / Admin acceptance', {
         await db.query('DELETE FROM public.customer_sessions WHERE id=ANY($1::uuid[])',[sessionIds]);
       });
     }finally{await pool.end();}
+    if(evidence){
+      await fs.mkdir('test-results',{recursive:true});
+      await fs.writeFile('test-results/phase1-order-evidence.json',JSON.stringify({...evidence,fixturesCleaned:true,completedAt:new Date().toISOString()},null,2)+'\n');
+    }
   });
   async function bootstrap(){
     const res=await fetch(base+'/sessions/bootstrap',{method:'POST',headers:{'content-type':'application/json'},body:'{"channel":"web_mobile"}'});
@@ -132,5 +137,13 @@ describe('Phase 1 PostgreSQL isolated checkout / recovery / Admin acceptance', {
     const cancel=()=>post('/orders/'+id+'/cancel',{reason:'Hoàn tất nghiệm thu fixture'},{'idempotency-key':key+'-cancel'});
     assert.equal((await cancel()).status,200);assert.equal((await cancel()).status,200);
     assert.deepEqual(await stock(),{on_hand_qty:10,reserved_qty:0});assert.deepEqual(await capacity(),[{booked_count:0}]);
+    evidence={
+      branchId,appApiOrderId:order.id,recoveredOrderId:recovered.order.id,
+      databaseOrderId:dbOrders.rows[0].id,adminApiOrderId:adminOrder.id,
+      concurrentResponses:[upstreamStatus,results[1].value.status].sort(),
+      droppedResponse:true,orderCount:dbOrders.rowCount,reservedAfterCommit:3,
+      slotBookedAfterCommit:1,reservedAfterCancel:0,slotBookedAfterCancel:0,
+      replayReturnsSameOrder:true,staleClaimRejected:true,otherSessionDenied:true,
+    };
   });
 });

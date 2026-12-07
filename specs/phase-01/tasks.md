@@ -11,9 +11,10 @@
 - [x] Analyze; 84 Flutter tests; 14 backend tests; build App/root/Admin đạt.
 - [x] Test ghi DB opt-in, khác project; không fallback production.
 - [x] Chuẩn bị fixture checkout PostgreSQL độc lập SKU/zone/branch seed; kiểm cú pháp đạt.
-- [ ] PostgreSQL cách ly: cấu hình, chạy fixture và nghiệm thu đồng thời trên DB thật.
+- [x] PostgreSQL thật: người dùng duyệt shared KONNI; fixture chi nhánh riêng đạt gửi đồng thời/mất phản hồi/khôi phục/nhận/hủy và cleanup.
 - [ ] iPhone vật lý và đối chiếu App/PostgreSQL/Admin cùng mã đơn.
-- [ ] Phát hành backend/App sau gate staging, xác minh runtime.
+- [x] Phát hành backend ứng viên --skip-domain và xác minh catalog capability bằng Edge.
+- [ ] Nghiệm thu iPhone, sau đó promote domain và phát hành/kiểm bản App khách.
 
 Chi tiết kết quả và giới hạn: [evidence.md](evidence.md). G0/G1 local implementation sẵn sàng nghiệm thu; không đánh dấu phase đạt toàn bộ khi staging/iPhone chưa chạy.
 
@@ -23,4 +24,4 @@ Báo cáo nghiệm thu lại ngày 07/12/2026: [acceptance.md](acceptance.md). C
 - [x] Chuẩn bị ca HTTP proxy cắt phản hồi sau xử lý; chưa thực thi PostgreSQL thật.
 - [x] Chuẩn bị [15 ca nghiệm thu thiết bị và phát hành](device-acceptance.md).
 - [x] Kiểm tra Supabase bằng phiên trình duyệt: project hiện có là đích backend; chưa có branch; tạo branch cần Pro và tạo project Free bị chặn hạn mức.
-- [ ] Mở hạn mức hoặc cung cấp tài khoản/đích thử riêng, sau đó lấy URI và chạy nghiệm thu DB.
+- [x] Người dùng thay lựa chọn tài khoản khác bằng shared KONNI, xác nhận giới hạn ghi thử; dùng URI hiện có, không tạo project mới.

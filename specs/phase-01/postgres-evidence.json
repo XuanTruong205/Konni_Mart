@@ -1,0 +1,47 @@
+{
+  "checkedAt": "2026-12-07T13:44:35.105Z",
+  "status": "passed",
+  "mode": "shared_database_scoped_branch",
+  "isolationVerified": false,
+  "schemaVerified": true,
+  "postgresExecuted": true,
+  "iphoneVerified": false,
+  "deployedRuntimeVerified": false,
+  "missingTables": [],
+  "tablesWithoutRls": [],
+  "missingMigrations": [],
+  "tests": 1,
+  "passed": 1,
+  "failed": 0,
+  "skipped": 0,
+  "evidence": {
+    "branchId": "acceptance-02ae15b9-1813-4216-ad57-6ba474e2d764",
+    "appApiOrderId": "KM261207-0123",
+    "recoveredOrderId": "KM261207-0123",
+    "databaseOrderId": "KM261207-0123",
+    "adminApiOrderId": "KM261207-0123",
+    "concurrentResponses": [
+      200,
+      201
+    ],
+    "droppedResponse": true,
+    "orderCount": 1,
+    "reservedAfterCommit": 3,
+    "slotBookedAfterCommit": 1,
+    "reservedAfterCancel": 0,
+    "slotBookedAfterCancel": 0,
+    "replayReturnsSameOrder": true,
+    "staleClaimRejected": true,
+    "otherSessionDenied": true,
+    "fixturesCleaned": true,
+    "completedAt": "2026-12-07T13:44:57.196Z"
+  },
+  "cleanupReadOnlyCheck": {
+    "test_branches_remaining": 0,
+    "test_orders_remaining": 0,
+    "test_products_remaining": 0,
+    "test_categories_remaining": 0,
+    "default_branches": 1
+  },
+  "scope": "Local HTTP App API and Admin API backed by shared KONNI PostgreSQL; not iPhone UI or deployed API"
+}

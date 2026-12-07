@@ -29,3 +29,9 @@ G0/G1 ghi nghiệm thu staging/iPhone riêng; code/mock pass không đồng ngh�
 Lệnh công khai npm run test:phase1:postgres (trong admin/) phải từ chối thiếu cấu hình, chưa opt-in hoặc cùng project. Preflight chỉ đọc schema/RLS/lịch sử migration. Không tự migrate/seed database đang dùng. Kết quả PostgreSQL passed không tự đổi trạng thái iPhone hay bản phát hành thành đạt. Báo cáo không chứa URI/token/raw lỗi kết nối.
 
 Ca HTTP PostgreSQL bổ sung: proxy nhận trọn phản hồi đã commit rồi cắt socket client, đồng thời có yêu cầu cùng key; recovery và replay phải giữ cùng mã, tồn/slot chỉ giữ một lần. Chỉ xem đạt sau thực thi trên PostgreSQL cách ly.
+
+## Thay đổi phạm vi được duyệt: dùng chung KONNI
+
+Người dùng chọn dùng chung KONNI và xác nhận cho phép chế độ --shared-branch: tạo/dọn chi nhánh, SKU, nhân viên, phiên và đơn thử có ID riêng; không sửa đơn/tồn của chi nhánh thật; chấp nhận bộ đếm mã đơn chung có thể có khoảng trống. Đây thay điều kiện bắt buộc project riêng cho riêng ca Phase 1, không mở quyền cho các bộ PostgreSQL khác.
+
+Mặc định runner vẫn yêu cầu project cách ly. Chỉ --shared-branch mới bật KONNI_PHASE1_SHARED_BRANCH_TEST trong tiến trình con; không lưu cờ này vào .env. Fixture dùng danh mục inactive, branch không phải mặc định, dữ liệu có UUID riêng. Cần kiểm tra dọn dữ liệu bằng truy vấn chỉ đọc sau chạy. Không giả lập isolationVerified=true.

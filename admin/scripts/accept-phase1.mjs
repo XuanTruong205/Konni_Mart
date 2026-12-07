@@ -4,15 +4,18 @@ import { fileURLToPath } from 'node:url';
 import { spawn } from 'node:child_process';
 import dotenv from 'dotenv';
 import pg from 'pg';
-import { isolatedTestDatabase } from '../tests/database-target.mjs';
+import { branchAcceptanceDatabase } from '../tests/database-target.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 dotenv.config({ path: path.join(root, '.env') });
 const env = { ...process.env };
+const shared = process.argv.includes('--shared-branch');
+if (shared) env.KONNI_PHASE1_SHARED_BRANCH_TEST = '1';
+else delete env.KONNI_PHASE1_SHARED_BRANCH_TEST;
 env.KONNI_CHECKOUT_TEST_DATABASE_URL ||= env.SUPABASE_STAGING_DB_URL;
 const report = {
   checkedAt: new Date().toISOString(), status: 'not_run',
-  isolationVerified: false, schemaVerified: false, postgresExecuted: false,
+  mode: shared ? 'shared_database_scoped_branch' : 'isolated_project', isolationVerified: false, schemaVerified: false, postgresExecuted: false,
   iphoneVerified: false, deployedRuntimeVerified: false,
 };
 const requiredTables = [
@@ -24,10 +27,10 @@ const requiredTables = [
 
 async function run() {
   let target;
-  try { target = isolatedTestDatabase(env); }
+  try { target = branchAcceptanceDatabase(env); }
   catch { report.reason = 'DATABASE_ISOLATION_UNVERIFIED'; return 2; }
   if (!target) { report.reason = 'STAGING_CONFIG_REQUIRED'; return 2; }
-  report.isolationVerified = true;
+  report.isolationVerified = !shared;
   const client = new pg.Client({ connectionString: target, ssl: { rejectUnauthorized: false }, connectionTimeoutMillis: 10000, query_timeout: 15000 });
   try {
     await client.connect();

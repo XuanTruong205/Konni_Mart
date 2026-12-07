@@ -9,3 +9,5 @@
 7. Ghi bằng chứng/giới hạn; commit/push codex. Không migrate hoặc data apply trên production.
 
 8. Thêm lệnh nghiệm thu riêng kiểm cách ly + schema/RLS/migration trước ghi, xuất aggregate report vào test-results (Git ignored). Chuẩn bị ma trận iPhone và trình tự backend trước App; không bỏ qua gate khi hạ tầng chưa có.
+
+9. Theo xác nhận mới, nghiệm thu Phase 1 bằng shared scoped branch: preflight chỉ đọc -> fixture HTTP thật trên PostgreSQL -> cleanup -> đọc xác minh -> lưu mã đơn và số tồn/slot. Không migrate/seed lại database KONNI. Phát hành ứng viên với --skip-domain, chỉ promote khi gate thiết bị/runtime đạt.

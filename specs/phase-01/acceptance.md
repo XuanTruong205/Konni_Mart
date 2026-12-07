@@ -2,7 +2,7 @@
 
 ## Kết luận
 
-**Chưa đủ điều kiện đóng Phase 1.** Kiểm thử tự động local đạt; chưa có bằng chứng giao dịch PostgreSQL cách ly, nghiệm thu iPhone vật lý hoặc runtime phát hành mới.
+**Chưa đủ điều kiện đóng Phase 1.** Gate PostgreSQL đã đạt trên database KONNI dùng chung theo xác nhận ghi thử có giới hạn của người dùng. iPhone vật lý và bản khách đang dùng vẫn chưa nghiệm thu đầy đủ. Không gọi database này là staging tách biệt.
 
 Baseline triển khai: commit `328094a` trên `codex`. Đợt nghiệm thu này bổ sung fixture PostgreSQL độc lập; không thay giao diện hoặc dữ liệu vận hành.
 
@@ -16,7 +16,7 @@ Baseline triển khai: commit `328094a` trên `codex`. Đợt nghiệm thu này 
 | Admin npm run check | Đạt | TypeScript |
 | Admin npm run build | Đạt | Còn cảnh báo chunk trên 500 kB |
 | Flutter build web --release --no-wasm-dry-run | Đạt, exit 0 | Build local, chưa phát hành |
-| Fixture PostgreSQL mới | node --check đạt; chưa thực thi DB | Không coi skip là đạt nghiệp vụ |
+| Fixture PostgreSQL | Đạt trên KONNI, 1 test / 0 fail / 0 skip | Chế độ shared_database_scoped_branch được người dùng duyệt; không phải database riêng |
 | Production GET /api/v1/catalog | HTTP 200; chưa có orderRequestContractVersion/accountLinkingEnabled | Chưa công bố capability Phase 1; không suy diễn toàn bộ deployment từ một endpoint |
 
 Không chạy db:migrate: chưa xác minh đích ghi cách ly và Phase 1 không thay schema. Không đặt đơn Production, không lấy DATABASE_URL làm đích thử thay thế.
@@ -69,3 +69,26 @@ Log local: `D:/MyProjects/MIni_App/phase01/acceptance-flutter.log`, `D:/MyProjec
 Ca fixture đã nâng cấp để cắt socket sau khi API đã xử lý đơn, thay cho chỉ đọc lại kết quả POST. Cú pháp đạt; ca PostgreSQL vẫn chưa chạy. Bộ không DB tiếp tục 14 đạt/0 lỗi, Admin typecheck đạt; không có thay đổi mã Flutter trong đợt tiếp nối.
 
 Xem [checklist iPhone/phát hành](device-acceptance.md). Toàn bộ gate PostgreSQL, iPhone và runtime tiếp tục để mở; không đánh dấu hoàn tất từ tài liệu/bộ chạy đã chuẩn bị.
+
+## Kết quả sau khi người dùng chọn dùng chung KONNI
+
+Người dùng đã phê duyệt rõ chế độ --shared-branch và phạm vi ghi thử. Không còn yêu cầu mở project mới để chạy ca Phase 1 này. DATABASE_URL hiện có được dùng; không lưu cờ shared thường trực vào môi trường.
+
+- Preflight: schema/RLS/migrations đủ; kiểm kê chỉ đọc thấy 74/74 bảng bật RLS.
+- node scripts/accept-phase1.mjs --shared-branch: exit 0, 1 test đạt, 0 fail, 0 skip. isolationVerified=false đúng với môi trường dùng chung.
+- Cùng mã KM261207-0123 trên phản hồi API App, recovery, bản ghi orders và API Admin. HTTP proxy đã cắt kết nối sau khi server xử lý; request đồng thời nhận 200/201, replay giữ cùng mã.
+- Chỉ một đơn, reserved_qty=3 và booked_count=1 sau commit; sau hủy lặp reserved_qty=0 và booked_count=0. Conflict payload/version và truy cập khác phiên bị từ chối.
+- After hook đã dọn fixture; đọc kiểm tra riêng lần chạy xác nhận còn 0 branch/đơn/SKU/danh mục thử, vẫn 1 chi nhánh mặc định. Danh mục fixture inactive để không xuất hiện trên catalog chi nhánh thật.
+- Không sửa schema/migrate/seed lại, không đổi tồn/đơn chi nhánh thật. Bộ đếm mã đơn dùng chung đã tăng theo vận hành PostgreSQL và không bị tua lại.
+
+Bằng chứng có timestamp và mã kiểm tra: [postgres-evidence.json](postgres-evidence.json). Đây là API App ↔ PostgreSQL ↔ API Admin, chưa phải thao tác giao diện App/Admin trên iPhone thật. Các mục cũ phía trên ghi lại lịch sử trước khi phạm vi được thay đổi; kết quả phần này là trạng thái mới nhất của gate PostgreSQL.
+
+## Bản backend ứng viên
+
+Đã deploy --prod --skip-domain vào project konni-mart-admin hiện có: https://konni-mart-admin-8wdm6qsjd-xuan-truong8.vercel.app (READY, dpl_3keRWB6rZJRwN47fJEe7jieZasum). Đây là deployment dùng môi trường Production nhưng chưa promote domain khách, không gọi nhầm là Vercel Preview environment.
+
+Đã kiểm GET catalog bằng Edge: contractVersion=1, orderRequestContractVersion=1, accountLinkingEnabled=false, branch konni-main, products rỗng. Domain khách cũ vẫn trả HTTP 200 nhưng chưa có capability mới; chưa chuyển alias. Không gửi đơn thử qua deployment này.
+
+Vercel curl lần đầu tự tạo Protection Bypass cho Automation; lệnh GET không thành công vì CLI chuyển nhầm --cwd cho curl. Lần tiếp theo bị xét duyệt chặn do quyền truy cập persistent. Đã dùng API quản trị thu hồi riêng secret mới (remainingBypassCount=0), xác minh ssoUnchanged=true; không tiếp tục dùng cơ chế đó. GET bằng trình duyệt hiện có thành công sau khi thu hồi. Không lưu giá trị secret vào báo cáo/Git.
+
+Bằng chứng deployment: [candidate-evidence.json](candidate-evidence.json). Gate contract backend ứng viên đạt; gate iPhone và bản App khách vẫn mở. Catalog không có SKU đang bán nên cần dữ liệu thật hoặc fixture thiết bị riêng trước khi người nghiệm thu đặt đơn bằng UI. Không tự tạo hàng mẫu vào chi nhánh thật.
