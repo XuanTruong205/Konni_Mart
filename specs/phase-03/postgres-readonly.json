@@ -1,0 +1,38 @@
+{
+  "checkedAt": "2026-12-07T17:56:29.866Z",
+  "mode": "PostgreSQL READ ONLY",
+  "requests": [
+    {
+      "path": "/products/search?q=Meiji%2064",
+      "status": 200,
+      "itemCount": 0,
+      "hasMore": false
+    },
+    {
+      "path": "/products/suggest?q=Meiji%2064",
+      "status": 200,
+      "itemCount": 0,
+      "hasMore": false
+    },
+    {
+      "path": "/products/search?q=100%25_",
+      "status": 200,
+      "itemCount": 0,
+      "hasMore": false
+    },
+    {
+      "path": "/products/search?q=%E6%98%8E%E6%B2%BB",
+      "status": 200,
+      "itemCount": 0,
+      "hasMore": false
+    },
+    {
+      "path": "/products/search?q=sua%20cho%20be",
+      "status": 200,
+      "itemCount": 0,
+      "hasMore": false
+    }
+  ],
+  "sellingSkus": 0,
+  "positiveDataAcceptance": "Pending real selling SKU data"
+}

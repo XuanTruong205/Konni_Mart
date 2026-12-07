@@ -1,3 +1,4 @@
+import 'variant_comparison.dart';
 // ignore_for_file: deprecated_member_use
 import 'dart:async';
 import 'dart:math' as math;
@@ -79,7 +80,12 @@ class _ProductPageState extends State<ProductPage> {
       return 'Hãy kiểm tra đơn đang gửi trước khi mua tiếp.';
     if (branchChanged)
       return 'Chi nhánh vừa thay đổi. Hãy kiểm tra lại sản phẩm.';
-    if (item == null) return 'Sản phẩm hiện ngừng bán.';
+    if (item == null) {
+      if (shop.loading) return 'Đang kiểm tra sản phẩm tại cửa hàng.';
+      if (shop.error != null)
+        return 'Chưa kiểm tra được sản phẩm. Hãy tải lại.';
+      return 'Sản phẩm hiện ngừng bán.';
+    }
     if (shop.catalog?.acceptingOrders != true)
       return shop.catalog!.pauseReason.isNotEmpty
           ? shop.catalog!.pauseReason
@@ -750,6 +756,15 @@ class _ProductPageState extends State<ProductPage> {
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text('Chọn quy cách', style: Theme.of(context).textTheme.titleMedium),
           const SizedBox(height: 8),
+          if (options.length > 1)
+            TextButton(
+                onPressed: () => Navigator.of(context).push<void>(
+                    MaterialPageRoute(
+                        builder: (_) => VariantComparison(
+                            shop: shop,
+                            groupId: item.groupId,
+                            currentId: item.id))),
+                child: const Text('So sánh quy cách')),
           Wrap(spacing: 8, runSpacing: 8, children: [
             for (final option in options)
               OutlinedButton(

@@ -1,3 +1,4 @@
+import {mountDiscovery} from './discovery.mjs';
 import {publicProduct,publicCms} from './catalog-profile.mjs';
 import express from 'express';
 import { staffRouter } from './staff.mjs';
@@ -61,7 +62,7 @@ export function createApp(pool) {
         pool.query('SELECT * FROM public.categories WHERE active = true ORDER BY sort_order ASC'),
         pool.query(
           `SELECT
-             p.id, p.product_group_id, p.sku_code, p.barcode, p.category_id, p.name, p.brand, p.origin,
+             p.id, p.product_group_id, p.sku_code, p.barcode, p.original_import_name, p.search_synonyms, p.category_id, p.name, p.brand, p.origin,
              p.variant_label,p.variant_attributes,p.target_market,p.import_channel,p.gallery_urls,p.price_version,
              p.unit_label, p.sale_mode, p.price_per_kg_vnd, p.estimated_weight_grams,
              p.storage_mode, p.substitution_policy, p.image_url, p.description, p.tags, p.rating_avg, p.rating_count,
@@ -125,39 +126,7 @@ export function createApp(pool) {
     }
   });
 
-  app.get('/api/v1/products/suggest', async (req, res, next) => {
-    try {
-      const q = String(req.query.q || '').trim();
-      const branchId = String(req.query.branch_id || 'konni-main');
-      if (!q) {
-        return res.json({ items: [] });
-      }
-      const { rows } = await pool.query(
-        `SELECT
-           p.id,p.product_group_id,p.sku_code,p.barcode,p.category_id,p.name,p.brand,p.origin,p.image_url,p.unit_label,p.sale_mode,
-           p.variant_label,p.variant_attributes,p.target_market,p.import_channel,p.gallery_urls,p.price_version,p.substitution_policy,
-           p.price_per_kg_vnd, p.estimated_weight_grams,
-           COALESCE(bp.promo_price_vnd, bp.regular_price_vnd, p.base_price_vnd) AS price_vnd,
-           bp.online_available_qty AS stock
-         FROM public.products p
-         JOIN public.branch_products bp ON bp.product_id = p.id AND bp.branch_id = $1
-         WHERE p.active = true AND bp.is_selling = true
-           AND (
-             p.name_unaccent ILIKE '%' || public.konni_normalize_vi($2) || '%'
-             OR EXISTS (
-               SELECT 1 FROM unnest(p.search_synonyms) syn
-               WHERE public.konni_normalize_vi(syn) ILIKE '%' || public.konni_normalize_vi($2) || '%'
-             )
-           )
-         ORDER BY (bp.online_available_qty > 0) DESC, p.name ASC
-         LIMIT 5`,
-        [branchId, q]
-      );
-      res.json({ items: rows.map(publicProduct) });
-    } catch (err) {
-      next(err);
-    }
-  });
+  mountDiscovery(app,pool);
 
   app.use((err, _req, res, _next) => {
     if (err instanceof DomainError) {

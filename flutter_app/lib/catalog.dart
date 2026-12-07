@@ -1,3 +1,4 @@
+import 'discovery_search.dart';
 // Material remains available through the Flutter SDK for older toolchains.
 // ignore_for_file: deprecated_member_use
 import 'dart:convert';
@@ -29,7 +30,10 @@ class BrowseSearch extends StatelessWidget {
           borderRadius: BorderRadius.circular(12),
           onTap: () async {
             await showSearch<void>(
-                context: context, delegate: ProductSearch(shop));
+                maintainState: true,
+                query: null,
+                context: context,
+                delegate: ProductSearch(shop));
             shop.rememberSearchQuery(shop.lastSearchQuery);
           },
           child: Padding(
@@ -171,7 +175,9 @@ class ProductGrid extends StatelessWidget {
                     Expanded(
                         child: start + column < products.length
                             ? ProductTile(
-                                shop: shop, product: products[start + column])
+                                key: ValueKey(products[start + column].id),
+                                shop: shop,
+                                product: products[start + column])
                             : const SizedBox.shrink()),
                   ],
                 ],
@@ -422,9 +428,6 @@ class ProductSearch extends SearchDelegate<void> {
     query = shop.lastSearchQuery;
   }
   final Shop shop;
-  String _lastInput = '';
-  Future<List<Product>>? _suggestions;
-
   @override
   List<Widget> buildActions(BuildContext context) => [
         IconButton(
@@ -443,82 +446,15 @@ class ProductSearch extends SearchDelegate<void> {
       _results(context, suggest: true);
 
   Widget _results(BuildContext context, {required bool suggest}) {
-    final input = query.trim();
-    shop.lastSearchQuery = input;
-    final local = shop.products
-        .where((product) =>
-            matchText(product.name, input) || matchText(product.origin, input))
-        .toList();
-    if (input.isEmpty)
-      return const Padding(
-        padding: EdgeInsets.all(16),
-        child: Align(
-          alignment: Alignment.topCenter,
-          child: PurchaseEmpty('Nhập tên sản phẩm để tìm.', icon: Icons.search),
-        ),
-      );
-    if (!suggest) return _list(local);
-    if (_lastInput != input) {
-      _lastInput = input;
-      _suggestions = input.length < 2
-          ? null
-          : Future.delayed(
-              const Duration(milliseconds: 220),
-              () => _lastInput == input
-                  ? shop.api.suggest(input, shop.catalog?.branchId ?? '')
-                  : <Product>[]);
-    }
-    return FutureBuilder<List<Product>>(
-      key: ValueKey(input),
-      future: _suggestions,
-      builder: (context, snapshot) => _list(
-        snapshot.data?.isNotEmpty == true
-            ? snapshot.data!
-            : local.take(5).toList(),
-        loading: snapshot.connectionState == ConnectionState.waiting &&
-            local.isEmpty,
-      ),
-    );
+    shop.lastSearchQuery = query.trim();
+    return DiscoverySearchResults(
+        shop: shop,
+        query: query,
+        suggestions: suggest,
+        onSubmit: () => showResults(context),
+        imageBuilder: (src) => ProductImage(src: src),
+        onOpen: (product) => pushProduct(context, shop, product));
   }
-
-  Widget _list(List<Product> products, {bool loading = false}) => ListView(
-        padding: const EdgeInsets.fromLTRB(16, 10, 16, 16),
-        children: [
-          if (loading) const LinearProgressIndicator(minHeight: 2),
-          if (products.isEmpty && !loading)
-            const PurchaseEmpty('Không tìm thấy sản phẩm phù hợp.',
-                icon: Icons.search_off,
-                message: 'Thử tìm bằng tên món ngắn hơn.'),
-          for (final product in products)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: PurchasePanel(
-                padding: EdgeInsets.zero,
-                child: Builder(
-                  builder: (context) => ListTile(
-                    leading: ClipRRect(
-                      borderRadius: BorderRadius.circular(8),
-                      child: SizedBox(
-                          width: 48,
-                          height: 48,
-                          child: ProductImage(src: product.image)),
-                    ),
-                    title: Text(product.name,
-                        maxLines: 2, overflow: TextOverflow.ellipsis),
-                    subtitle: Text([
-                      product.unit,
-                      if (product.stock == 0) 'Hết hàng',
-                    ].where((text) => text.isNotEmpty).join(' · ')),
-                    trailing: Text(vnd(product.price),
-                        style: const TextStyle(
-                            color: brand, fontWeight: FontWeight.w700)),
-                    onTap: () => pushProduct(context, shop, product),
-                  ),
-                ),
-              ),
-            ),
-        ],
-      );
 }
 
 class FavoritesPage extends StatelessWidget {

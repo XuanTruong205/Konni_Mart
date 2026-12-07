@@ -174,3 +174,8 @@ Tất cả test có ghi database chỉ dùng `KONNI_CHECKOUT_TEST_DATABASE_URL`,
 Không có schema migration cho đợt này. Không chạy `db:migrate` Production; nghiệm thu PG cách ly, iPhone và rollout runtime ghi riêng trong `specs/phase-01/evidence.md`.
 
 Phase 2 catalog/profile/CMS additive: xem [PHASE2_API_HANDOFF.md](PHASE2_API_HANDOFF.md).
+
+
+## Bổ sung khám phá Phase 3
+
+[Xem hợp đồng tìm kiếm và triển khai App](PHASE3_DISCOVERY_API.md).

@@ -183,15 +183,38 @@ class StoreApi {
   Future<Catalog> catalog() async =>
       Catalog.fromJson(object(await request('/catalog')), Uri.parse(base));
 
-  Future<List<Product>> suggest(String text, String branchId) async {
-    final result = object(await request('/products/suggest', query: {
-      'q': text,
-      'limit': '5',
-      if (branchId.isNotEmpty) 'branch_id': branchId,
-    }));
-    return rows(result['items'])
-        .map((item) => Product.fromJson(item, Uri.parse(base)))
+  Future<List<Product>> suggest(String text, String branchId) async =>
+      (await searchProducts(text, branchId, suggestions: true)).items;
+
+  Future<ProductSearchPage> searchProducts(String text, String branchId,
+      {bool suggestions = false, int offset = 0}) async {
+    final result = object(await request(
+        suggestions ? '/products/suggest' : '/products/search',
+        query: {
+          'q': text,
+          if (branchId.isNotEmpty) 'branch_id': branchId,
+          if (!suggestions) 'offset': '$offset',
+          if (!suggestions) 'limit': '20',
+        }));
+    if (result['items'] is! List ||
+        (result['items'] as List).any((p) => p is! Map || str(p['id']).isEmpty))
+      throw const ApiError('Kết quả tìm kiếm không hợp lệ.',
+          code: 'INVALID_RESPONSE');
+    final items = rows(result['items'])
+        .map((p) => Product.fromJson(p, Uri.parse(base), true))
+        .where((p) => p.id.isNotEmpty)
         .toList();
+    final next = result['nextOffset'];
+    if (result['hasMore'] == true && (next is! int || next <= offset))
+      throw const ApiError('Phân trang không hợp lệ.',
+          code: 'INVALID_RESPONSE');
+    if (branchId.isNotEmpty &&
+        result['branchId'] != null &&
+        result['branchId'] != branchId)
+      throw const ApiError('Chi nhánh tìm kiếm đã thay đổi.',
+          code: 'BRANCH_CHANGED');
+    return ProductSearchPage(
+        items, result['hasMore'] == true ? next as int : null);
   }
 
   Future<List<Json>> orders() async {
@@ -213,6 +236,12 @@ class StoreApi {
         object(await request('/orders', body: payload, key: key, buyer: true));
     return object(result['order'] ?? result);
   }
+}
+
+class ProductSearchPage {
+  const ProductSearchPage(this.items, this.nextOffset);
+  final List<Product> items;
+  final int? nextOffset;
 }
 
 class Product {
