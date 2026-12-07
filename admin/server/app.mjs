@@ -98,6 +98,8 @@ export function createApp(pool) {
 
       res.json({
         contractVersion: 1,
+        orderRequestContractVersion: 1,
+        identity: { accountLinkingEnabled: false },
         branch: {
           id: branch.id,
           name: branch.name,

@@ -1,3 +1,4 @@
+import { isolatedTestDatabase } from './database-target.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -13,8 +14,8 @@ test('Cam Ranh CMS contains no invented products or sample featured links',()=>{
 });
 
 test('PostgreSQL: archive 19 sample SKUs, publish branch CMS, preserve inventory/zones/orders, rerun is inert and ROLLBACK restores data',
-  {skip:process.env.KONNI_PROFILE_DB_TEST!=='1'},async()=>{
-  const pool=createPool();
+  {skip:!isolatedTestDatabase() || process.env.KONNI_PROFILE_DB_TEST!=='1'},async()=>{
+  const pool=createPool(isolatedTestDatabase());
   const db=await pool.connect();
   try{
     await db.query('BEGIN');

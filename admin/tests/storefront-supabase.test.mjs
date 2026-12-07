@@ -1,3 +1,4 @@
+import { isolatedTestDatabase } from './database-target.mjs';
 import { describe, it, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
@@ -5,7 +6,7 @@ import { randomUUID, scryptSync } from 'node:crypto';
 import { createPool } from '../server/db.mjs';
 import { createApp } from '../server/app.mjs';
 
-const isolatedDatabase = process.env.KONNI_CHECKOUT_TEST_DATABASE_URL;
+const isolatedDatabase = isolatedTestDatabase();
 
 describe('Storefront /api/v1 trên PostgreSQL cách ly', { skip: !isolatedDatabase }, () => {
   let pool;

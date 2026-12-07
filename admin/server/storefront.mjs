@@ -48,7 +48,9 @@ async function resolveBuyerSession(db, req, autoCreate = false) {
        RETURNING id, customer_id, channel`,
       [hash]
     );
-    if (rows[0]) return { ...rows[0], rawToken: match[1] };
+    // Legacy account bindings were not server-verified. Restrict access to
+    // the original buyer session until a trusted identity verifier is installed.
+    if (rows[0]) return { ...rows[0], customer_id: null, rawToken: match[1] };
     throw new DomainError('SESSION_EXPIRED', 'Phiên mua sắm đã hết hạn.', 401);
   }
   if (!autoCreate) {
@@ -399,74 +401,14 @@ export function storefrontRouter(pool) {
     })
   );
 
-  // 2. Verify / bind Zalo identity to session
-  router.post(
-    '/auth/zalo-verify',
-    wrap(async (req, res) => {
-      const session = await resolveBuyerSession(pool, req, true);
-      const displayName = String(req.body?.displayName || 'Khách Zalo').trim().slice(0, 100);
-      const zaloId = String(req.body?.zaloUserId || req.body?.zaloAccessToken || `zalo-${session.id}`).trim();
-      const avatar = req.body?.avatar ? String(req.body.avatar) : null;
-
-      const customer = await withTransaction(pool, async (db) => {
-        const { rows } = await db.query(
-          `INSERT INTO public.customers (zalo_user_id, full_name, avatar_url)
-           VALUES ($1, $2, $3)
-           ON CONFLICT (zalo_user_id) DO UPDATE SET
-             full_name = EXCLUDED.full_name,
-             avatar_url = COALESCE(EXCLUDED.avatar_url, public.customers.avatar_url),
-             updated_at = now()
-           RETURNING id, full_name, avatar_url`,
-          [zaloId, displayName, avatar]
-        );
-        const cust = rows[0];
-        await db.query(
-          `INSERT INTO public.loyalty_accounts (customer_id, tier_id, points_balance, lifetime_spent_vnd)
-           VALUES ($1, 'member', 0, 0)
-           ON CONFLICT (customer_id) DO NOTHING`,
-          [cust.id]
-        );
-        await db.query('UPDATE public.customer_sessions SET customer_id = $1 WHERE id = $2', [cust.id, session.id]);
-        return cust;
-      });
-
-      res.json({
-        customerId: customer.id,
-        name: customer.full_name,
-        avatar: customer.avatar_url,
-      });
-    })
-  );
-
-  // 3. Explicit guest-session order claiming
-  router.post(
-    '/sessions/claim-guest-orders',
-    wrap(async (req, res) => {
-      const session = await resolveBuyerSession(pool, req, false);
-      if (!session.customer_id) {
-        throw new DomainError('ACCOUNT_NOT_VERIFIED', 'Cần xác minh tài khoản Zalo trước khi liên kết đơn.', 400);
-      }
-      const claimedCount = await withTransaction(pool, async (db) => {
-        const { rows } = await db.query(
-          `UPDATE public.orders
-           SET buyer_customer_id = $1, updated_at = now()
-           WHERE buyer_session_id = $2 AND buyer_customer_id IS NULL
-           RETURNING id`,
-          [session.customer_id, session.id]
-        );
-        for (const r of rows) {
-          await db.query(
-            `INSERT INTO public.session_order_claims (buyer_session_id, customer_id, order_id)
-             VALUES ($1, $2, $3)
-             ON CONFLICT (order_id) DO NOTHING`,
-            [session.id, session.customer_id, r.id]
-          );
-        }
-        return rows.length;
-      });
-      res.json({ claimedCount });
-    })
-  );
+  // Account identity is unavailable until verified server-side against Zalo.
+  // Client-supplied user IDs/tokens must never grant account-wide order access.
+  for (const route of ['/auth/zalo-verify', '/sessions/claim-guest-orders']) {
+    router.post(route, wrap(async () => {
+      throw new DomainError('IDENTITY_VERIFICATION_UNAVAILABLE',
+        'Liên kết tài khoản chưa khả dụng. Bạn vẫn có thể mua và theo dõi đơn trong phiên hiện tại.', 503);
+    }));
+  }
 
   // 4. Lost-session single order lookup
   router.post(
@@ -477,8 +419,9 @@ export function storefrontRouter(pool) {
       if (!/^KM\d{6}-\d+$/.test(orderId) || !/^0[35789]\d{8}$/.test(phone)) {
         throw new DomainError('INVALID_LOOKUP', 'Nhập đúng mã đơn KM... và số điện thoại 10 chữ số.', 400);
       }
-      const { rows } = await pool.query('SELECT id, recipient_phone FROM public.orders WHERE id = $1', [orderId]);
-      if (!rows[0] || normalizeVnPhone(rows[0].recipient_phone) !== phone) {
+      const session = await resolveBuyerSession(pool, req, false);
+      const { rows } = await pool.query('SELECT id, recipient_phone, buyer_session_id, buyer_customer_id FROM public.orders WHERE id = $1', [orderId]);
+      if (!rows[0] || rows[0].buyer_session_id !== session.id || normalizeVnPhone(rows[0].recipient_phone) !== phone) {
         throw new DomainError('ORDER_NOT_FOUND', 'Không tìm thấy đơn khớp thông tin xác minh.', 404);
       }
       res.json({ order: await loadFormattedOrder(pool, orderId) });
@@ -960,7 +903,9 @@ export function storefrontRouter(pool) {
       });
 
       const formatted = await loadFormattedOrder(pool, createdOrderId.orderId);
-      res.status(createdOrderId.replayed ? 200 : 201).json(formatted);
+      res.status(createdOrderId.replayed ? 200 : 201).json({ ...formatted,
+        requestContext: { version: 1, idempotencyKey: idemKey, branchId: formatted.branchId },
+      });
     })
   );
 
@@ -974,10 +919,12 @@ export function storefrontRouter(pool) {
          WHERE buyer_session_id = $1 AND idempotency_key = $2`,
         [session.id, req.params.idempotencyKey]
       );
-      if (!rows[0] || !rows[0].order_id) {
-        return res.json({ status: 'not_found', order: null });
-      }
-      res.json({ status: 'completed', order: await loadFormattedOrder(pool, rows[0].order_id) });
+      if (!rows[0]) return res.json({ status: 'not_found', order: null });
+      if (!rows[0].order_id) return res.json({ status: 'processing', order: null });
+      const order = await loadFormattedOrder(pool, rows[0].order_id);
+      res.json({ status: 'completed', order: { ...order,
+        requestContext: { version: 1, idempotencyKey: req.params.idempotencyKey, branchId: order.branchId },
+      } });
     })
   );
 

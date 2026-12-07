@@ -109,6 +109,7 @@ class Shop extends ChangeNotifier {
   Json? checkoutDraft;
   Json? lastOrder;
   ApiError? recoveryError;
+  String? cleanupWarning;
   bool restoring = true;
   bool ordering = false;
   String? unavailablePending;
@@ -422,6 +423,18 @@ class Shop extends ChangeNotifier {
         jsonEncode(rows(body['items'])) != jsonEncode(current)) {
       throw const ApiError('Giỏ hàng đã thay đổi. Hãy kiểm tra lại báo giá.');
     }
+    final snapshot = object(jsonDecode(jsonEncode(body)));
+    final branch = str(snapshot['branchId']).isEmpty
+        ? catalog?.branchId ?? ''
+        : str(snapshot['branchId']);
+    if (catalog?.orderRequestContractVersion == 1 && branch.isEmpty) {
+      throw const ApiError('Hãy tải lại thông tin cửa hàng trước khi gửi đơn.');
+    }
+    final requestContractVersion = catalog?.orderRequestContractVersion ?? 0;
+    if (branch.isNotEmpty) snapshot['branchId'] = branch;
+    if (catalog != null && branch != catalog!.branchId) {
+      throw const ApiError('Chi nhánh đã thay đổi. Hãy kiểm tra lại báo giá.');
+    }
     ordering = true;
     recoveryError = null;
     notifyListeners();
@@ -432,9 +445,17 @@ class Shop extends ChangeNotifier {
         'key': requestKey(),
         'owner': owner,
         'fromCart': buyNow == null,
-        'body': body
+        'requestContractVersion': requestContractVersion,
+        'branchId': branch,
+        'body': snapshot
       };
-      await api.storage.write(key: _pendingKey, value: jsonEncode(intent));
+      try {
+        await api.storage.write(key: _pendingKey, value: jsonEncode(intent));
+      } catch (_) {
+        throw const ApiError(
+            'Chưa lưu được yêu cầu trên máy. Đơn chưa được gửi; hãy thử lại.',
+            code: 'INTENT_STORAGE_UNAVAILABLE');
+      }
       pending = intent;
       return await _send(intent);
     } finally {
@@ -465,6 +486,7 @@ class Shop extends ChangeNotifier {
         'BRANCH_NOT_FOUND',
         'PROMO_MIN_NOT_MET',
         'DELIVERY_ZONE_UNAVAILABLE',
+        'DELIVERY_CONFIG_UNAVAILABLE',
         'ADDRESS_OUT_OF_ZONE',
         'MIN_ORDER_NOT_MET',
         'DELIVERY_SLOT_UNAVAILABLE',
@@ -479,7 +501,7 @@ class Shop extends ChangeNotifier {
       }
       rethrow;
     }
-    if (!_confirmedOrder(order)) {
+    if (!_confirmedOrder(order, intent)) {
       throw const ApiError(
           'Chưa nhận được mã đơn. Hãy kiểm tra trạng thái yêu cầu.');
     }
@@ -487,24 +509,59 @@ class Shop extends ChangeNotifier {
     return order;
   }
 
-  bool _confirmedOrder(Json order) => orderId(order).startsWith('KM');
+  bool _confirmedOrder(Json order, Json intent) {
+    if (!RegExp(r'^KM\d{6}-\d+$').hasMatch(orderId(order))) return false;
+    final branch = str(intent['branchId']).isNotEmpty
+        ? str(intent['branchId'])
+        : str(object(intent['body'])['branchId']);
+    if (branch.isNotEmpty &&
+        order['branchId'] != null &&
+        order['branchId'] != branch) return false;
+    final context = object(order['requestContext']);
+    final strict = integer(intent['requestContractVersion']) == 1;
+    if (strict || order.containsKey('requestContext')) {
+      if (context['version'] != 1 ||
+          context['idempotencyKey'] != intent['key'] ||
+          str(context['branchId']).isEmpty ||
+          context['branchId'] != branch ||
+          order['branchId'] != branch) return false;
+    }
+    if (strict) {
+      final payable = object(object(order['amounts'])['agreed'])['payableVnd'];
+      if (order['version'] is! int ||
+          (order['version'] as int) < 1 ||
+          object(order['statuses'])['order'] is! String ||
+          str(object(order['statuses'])['order']).isEmpty ||
+          payable is! int ||
+          payable < 0) return false;
+    }
+    return true;
+  }
 
   Future<void> _finish(Json order) async {
     lastOrder = order;
     checkoutDraft = null;
-    if (pending?['fromCart'] != false) {
-      for (final line in rows(object(pending?['body'])['items'])) {
-        final id = str(line['productId']);
-        if (cart[id] == integer(line['qty'] ?? line['quantity'])) {
-          cart.remove(id);
-          uncheckedCartItems.remove(id);
-        }
-      }
-      await _saveCart();
-    }
-    await api.storage.delete(key: _pendingKey);
-    pending = null;
     recoveryError = null;
+    try {
+      if (pending?['fromCart'] != false) {
+        for (final line in rows(object(pending?['body'])['items'])) {
+          final id = str(line['productId']);
+          if (cart[id] == integer(line['qty'] ?? line['quantity'])) {
+            cart.remove(id);
+            uncheckedCartItems.remove(id);
+          }
+        }
+        if (!await persistCart()) throw const ApiError('Giỏ chưa lưu được.');
+      }
+      await api.storage.delete(key: _pendingKey);
+      pending = null;
+      cleanupWarning = null;
+    } catch (_) {
+      // A committed server order remains successful. Keep its intent locked
+      // until lookup/cleanup succeeds, so retry cannot create a new purchase.
+      cleanupWarning =
+          'Đơn đã được ghi nhận. Chưa cập nhật xong dữ liệu trên máy; kiểm tra lại để tiếp tục mua.';
+    }
   }
 
   Future<Json> recover({bool resend = false, bool dismiss = false}) async {
@@ -520,13 +577,19 @@ class Shop extends ChangeNotifier {
       }
       final response = await api.orderRequest(str(intent['key']));
       final order = object(response['order']);
-      if (_confirmedOrder(order)) {
+      if (response['status'] == 'completed' && _confirmedOrder(order, intent)) {
         await _finish(order);
         return order;
       }
+      if (response['status'] == 'completed') {
+        throw const ApiError(
+            'Kết quả đơn chưa khớp yêu cầu đã gửi. Hãy kiểm tra lại.',
+            code: 'INVALID_ORDER_RESULT');
+      }
       final missing = ['missing', 'not_found'].contains(response['status']);
       final rejected = ['failed', 'rejected'].contains(response['status']);
-      if (resend && missing) return await _send(intent);
+      if (resend && missing && cleanupWarning == null)
+        return await _send(intent);
       if (dismiss && rejected) {
         await api.storage.delete(key: _pendingKey);
         pending = null;

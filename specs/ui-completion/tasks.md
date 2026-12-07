@@ -44,3 +44,7 @@ Kế hoạch chi tiết: [phases.md](phases.md). Trạng thái hiện tại: ch�
 - [ ] Phase 7: Tài khoản/địa chỉ/chính sách/thông báo — G7.
 - [ ] Phase 8: Tích hợp/iPhone/data readiness/rollout — G8.
 - [ ] Phase 9: Theo dõi sau phát hành/runbook/tối ưu — G9.
+
+## Cập nhật Phase 0–1 ngày 07/12/2026
+
+Phần code/mock-test đã triển khai tại [phase-01](../phase-01/tasks.md), 84 Flutter tests và 14 backend tests đạt. G0/G1 staging/iPhone chưa đóng, chưa phát hành Production. Các checkbox phase ở trên giữ chưa đạt cho tới khi đủ bằng chứng nghiệm thu thật.

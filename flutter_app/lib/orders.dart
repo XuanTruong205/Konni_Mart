@@ -61,14 +61,18 @@ class PendingOrderCard extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('Đang kiểm tra đơn đã gửi',
+                    Text(
+                        shop.cleanupWarning != null
+                            ? 'Đơn đã được ghi nhận'
+                            : 'Đang kiểm tra đơn đã gửi',
                         style: Theme.of(context).textTheme.titleMedium),
                     const SizedBox(height: 6),
                     Semantics(
                         liveRegion: true,
                         child: Text(shop.ordering
                             ? 'Đang kết nối với cửa hàng…'
-                            : status?.message ??
+                            : shop.cleanupWarning ??
+                                status?.message ??
                                 shop.unavailablePending ??
                                 'Giỏ hàng được giữ trong lúc xác minh kết quả.')),
                     if (shop.pending != null)
@@ -77,13 +81,15 @@ class PendingOrderCard extends StatelessWidget {
                             onPressed:
                                 shop.ordering ? null : () => _check(context),
                             child: const Text('Kiểm tra trạng thái')),
-                        if (status?.code == 'MISSING')
+                        if (shop.cleanupWarning == null &&
+                            status?.code == 'MISSING')
                           FilledButton(
                               onPressed: shop.ordering
                                   ? null
                                   : () => _check(context, resend: true),
                               child: const Text('Gửi lại cùng mã')),
-                        if (status?.code == 'REJECTED')
+                        if (shop.cleanupWarning == null &&
+                            status?.code == 'REJECTED')
                           TextButton(
                               onPressed: shop.ordering
                                   ? null
@@ -119,6 +125,7 @@ class OrderReceiptPage extends StatelessWidget {
           child: ListView(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 20),
               children: [
+                PendingOrderCard(shop: shop),
                 PurchasePanel(
                   color: purchaseTint,
                   child: Column(

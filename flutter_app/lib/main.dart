@@ -243,7 +243,7 @@ class AccountPage extends StatelessWidget {
                   scrollable: true,
                   content: Column(mainAxisSize: MainAxisSize.min, children: [
                     const Text(
-                        'Dùng mã đơn và số điện thoại đã nhập khi đặt hàng.'),
+                        'Tra cứu đơn thuộc phiên mua hàng hiện tại bằng mã đơn và số điện thoại người nhận. Nếu mất phiên, liên hệ cửa hàng để được hỗ trợ.'),
                     const SizedBox(height: 14),
                     TextField(
                         decoration:

@@ -1,3 +1,4 @@
+import { isolatedTestDatabase } from './database-target.mjs';
 import { describe, it, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
@@ -11,7 +12,8 @@ import {
 } from '../server/stock-ledger.mjs';
 import { createApp } from '../server/app.mjs';
 
-describe('Konni Mart v3 Central Stock Ledger & API v1 on Supabase', () => {
+const isolatedDatabase = isolatedTestDatabase();
+describe('Konni Mart v3 Central Stock Ledger & API v1 on Supabase', {skip: !isolatedDatabase}, () => {
   let pool;
   let server;
   let baseUrl;
@@ -19,7 +21,7 @@ describe('Konni Mart v3 Central Stock Ledger & API v1 on Supabase', () => {
   const testSkuId = 'test-stock-' + randomUUID();
 
   before(async () => {
-    pool = createPool(process.env.DIRECT_DATABASE_URL || process.env.DATABASE_URL);
+    pool = createPool(isolatedDatabase);
     const app = createApp(pool);
     server = app.listen(0);
     if (!server.listening) await once(server, 'listening');

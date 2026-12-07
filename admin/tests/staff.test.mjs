@@ -1,3 +1,4 @@
+import { isolatedTestDatabase } from './database-target.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
@@ -5,8 +6,9 @@ import { randomUUID, scryptSync } from 'node:crypto';
 import { createPool } from '../server/db.mjs';
 import { createApp } from '../server/app.mjs';
 
-test('Staff authentication revokes stale sessions and records login/logout', async t => {
-  const pool = createPool(process.env.DIRECT_DATABASE_URL || process.env.DATABASE_URL);
+const isolatedDatabase = isolatedTestDatabase();
+test('Staff authentication revokes stale sessions and records login/logout', {skip: !isolatedDatabase}, async t => {
+  const pool = createPool(isolatedDatabase);
   t.after(() => pool.end());
   const id = randomUUID();
   const email = id + '@example.invalid';

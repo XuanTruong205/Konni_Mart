@@ -297,6 +297,8 @@ class Catalog {
         promotions = rows(json['promotions']),
         cms = object(object(json['cms'])['content_json'] ?? json['storefront']),
         delivery = object(json['delivery']),
+        orderRequestContractVersion =
+            integer(json['orderRequestContractVersion']),
         areas = deliveryAreas(json),
         deliveryZones = rows(json['deliveryZones']),
         branchId = str(object(json['branch'])['id'] ?? json['branchId']),
@@ -309,6 +311,7 @@ class Catalog {
   final List<Product> products;
   final List<Json> categories, promotions, deliveryZones;
   final Json cms, delivery;
+  final int orderRequestContractVersion;
   final List<String> areas;
   final String branchId, branchName, storeAddress, supportPhone, pauseReason;
   String get storeName => str(cms['storeName']).trim().isNotEmpty

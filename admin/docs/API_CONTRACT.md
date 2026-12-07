@@ -137,3 +137,38 @@ Mọi API trả chi tiết đơn (`POST /orders`, `GET /orders/:id`, `GET /admin
    - Xây dựng API phiên khách/Zalo, báo giá, `POST /orders` + `GET /order-requests/:key`, cảnh báo SLA `10 phút`, hủy trước/trong khi soạn, tách riêng đơn thử `LOCAL-...` + test tự động **Ca nghiệm thu #2, #4, #5** + dựng **Tổng quan ca bán, Danh sách đơn, Chi tiết đơn & Đối soát COD** trên Admin.
 3. **Bước 3 — Thực cân, Thay món & Bảo toàn Quyền lợi Khách**:
    - Xây dựng API & màn hình **Soạn – cân gram – báo thiếu** trên Admin nối với màn **Khách duyệt trên Mini App** (dung sai `5%`, trần tăng dòng/toàn đơn, giữ freeship khi cửa hàng giao thiếu, khóa hàng sữa công thức/dị ứng, hạn chờ `10 phút`) + test tự động **Ca nghiệm thu #3** (`1kg` cam cân `890g` có mã freeship).
+
+## Phase 0–1 — kết quả gửi đơn và giới hạn danh tính (07/12/2026)
+
+`GET /catalog` bổ sung `orderRequestContractVersion: 1`, `identity.accountLinkingEnabled: false`. Không đổi contract version request đang là 1. Client cũ có thể bỏ qua trường mới.
+
+`POST /orders` trả order theo schema hiện có, thêm:
+
+```json
+{"requestContext":{"version":1,"idempotencyKey":"<same-key>","branchId":"konni-main"}}
+```
+
+`GET /order-requests/:key` chỉ đọc request của bearer buyer_session_id:
+
+- Không có record: `{status:"not_found",order:null}`. Không phải bằng chứng request đầu không còn chạy; gửi lại chỉ cùng key và body.
+- Có record nhưng order_id chưa có: `{status:"processing",order:null}`; tiếp tục kiểm tra, không tạo purchase intent mới.
+- Có order: `{status:"completed",order:{...existingOrder,requestContext}}`.
+
+Context do server gắn theo request đã tra; không chứa session token/hash. Client capability v1 lưu phiên bản contract và branch trong intent, kiểm ID định dạng, context/key/branch, version order, status và tiền agreed hợp lệ trước success. Legacy pending giữ chế độ tương thích, context có mặt vẫn phải khớp. Server kiểm bearer/ownership là ranh giới bảo mật, không dựa vào validation client.
+
+Sau commit, lỗi local cleanup không đảo thành thất bại đặt đơn. Client giữ pending và khóa intent mới đến khi tra cứu/cleanup xong. Retry chỉ tra request hoặc gửi lại cùng key khi not_found và kết quả chưa rõ; không retry tạo đơn vì lưu giỏ thất bại.
+
+Các lỗi nghiệp vụ rollback trước commit (recipient/cart/product/promo/quote/stock/branch/delivery validation, gồm DELIVERY_CONFIG_UNAVAILABLE) cho phép trở về sửa form sau khi xóa pending được lưu. Timeout/5xx/401/IDEMPOTENCY_CONFLICT/unknown hoặc response không khớp giữ pending. Không bỏ pending chỉ dựa HTTP 4xx bất kỳ.
+
+### Danh tính chưa xác minh
+
+- `/auth/zalo-verify` và `/sessions/claim-guest-orders` trả 503 `IDENTITY_VERIFICATION_UNAVAILABLE`, không ghi account theo ID/token client. Triển khai verifier thật là công việc sau, không thể bật bằng flag giả.
+- Các customer_id từng được gắn theo cơ chế cũ không còn mở rộng quyền của phiên. Đơn vẫn truy cập được bằng buyer_session_id gốc; account/điểm/cross-device chưa được bật.
+- `/orders/lookup-verify` yêu cầu bearer phiên gốc, mã đơn và SĐT người nhận. SĐT không cấp quyền vào đơn của phiên khác. Nếu mất phiên, app hướng dẫn liên hệ hỗ trợ, không công bố thông tin đơn qua phone alone.
+- Không đổi ownership trong database, không xóa customer/đơn. Khi có verifier đáng tin phải có kế hoạch liên kết/migrate quyền riêng biệt.
+
+### Chạy test PostgreSQL
+
+Tất cả test có ghi database chỉ dùng `KONNI_CHECKOUT_TEST_DATABASE_URL`, cần `KONNI_TEST_DATABASE_ISOLATED=1`. Bộ kiểm tra đích yêu cầu ref Supabase khác ref của DATABASE_URL, nhận diện cả direct/pooler; không đủ bằng chứng thì skip hoặc dừng lỗi an toàn, không fallback Production. Test profile cần thêm `KONNI_PROFILE_DB_TEST=1`.
+
+Không có schema migration cho đợt này. Không chạy `db:migrate` Production; nghiệm thu PG cách ly, iPhone và rollout runtime ghi riêng trong `specs/phase-01/evidence.md`.

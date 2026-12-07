@@ -1,0 +1,17 @@
+# Tasks — 07/12/2026
+
+- [x] Đọc baseline/contract/schema/ledger; giữ phạm vi codex.
+- [x] Baseline Flutter 65/65; kiểm kê env an toàn, chưa có đích staging được xác minh.
+- [x] P1-03 cleanup failure tái hiện fail -> fix -> pass.
+- [x] P1-01/02 payload snapshot/storage failure.
+- [x] P1-04 response ID/schema/context/key/branch.
+- [x] P1-05/06 recovery/error/owner matrix, replay/conflict HTTP.
+- [x] P1-07 HTTP identity/lookup guards; không giả verify.
+- [x] P1-08 UI/widget/ảnh 320px chữ 200%.
+- [x] Analyze; 84 Flutter tests; 14 backend tests; build App/root/Admin đạt.
+- [x] Test ghi DB opt-in, khác project; không fallback production.
+- [ ] PostgreSQL cách ly: cấu hình + fixture checkout độc lập SKU/zone seed + nghiệm thu đồng thời.
+- [ ] iPhone vật lý và đối chiếu App/PostgreSQL/Admin cùng mã đơn.
+- [ ] Phát hành backend/App sau gate staging, xác minh runtime.
+
+Chi tiết kết quả và giới hạn: [evidence.md](evidence.md). G0/G1 local implementation sẵn sàng nghiệm thu; không đánh dấu phase đạt toàn bộ khi staging/iPhone chưa chạy.
