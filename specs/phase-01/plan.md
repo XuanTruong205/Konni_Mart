@@ -7,3 +7,5 @@
 5. Backend thêm capability/context/processing và chặn account binding chưa có verifier, bảo toàn quyền session. Không triển khai Zalo verifier giả.
 6. Widget pending/receipt + hồi quy toàn bộ; Flutter analyze/test/web build; npm build root, check/test/build admin theo phạm vi. DB ghi chỉ trên đích cách ly xác minh. Browser fixture chặn request ghi thật.
 7. Ghi bằng chứng/giới hạn; commit/push codex. Không migrate hoặc data apply trên production.
+
+8. Thêm lệnh nghiệm thu riêng kiểm cách ly + schema/RLS/migration trước ghi, xuất aggregate report vào test-results (Git ignored). Chuẩn bị ma trận iPhone và trình tự backend trước App; không bỏ qua gate khi hạ tầng chưa có.

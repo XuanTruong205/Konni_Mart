@@ -2,6 +2,7 @@ import { isolatedTestDatabase } from './database-target.mjs';
 import { describe, it, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
+import { createServer } from 'node:http';
 import { randomUUID, scryptSync, createHash } from 'node:crypto';
 import { createPool, withTransaction } from '../server/db.mjs';
 import { createApp } from '../server/app.mjs';
@@ -85,11 +86,29 @@ describe('Phase 1 PostgreSQL isolated checkout / recovery / Admin acceptance', {
     const payload={branchId,items,deliveryArea:zoneName,delivery,expectedFingerprint:quote.fingerprint,paymentMethod:'cod',recipient:{name:'Khách kiểm thử',phone:'0912345678',address}};
     const key='acceptance-'+suffix;
     const submit=(body=payload,k=key)=>post('/orders',body,{'idempotency-key':k});
-    const responses=await Promise.all([submit(),submit()]);assert.deepEqual(responses.map(r=>r.status).sort(),[200,201]);
-    const orders=await Promise.all(responses.map(r=>r.json()));const id=orders[0].id;assert.equal(orders[1].id,id);
-    assert.deepEqual(orders[0].requestContext,{version:1,idempotencyKey:key,branchId});
+    // Consume the committed response, then drop its client connection.
+    // A concurrent direct request carries the same immutable purchase intent.
+    let upstreamStatus;
+    const dropProxy=createServer(async (_req,res)=>{
+      try {
+        const committed=await submit();upstreamStatus=committed.status;
+        await committed.arrayBuffer();res.destroy();
+      } catch { res.destroy(); }
+    }).listen(0,'127.0.0.1');
+    if(!dropProxy.listening)await once(dropProxy,'listening');
+    let results;
+    try {
+      results=await Promise.allSettled([
+        fetch('http://127.0.0.1:'+dropProxy.address().port+'/drop',{method:'POST'}),submit(),
+      ]);
+    }finally{await new Promise(resolve=>dropProxy.close(resolve));}
+    assert.equal(results[0].status,'rejected');assert.equal(results[1].status,'fulfilled');
+    assert.deepEqual([upstreamStatus,results[1].value.status].sort(),[200,201]);
+    const order=await results[1].value.json();const id=order.id;
+    assert.deepEqual(order.requestContext,{version:1,idempotencyKey:key,branchId});
+    const replay=await submit();assert.equal(replay.status,200);assert.equal((await replay.json()).id,id);
     const recoveredResponse=await fetch(base+'/order-requests/'+key,{headers});assert.equal(recoveredResponse.status,200);
-    const recovered=await recoveredResponse.json();assert.equal(recovered.status,'completed');assert.equal(recovered.order.id,id);assert.deepEqual(recovered.order.requestContext,orders[0].requestContext);
+    const recovered=await recoveredResponse.json();assert.equal(recovered.status,'completed');assert.equal(recovered.order.id,id);assert.deepEqual(recovered.order.requestContext,order.requestContext);
     const dbOrders=await pool.query('SELECT id FROM public.orders WHERE branch_id=$1',[branchId]);assert.deepEqual(dbOrders.rows,[{id}]);
     const stock=async()=>(await pool.query('SELECT on_hand_qty,reserved_qty FROM public.branch_products WHERE branch_id=$1 AND product_id=$2',[branchId,skuId])).rows[0];
     assert.deepEqual(await stock(),{on_hand_qty:10,reserved_qty:3});

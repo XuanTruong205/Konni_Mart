@@ -23,3 +23,9 @@
 | P1-08 | UI phân biệt chưa rõ kết quả với đã nhận nhưng local cleanup lỗi, receipt không mất mã |
 
 G0/G1 ghi nghiệm thu staging/iPhone riêng; code/mock pass không đồng nghĩa Production đã an toàn toàn bộ. Không thay schema.
+
+## Bổ sung nghiệm thu tiếp nối
+
+Lệnh công khai npm run test:phase1:postgres (trong admin/) phải từ chối thiếu cấu hình, chưa opt-in hoặc cùng project. Preflight chỉ đọc schema/RLS/lịch sử migration. Không tự migrate/seed database đang dùng. Kết quả PostgreSQL passed không tự đổi trạng thái iPhone hay bản phát hành thành đạt. Báo cáo không chứa URI/token/raw lỗi kết nối.
+
+Ca HTTP PostgreSQL bổ sung: proxy nhận trọn phản hồi đã commit rồi cắt socket client, đồng thời có yêu cầu cùng key; recovery và replay phải giữ cùng mã, tồn/slot chỉ giữ một lần. Chỉ xem đạt sau thực thi trên PostgreSQL cách ly.

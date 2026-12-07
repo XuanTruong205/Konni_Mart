@@ -58,3 +58,13 @@ Phase 2 chỉ chuẩn bị dữ liệu/model độc lập; không dùng tiến �
 
 84/84 Flutter và 14 ca backend tiếp tục đạt; Admin check/build đạt. Đã thay fixture PostgreSQL seed bằng branch/SKU/zone/slot riêng cho từng lần chạy. Bộ DB chưa chạy do thiếu cấu hình cách ly. Catalog Production trả 200 nhưng chưa có capability Phase 1. Xem [acceptance.md](acceptance.md) cho ma trận gate và các bước nghiệm thu thiết bị.
 Flutter web release build chạy lại đạt (exit 0); chưa phát hành runtime.
+
+## Tiếp nối: công cụ nghiệm thu và điều kiện Supabase
+
+- node --check runner và fixture HTTP: đạt.
+- Kiểm CLI thiếu config và URI cùng project (placeholder): cả hai từ chối exit 2, không có sentinel mật khẩu trong output. Không gọi database ở các ca từ chối này.
+- Lệnh nghiệm thu với môi trường thực: not_run / STAGING_CONFIG_REQUIRED. Report tại admin/test-results/phase1-postgres.json (không commit).
+- Admin npm run check và npm test chạy lại: đạt; 14 ca không DB đạt, các bộ PostgreSQL vẫn skip. Root npm run check cũng đạt, không sửa/stage các file React đang dở.
+- Supabase UI đã xác minh quota và nhánh; chi tiết trong acceptance.md. Chưa có URI riêng để ghi thử. Không thay thế bằng database đang dùng.
+- Fixture proxy sau commit và 15 ca thiết bị đã chuẩn bị, chưa coi là bằng chứng thực thi PostgreSQL/iPhone.
+- Admin npm run build chạy lại: đạt, còn cảnh báo kích thước chunk. Người dùng chọn đăng nhập tài khoản Supabase khác còn quota Free; đã mở phiên đăng nhập riêng, chưa có staging mới.

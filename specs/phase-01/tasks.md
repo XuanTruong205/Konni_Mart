@@ -18,3 +18,9 @@
 Chi tiết kết quả và giới hạn: [evidence.md](evidence.md). G0/G1 local implementation sẵn sàng nghiệm thu; không đánh dấu phase đạt toàn bộ khi staging/iPhone chưa chạy.
 
 Báo cáo nghiệm thu lại ngày 07/12/2026: [acceptance.md](acceptance.md). Chưa đóng gate staging/iPhone/runtime.
+
+- [x] Lệnh test:phase1:postgres kiểm cách ly, schema/RLS/migration; kiểm thực tế từ chối thiếu config và cùng project, không lộ giá trị kết nối.
+- [x] Chuẩn bị ca HTTP proxy cắt phản hồi sau xử lý; chưa thực thi PostgreSQL thật.
+- [x] Chuẩn bị [15 ca nghiệm thu thiết bị và phát hành](device-acceptance.md).
+- [x] Kiểm tra Supabase bằng phiên trình duyệt: project hiện có là đích backend; chưa có branch; tạo branch cần Pro và tạo project Free bị chặn hạn mức.
+- [ ] Mở hạn mức hoặc cung cấp tài khoản/đích thử riêng, sau đó lấy URI và chạy nghiệm thu DB.

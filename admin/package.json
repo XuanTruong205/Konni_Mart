@@ -11,7 +11,8 @@
     "check": "tsc --noEmit",
     "db:migrate": "node scripts/migrate.mjs",
     "db:reset-and-migrate": "node scripts/migrate.mjs --reset",
-    "test": "node --test tests/*.test.mjs"
+    "test": "node --test tests/*.test.mjs",
+    "test:phase1:postgres": "node scripts/accept-phase1.mjs"
   },
   "dependencies": {
     "@fontsource/plus-jakarta-sans": "^5.3.0",

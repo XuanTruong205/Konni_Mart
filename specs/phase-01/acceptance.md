@@ -38,7 +38,7 @@ Không chạy db:migrate: chưa xác minh đích ghi cách ly và Phase 1 không
 
 `admin/tests/storefront-supabase.test.mjs` tạo branch, SKU, danh mục, vùng giao và khung giờ mang ID ngẫu nhiên riêng. Không phụ thuộc carrot, Quận 7 hoặc chi nhánh seed; không sửa sức chứa khung giờ của cửa hàng. Dọn fixture theo chính branch/ID của lần chạy, kể cả đơn đã commit nhưng client chưa giữ được mã.
 
-Ca kiểm thử chuẩn bị: xác minh địa chỉ; báo giá theo phí vùng; gửi đồng thời cùng key; recovery completed cùng mã/context; một đơn/một giữ tồn/một suất giao; đổi payload bị conflict; khung giờ hết chỗ; phiên khác không đọc được đơn/request; Admin thấy cùng mã, nhận đơn có kiểm version; hủy lặp chỉ nhả tồn và suất giao một lần. Đây là ca HTTP API, không thay thế thao tác giao diện App/Admin hoặc fault injection mất mạng thật.
+Ca kiểm thử chuẩn bị: xác minh địa chỉ; báo giá theo phí vùng; gửi đồng thời cùng key; recovery completed cùng mã/context; một đơn/một giữ tồn/một suất giao; đổi payload bị conflict; khung giờ hết chỗ; phiên khác không đọc được đơn/request; Admin thấy cùng mã, nhận đơn có kiểm version; hủy lặp chỉ nhả tồn và suất giao một lần. Đây là ca HTTP API, không thay thế thao tác giao diện App/Admin trên iPhone thật. Ca proxy được bổ sung ở đợt tiếp nối bên dưới.
 
 Chỉ bật sau khi cấu hình trong `admin/.env` (không đưa giá trị vào Git/chat):
 
@@ -57,3 +57,15 @@ Helper phải xác nhận project ref khác `DATABASE_URL`; tên project có ch�
 4. Sau khi gate staging đạt, phát hành backend trước App; đọc lại catalog và kiểm guard/runtime mới. Ghi URL, phiên bản, thiết bị/iOS, thời điểm và kết quả. Không đóng Phase 1 chỉ bằng build thành công.
 
 Log local: `D:/MyProjects/MIni_App/phase01/acceptance-flutter.log`, `D:/MyProjects/MIni_App/phase01/acceptance-api.log`, `D:/MyProjects/MIni_App/phase1-acceptance/backend.log`. Không có URI/token trong báo cáo.
+
+## Kiểm tra tiếp nối theo yêu cầu tự lấy URI
+
+Đã vào phiên Supabase đăng nhập trên Edge. Tổ chức Xuan Truong chỉ hiển thị KONNI; project ref khớp kết nối backend đang dùng (so sánh trong bộ nhớ, không in URI). Trang Branches chưa có nhánh thử; tạo nhánh yêu cầu Pro. Trang New Project bị chặn vì chủ tài khoản đã đủ hai project Free trên các tổ chức (KONNI và một project MedicalHealthcareMobileAppSql). Không dừng/xóa project khác hoặc mua gói khi chưa được người dùng chọn.
+
+Đã khôi phục DATABASE_URL hiện có từ checkout backend cũ vào admin/.env của repo hợp nhất; file được Git ignore, test writes vẫn tắt. Đây là kết nối đang dùng, **không phải đã cấu hình staging riêng**.
+
+Đã bổ sung cd admin; npm run test:phase1:postgres. Lệnh hỗ trợ URI staging alias SUPABASE_STAGING_DB_URL nhưng vẫn kiểm project khác DATABASE_URL và yêu cầu KONNI_TEST_DATABASE_ISOLATED=1. Preflight đọc schema/RLS/migrations trước khi chạy fixture; không tự migrate. Thiếu cấu hình và cùng project đều được kiểm chứng trả exit 2 và không lộ sentinel mật khẩu. Báo cáo hiện tại: status=not_run, reason=STAGING_CONFIG_REQUIRED. npm wrapper có thể trả exit 1; exit 2 là mã trực tiếp của runner.
+
+Ca fixture đã nâng cấp để cắt socket sau khi API đã xử lý đơn, thay cho chỉ đọc lại kết quả POST. Cú pháp đạt; ca PostgreSQL vẫn chưa chạy. Bộ không DB tiếp tục 14 đạt/0 lỗi, Admin typecheck đạt; không có thay đổi mã Flutter trong đợt tiếp nối.
+
+Xem [checklist iPhone/phát hành](device-acceptance.md). Toàn bộ gate PostgreSQL, iPhone và runtime tiếp tục để mở; không đánh dấu hoàn tất từ tài liệu/bộ chạy đã chuẩn bị.
