@@ -23,3 +23,10 @@ Rà soát ngày 07/12/2026 dựa mã Flutter và API local, đối chiếu tài 
 ## Kiểm tra và rollback
 
 Mỗi đợt map tiêu chí -> task -> file -> test -> ảnh kiểm chứng. Chạy Flutter analyze/test/build web; npm build kho theo AGENTS; API thay đổi phải check/test/build backend. Không chạy migration ghi production chỉ để đủ checklist. Giao diện rollback qua commit; CMS revision tách riêng. Chỉ đánh dấu xong khi có bằng chứng mới cho đúng phạm vi.
+
+## Điều chỉnh thứ tự theo v2
+
+0. Chốt contract kết quả tạo đơn/khôi phục/ownership, test server success nhưng storage cleanup lỗi, whitelist lỗi bỏ pending và response sai schema. Không bật định danh nếu server chưa verify thật.
+1. Duyệt bộ trạng thái và copy cho DISC/CART/ADDR/SLOT/MONEY/SEND/ORDER/AFTER/ID/ACCESS tại journeys-v2.md.
+2. Triển khai theo từng hành trình có thể nghiệm thu, giữ thứ tự phụ thuộc API -> state -> UI -> test -> ảnh -> đối chiếu Admin/DB. Không triển khai đồng loạt chỉ theo danh sách trang.
+3. Nghiệm thu 8 chuỗi lỗi kết hợp trong mục 7 trước khi kết luận luồng hoàn tất. Đây là kế hoạch, chưa sửa UI/API.

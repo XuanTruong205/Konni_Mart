@@ -49,3 +49,7 @@ Khách của KONNI MART tìm đúng hàng Nhật/mẹ & bé, mua đúng SKU/quy 
 ## Nghiệm thu riêng đợt đầu
 
 SEARCH-01: tìm tên, thương hiệu, quy cách không dấu cùng kết quả giữa gợi ý/kết quả. SEARCH-02: chậm, lỗi, nhập nhanh và response cũ không làm sai truy vấn. SEARCH-03: từ chi tiết Back giữ tìm kiếm; chọn hàng mở đúng SKU. CHECKOUT-01: lỗi địa chỉ/vùng/slot rõ và giữ form. RECEIPT-01: phản hồi chắc chắn mới hiện mã đơn; chưa chắc phải hiện đang kiểm tra. ORDER-01: trạng thái đổi giữa lúc mở và hủy/nhận được cập nhật, có hành động tiếp theo.
+
+## Bổ sung v2: đặc tả theo hành vi và trạng thái
+
+[Luồng xuyên suốt và ma trận tình huống](journeys-v2.md) mở rộng bản rà màn hình này. Thứ tự P0 mới ưu tiên tính đúng của kết quả đặt đơn, bảo toàn intent/ownership và lỗi lưu máy trước thay đổi hình thức. Các mục trong ma trận là yêu cầu đề xuất, không phải bằng chứng đã triển khai.
