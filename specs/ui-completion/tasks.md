@@ -48,3 +48,7 @@ Kế hoạch chi tiết: [phases.md](phases.md). Trạng thái hiện tại: ch�
 ## Cập nhật Phase 0–1 ngày 07/12/2026
 
 Phần code/mock-test đã triển khai tại [phase-01](../phase-01/tasks.md), 84 Flutter tests và 14 backend tests đạt. G0/G1 staging/iPhone chưa đóng, chưa phát hành Production. Các checkbox phase ở trên giữ chưa đạt cho tới khi đủ bằng chứng nghiệm thu thật.
+
+## Phase 2 ngày 08/12/2026
+
+Phần API/model/Flutter đã triển khai và nghiệm thu kỹ thuật tại [phase-02](../phase-02/acceptance.md): 87 Flutter test, 21 backend test mặc định, PostgreSQL scoped fixture Phase 2 và hồi quy Phase 1 đạt. Migration 004/005 additive đã áp trên KONNI bằng --schema-only. Chưa có SKU đang bán; G2 data readiness/form Admin/iPhone chưa đóng. Không dùng checkbox kỹ thuật để khẳng định đã mở bán.

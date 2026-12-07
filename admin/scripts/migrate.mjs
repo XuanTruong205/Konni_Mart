@@ -76,6 +76,7 @@ async function run() {
       }
     }
 
+    if (!process.argv.includes('--schema-only')) {
     // Bootstrap initial Owner account idempotently
     const ownerEmail = (process.env.SEED_OWNER_EMAIL || 'owner@konnimart.vn').trim().toLowerCase();
     const ownerPassword = process.env.SEED_OWNER_PASSWORD || 'KonniAdmin2026!';
@@ -97,6 +98,8 @@ async function run() {
        ON CONFLICT DO NOTHING`,
       [ownerId]
     );
+
+    } else { console.log('[migrate] Schema-only: owner bootstrap skipped.'); }
 
     // Verification summary
     const tableStats = await client.query(`

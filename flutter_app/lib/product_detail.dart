@@ -24,6 +24,8 @@ class _ProductPageState extends State<ProductPage> {
   Shop get shop => widget.shop;
   Product? get current => shop.product(widget.product.id);
   int quantity = 1;
+  int imageIndex = 0;
+  late String acceptedMetadataVersion;
   late int acceptedPrice;
   late String acceptedUnit, acceptedBranch;
   late Future<_ReviewResult> reviews;
@@ -41,6 +43,7 @@ class _ProductPageState extends State<ProductPage> {
   void initState() {
     super.initState();
     acceptedPrice = widget.product.price;
+    acceptedMetadataVersion = widget.product.metadataVersion;
     acceptedUnit = widget.product.unit;
     acceptedBranch = shop.catalog?.branchId ?? '';
     reviews = _reviews();
@@ -66,7 +69,9 @@ class _ProductPageState extends State<ProductPage> {
   bool get branchChanged => acceptedBranch != shop.catalog?.branchId;
   bool get productChanged =>
       current != null &&
-      (acceptedPrice != current!.price || acceptedUnit != current!.unit);
+      (acceptedPrice != current!.price ||
+          acceptedUnit != current!.unit ||
+          acceptedMetadataVersion != current!.metadataVersion);
 
   String? _reason({bool adding = false}) {
     final item = current;
@@ -83,6 +88,8 @@ class _ProductPageState extends State<ProductPage> {
       return 'Giá hoặc quy cách vừa thay đổi. Hãy kiểm tra thông tin mới.';
     if (shop.error != null)
       return 'Chưa cập nhật được thông tin. Hãy tải lại trước khi mua.';
+    if (!item.purchasable)
+      return 'Thông tin quy cách chưa đầy đủ. Vui lòng liên hệ cửa hàng.';
     if (item.stock <= 0) return 'Sản phẩm đang hết hàng.';
     if (quantity > item.stock)
       return 'Chỉ còn ${item.stock} sản phẩm. Hãy điều chỉnh số lượng.';
@@ -101,6 +108,7 @@ class _ProductPageState extends State<ProductPage> {
     setState(() {
       if (branchChanged) quantity = 1;
       acceptedPrice = item.price;
+      acceptedMetadataVersion = item.metadataVersion;
       acceptedUnit = item.unit;
       acceptedBranch = shop.catalog?.branchId ?? '';
       feedback = null;
@@ -214,6 +222,7 @@ class _ProductPageState extends State<ProductPage> {
             .toList();
         final subtotal = item.price * quantity;
         return Scaffold(
+          key: Key('detail-sku-${item.id}'),
           appBar: AppBar(
               toolbarHeight: 52,
               title: const Text('Chi tiết sản phẩm',
@@ -261,16 +270,15 @@ class _ProductPageState extends State<ProductPage> {
                                             onTap: () => Navigator.of(context)
                                                 .push<void>(MaterialPageRoute(
                                                     fullscreenDialog: true,
-                                                    builder: (_) => _ImageViewer(
-                                                        src: item.image))),
+                                                    builder: (_) =>
+                                                        _ImageViewer(
+                                                            src: _selectedImage(
+                                                                item)))),
                                             child: Semantics(
-                                                label:
-                                                    'Phóng to ảnh ${item.name}',
+                                                label: 'Phóng to ảnh ${item.name}',
                                                 button: true,
-                                                child: SizedBox(
-                                                    height: math.min(constraints.maxWidth, MediaQuery.sizeOf(context).height * .40).clamp(140, 400),
-                                                    width: double.infinity,
-                                                    child: ProductImage(src: item.image, fit: BoxFit.contain))))))),
+                                                child: SizedBox(height: math.min(constraints.maxWidth, MediaQuery.sizeOf(context).height * .40).clamp(140, 400), width: double.infinity, child: ProductImage(key: Key('detail-gallery-$imageIndex'), src: _selectedImage(item), fit: BoxFit.contain))))))),
+                            _galleryControls(item),
                             Padding(
                                 padding:
                                     const EdgeInsets.fromLTRB(16, 16, 16, 0),
@@ -366,6 +374,7 @@ class _ProductPageState extends State<ProductPage> {
                                                       item.stock <= 0
                                                   ? brand
                                                   : const Color(0xff76666c))),
+                                      _variantChoices(item),
                                       const SizedBox(height: 18),
                                       PurchasePanel(
                                           padding: const EdgeInsets.all(12),
@@ -399,6 +408,7 @@ class _ProductPageState extends State<ProductPage> {
                                                                       brand))),
                                               ])),
                                     ])),
+                            _profileFacts(item),
                             _Section('Giao hàng',
                                 child: Column(
                                     crossAxisAlignment:
@@ -422,7 +432,8 @@ class _ProductPageState extends State<ProductPage> {
                                         _description(item.description),
                                         const SizedBox(height: 12),
                                         if (item.unit.isNotEmpty)
-                                          _attribute('Quy cách', item.unit),
+                                          _attribute(
+                                              'Quy cách', item.displayUnit),
                                         if (item.origin.isNotEmpty)
                                           _attribute('Nguồn gốc', item.origin),
                                         if (item.brand.isNotEmpty)
@@ -585,9 +596,12 @@ class _ProductPageState extends State<ProductPage> {
                                   backgroundColor: blush,
                                   side: const BorderSide(
                                       color: Color(0xffe4bcc5)),
-                                  textStyle: const TextStyle(
-                                      fontSize: 14,
-                                      fontWeight: FontWeight.w700)),
+                                  textStyle: Theme.of(context)
+                                      .textTheme
+                                      .labelLarge!
+                                      .copyWith(
+                                          fontSize: 14,
+                                          fontWeight: FontWeight.w700)),
                               onPressed: locked || addReason != null
                                   ? null
                                   : () => _purchase(buyNow: false),
@@ -603,9 +617,12 @@ class _ProductPageState extends State<ProductPage> {
                                   visualDensity: VisualDensity.standard,
                                   padding: const EdgeInsets.symmetric(
                                       horizontal: 8, vertical: 12),
-                                  textStyle: const TextStyle(
-                                      fontSize: 14,
-                                      fontWeight: FontWeight.w700)),
+                                  textStyle: Theme.of(context)
+                                      .textTheme
+                                      .labelLarge!
+                                      .copyWith(
+                                          fontSize: 14,
+                                          fontWeight: FontWeight.w700)),
                               onPressed: locked || reason != null
                                   ? null
                                   : () => _purchase(buyNow: true),
@@ -681,6 +698,105 @@ class _ProductPageState extends State<ProductPage> {
                             child: const Text('Đóng')),
                     ]),
                   ]))));
+
+  String _selectedImage(Product item) => item.images.isEmpty
+      ? ''
+      : item.images[math.min(imageIndex, item.images.length - 1)];
+
+  Widget _galleryControls(Product item) {
+    if (item.images.length < 2) return const SizedBox.shrink();
+    return Padding(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(
+              'Ảnh ${math.min(imageIndex + 1, item.images.length)} / ${item.images.length}'),
+          const SizedBox(height: 8),
+          SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(children: [
+                for (var i = 0; i < item.images.length; i++)
+                  Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: Semantics(
+                          label: 'Xem ảnh ${i + 1}',
+                          selected: i == imageIndex,
+                          button: true,
+                          child: InkWell(
+                              key: Key('gallery-image-$i'),
+                              onTap: () => setState(() => imageIndex = i),
+                              child: Container(
+                                  width: 64,
+                                  height: 64,
+                                  padding: const EdgeInsets.all(3),
+                                  decoration: BoxDecoration(
+                                      borderRadius: BorderRadius.circular(8),
+                                      border: Border.all(
+                                          color: i == imageIndex
+                                              ? brand
+                                              : Colors.black12,
+                                          width: i == imageIndex ? 2 : 1)),
+                                  child: ProductImage(
+                                      src: item.images[i],
+                                      fit: BoxFit.contain))))),
+              ])),
+        ]));
+  }
+
+  Widget _variantChoices(Product item) {
+    if (item.groupId.isEmpty) return const SizedBox.shrink();
+    final options = shop.catalog?.variantsOf(item) ?? [item];
+    return Padding(
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('Chọn quy cách', style: Theme.of(context).textTheme.titleMedium),
+          const SizedBox(height: 8),
+          Wrap(spacing: 8, runSpacing: 8, children: [
+            for (final option in options)
+              OutlinedButton(
+                  key: Key('variant-${option.id}'),
+                  style: OutlinedButton.styleFrom(
+                      side: BorderSide(
+                          color: option.id == item.id ? brand : Colors.black26),
+                      backgroundColor: option.id == item.id ? blush : null),
+                  onPressed: option.id == item.id ||
+                          option.variantLabel.isEmpty ||
+                          shop.checkoutLocked
+                      ? null
+                      : () => Navigator.of(context).pushReplacement<void, void>(
+                          MaterialPageRoute(
+                              builder: (_) =>
+                                  ProductPage(shop: shop, product: option))),
+                  child: Text(
+                      '${option.variantLabel.isEmpty ? 'Đang cập nhật quy cách' : option.displayUnit}${option.stock <= 0 ? ' · Hết hàng' : ''}',
+                      textAlign: TextAlign.center)),
+          ]),
+        ]));
+  }
+
+  Widget _profileFacts(Product item) {
+    if (item.targetMarket.isEmpty &&
+        item.importChannel.isEmpty &&
+        item.barcode.isEmpty &&
+        item.variantAttributes.isEmpty) return const SizedBox.shrink();
+    String label(String key) => switch (key) {
+          'size' => 'Size',
+          'stage' => 'Số / giai đoạn',
+          'pack' => 'Đóng gói',
+          'color' => 'Màu sắc',
+          'flavour' => 'Hương vị',
+          _ => key
+        };
+    return _Section('Thông tin trên nhãn',
+        child: Column(children: [
+          if (item.targetMarket.isNotEmpty)
+            _attribute('Thị trường', item.targetMarket),
+          if (item.importChannel.isNotEmpty)
+            _attribute('Nguồn nhập', item.importChannel),
+          if (item.barcode.isNotEmpty) _attribute('Mã vạch', item.barcode),
+          for (final entry in item.variantAttributes.entries)
+            _attribute(label(entry.key), entry.value),
+        ]));
+  }
 
   Widget _quantityPicker(bool locked, Product item) {
     final picker = DecoratedBox(

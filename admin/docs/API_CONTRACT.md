@@ -172,3 +172,5 @@ Các lỗi nghiệp vụ rollback trước commit (recipient/cart/product/promo/
 Tất cả test có ghi database chỉ dùng `KONNI_CHECKOUT_TEST_DATABASE_URL`, cần `KONNI_TEST_DATABASE_ISOLATED=1`. Bộ kiểm tra đích yêu cầu ref Supabase khác ref của DATABASE_URL, nhận diện cả direct/pooler; không đủ bằng chứng thì skip hoặc dừng lỗi an toàn, không fallback Production. Test profile cần thêm `KONNI_PROFILE_DB_TEST=1`.
 
 Không có schema migration cho đợt này. Không chạy `db:migrate` Production; nghiệm thu PG cách ly, iPhone và rollout runtime ghi riêng trong `specs/phase-01/evidence.md`.
+
+Phase 2 catalog/profile/CMS additive: xem [PHASE2_API_HANDOFF.md](PHASE2_API_HANDOFF.md).

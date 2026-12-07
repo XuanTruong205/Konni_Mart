@@ -1,3 +1,4 @@
+import {purchaseEligibility,productUnit} from './catalog-profile.mjs';
 import { randomBytes, createHash } from 'node:crypto';
 import { Router } from 'express';
 import { withTransaction } from './db.mjs';
@@ -92,9 +93,11 @@ async function computeQuoteData(db, { branchId, items, promoCode, fulfillmentMet
   for (const v of merged.values()) normalizedItems.push(v);
 
   const productIds = normalizedItems.map((i) => i.productId);
+  // Freeze SKU metadata before branch-stock locks; Admin edits lock product first too.
+  if(lockStock)await db.query('SELECT id FROM public.products WHERE id=ANY($1::text[]) ORDER BY id FOR SHARE',[productIds]);
   const { rows: productRows } = await db.query(
     `SELECT
-       p.id, p.sku_code, p.name, p.unit_label, p.image_url,
+       p.id, p.sku_code, p.name, p.unit_label, p.image_url, p.category_id,p.product_group_id,p.variant_label,p.variant_attributes,p.price_version,p.brand,p.origin,p.target_market,p.import_channel,
        p.sale_mode, p.price_per_kg_vnd, p.estimated_weight_grams,
        p.storage_mode, p.substitution_policy, p.active,
        COALESCE(bp.promo_price_vnd, bp.regular_price_vnd, p.base_price_vnd) AS unit_price_vnd,
@@ -113,6 +116,8 @@ async function computeQuoteData(db, { branchId, items, promoCode, fulfillmentMet
     if (!p || !p.active || !p.is_selling) {
       throw new DomainError('PRODUCT_UNAVAILABLE', `Sản phẩm ${p?.name || item.productId} hiện ngừng bán.`, 409);
     }
+    const eligibility=purchaseEligibility(p);
+    if(!eligibility.allowed)throw new DomainError('PRODUCT_PROFILE_INCOMPLETE','Thông tin quy cách sản phẩm chưa đầy đủ. Vui lòng chọn sản phẩm khác hoặc liên hệ cửa hàng.',409,{productId:p.id,reasons:eligibility.reasons});
     if (item.quantity > p.online_available_qty) {
       throw new DomainError(
         'INSUFFICIENT_STOCK',
@@ -126,7 +131,8 @@ async function computeQuoteData(db, { branchId, items, promoCode, fulfillmentMet
       skuCode: p.sku_code,
       name: p.name,
       image: p.image_url,
-      unit: p.unit_label,
+      unit: productUnit(p),
+      profile:{productGroupId:p.product_group_id??null,variantLabel:p.variant_label??'',variantAttributes:p.variant_attributes??{},metadataVersion:String(p.price_version??1),brand:p.brand??'',origin:p.origin??'',targetMarket:p.target_market??'',importChannel:p.import_channel??''},
       quantity: item.quantity,
       price: p.unit_price_vnd,
       total: lineTotal,
@@ -198,7 +204,7 @@ async function computeQuoteData(db, { branchId, items, promoCode, fulfillmentMet
       fulfillmentMethod,
       zoneId,
       delivery: delivery == null ? null : [delivery.slotId, delivery.verificationId, delivery.startsAt, delivery.endsAt],
-      lines: quoteLines.map((l) => [l.productId, l.quantity, l.price, l.isMustHave]),
+      lines: quoteLines.map((l) => [l.productId, l.quantity, l.price, l.isMustHave, l.unit, l.profile.metadataVersion]),
       code,
       subtotal,
       discount,
@@ -306,6 +312,7 @@ export async function loadFormattedOrder(db, orderId) {
       name: l.product_name_snapshot,
       image: l.image_url_snapshot,
       unit: l.unit_label_snapshot,
+      profile: l.product_profile_snapshot??{},
       saleMode: l.sale_mode,
       substitutionPolicy: l.substitution_policy_snapshot,
       isMustHave: l.is_must_have,
@@ -704,7 +711,7 @@ export function storefrontRouter(pool) {
         if (expectedFp !== sha256(JSON.stringify([session.id, quote.fingerprint]))) {
           throw new DomainError(
             'QUOTE_CHANGED',
-            'Giá hoặc ưu đãi vừa thay đổi. Vui lòng kiểm tra tổng mới trước khi xác nhận.',
+            'Giá, quy cách hoặc ưu đãi vừa thay đổi. Vui lòng kiểm tra thông tin và tổng mới trước khi xác nhận.',
             409
           );
         }
@@ -871,6 +878,7 @@ export function storefrontRouter(pool) {
               netCap,
             ]
           );
+          await db.query('UPDATE public.order_items SET product_profile_snapshot=$3::jsonb WHERE order_id=$1 AND line_no=$2',[orderId,idx+1,JSON.stringify(line.profile)]);
         }
 
         if (quote.coupon) {
@@ -1184,7 +1192,7 @@ export function storefrontRouter(pool) {
         `SELECT
            oi.product_id, oi.product_name_snapshot, oi.unit_label_snapshot, oi.image_url_snapshot,
            oi.agreed_unit_price_vnd, oi.ordered_qty,
-           p.name AS current_name, p.unit_label AS current_unit, p.image_url AS current_image, p.active,
+           p.name AS current_name, p.unit_label AS current_unit, p.image_url AS current_image, p.active, p.product_group_id,p.variant_label,p.sku_code,p.category_id,p.substitution_policy,
            COALESCE(bp.promo_price_vnd, bp.regular_price_vnd, p.base_price_vnd) AS current_price_vnd,
            COALESCE(bp.online_available_qty, 0) AS available_stock,
            COALESCE(bp.is_selling, false) AS is_selling
@@ -1202,12 +1210,12 @@ export function storefrontRouter(pool) {
           name: r.current_name || r.product_name_snapshot,
           image: r.current_image || r.image_url_snapshot,
           oldUnit: r.unit_label_snapshot,
-          currentUnit: r.current_unit || r.unit_label_snapshot,
+          currentUnit: r.current_unit ? productUnit({unit_label:r.current_unit,variant_label:r.variant_label}) : r.unit_label_snapshot,
           oldPriceVnd: r.agreed_unit_price_vnd,
           currentPriceVnd: r.current_price_vnd ?? r.agreed_unit_price_vnd,
           requestedQty: r.ordered_qty,
-          availableStock: r.active && r.is_selling ? r.available_stock : 0,
-          active: Boolean(r.active && r.is_selling),
+          availableStock: r.active && r.is_selling && purchaseEligibility({id:r.product_id,name:r.current_name,sku_code:r.sku_code,category_id:r.category_id,unit_label:r.current_unit,product_group_id:r.product_group_id,variant_label:r.variant_label,substitution_policy:r.substitution_policy,unit_price_vnd:r.current_price_vnd}).allowed ? r.available_stock : 0,
+          active: Boolean(r.active && r.is_selling && purchaseEligibility({id:r.product_id,name:r.current_name,sku_code:r.sku_code,category_id:r.category_id,unit_label:r.current_unit,product_group_id:r.product_group_id,variant_label:r.variant_label,substitution_policy:r.substitution_policy,unit_price_vnd:r.current_price_vnd}).allowed),
         })),
       });
     })

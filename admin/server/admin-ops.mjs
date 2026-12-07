@@ -1,3 +1,4 @@
+import {mountCatalogProfiles,assertCatalogScope} from './catalog-admin.mjs';
 import { randomBytes, randomUUID, scrypt } from 'node:crypto';
 import { promisify } from 'node:util';
 import { withTransaction } from './db.mjs';
@@ -81,6 +82,7 @@ function assertVersion(order, expectedVersion) {
 }
 
 export function mountAdminOps(router, pool, requireBranch, handler, audit) {
+  mountCatalogProfiles(router,pool,requireBranch,handler,audit);
   // 1. Full Order Detail for Admin Drawer (syncs 3-Truths, items, confirmations, tickets, returns)
   router.get(
     '/orders/:id/detail',
@@ -1097,47 +1099,7 @@ export function mountAdminOps(router, pool, requireBranch, handler, audit) {
     })
   );
 
-  // 14. CMS Mini App Publish (Syncs immediately to App /catalog.cms)
-  router.post(
-    '/cms/publish',
-    requireBranch(['owner', 'branch_manager', 'content_editor']),
-    handler(async (req, res) => {
-      requireSingleBranch(req.branchId);
-      const titleNote = String(req.body?.titleNote || '').trim();
-      const announcement = String(req.body?.announcement || '').trim();
-      const heroTitle = String(req.body?.heroTitle || '').trim();
-      if (!titleNote) {
-        throw new DomainError('INVALID_CMS', 'Nhập tiêu đề ghi chú phiên bản CMS.', 400);
-      }
-
-      const published = await withTransaction(pool, async (db) => {
-        await db.query(
-          `UPDATE public.cms_revisions
-           SET status = 'archived'
-           WHERE branch_id = $1 AND status = 'published'`,
-          [req.branchId]
-        );
-
-        const contentJson = {
-          announcement: announcement || titleNote,
-          heroTitle: heroTitle || 'Thực phẩm tươi chuẩn Konni Mart mỗi ngày',
-          updatedAt: new Date().toISOString(),
-        };
-
-        const { rows: [row] } = await db.query(
-          `INSERT INTO public.cms_revisions (
-             branch_id, status, title_note, content_json, created_by, published_by, published_at
-           ) VALUES ($1, 'published', $2, $3::jsonb, $4, $4, now())
-           RETURNING id, title_note, status, published_at`,
-          [req.branchId, titleNote, JSON.stringify(contentJson), req.staff.id]
-        );
-
-        await audit(db, req.staff, 'cms.publish', 'cms_revision', String(row.id), titleNote, null, row, req.branchId);
-        return row;
-      });
-      res.status(201).json(published);
-    })
-  );
+  // CMS lifecycle is mounted by catalog-admin.mjs.
 
   // 15. Full Catalog Workspace (Products + Categories, including hidden/paused items)
   router.get(
@@ -1162,7 +1124,7 @@ export function mountAdminOps(router, pool, requireBranch, handler, audit) {
         ),
         pool.query(
           `SELECT
-             p.id, p.sku_code, p.category_id, p.name, p.brand, p.origin, p.unit_label,
+             p.id,p.product_group_id,p.variant_label,p.variant_attributes,p.target_market,p.import_channel,p.gallery_urls,p.barcode,p.price_version,p.sku_code,p.category_id,p.name,p.brand,p.origin,p.unit_label,
              p.sale_mode, p.price_per_kg_vnd, p.estimated_weight_grams,
              p.storage_mode, p.substitution_policy,
              p.base_price_vnd, p.compare_at_price_vnd,
@@ -1187,11 +1149,8 @@ export function mountAdminOps(router, pool, requireBranch, handler, audit) {
       if (!branchRes.rows[0]) {
         throw new DomainError('BRANCH_NOT_FOUND', 'Không tìm thấy chi nhánh đang chọn.', 404);
       }
-      res.json({
-        branch: branchRes.rows[0],
-        categories: categoriesRes.rows,
-        products: productsRes.rows,
-      });
+      const groupsRes=await pool.query('SELECT g.* FROM public.product_groups g WHERE EXISTS(SELECT 1 FROM public.products p JOIN public.branch_products bp ON bp.product_id=p.id AND bp.branch_id=$1 WHERE p.product_group_id=g.id) OR NOT EXISTS(SELECT 1 FROM public.products p WHERE p.product_group_id=g.id) ORDER BY g.name,g.id',[req.branchId]);
+      res.json({branch:branchRes.rows[0],categories:categoriesRes.rows,products:productsRes.rows,groups:groupsRes.rows});
     })
   );
 
@@ -1357,6 +1316,8 @@ export function mountAdminOps(router, pool, requireBranch, handler, audit) {
           throw new DomainError('PRODUCT_NOT_FOUND', 'Không tìm thấy sản phẩm trong danh mục.', 404);
         }
 
+        await assertCatalogScope(db,req,[productId]);
+        if(body.expectedVersion!=null&&String(beforeProd.price_version)!==String(body.expectedVersion))throw new DomainError('VERSION_CONFLICT','Hồ sơ vừa thay đổi. Hãy tải lại.',409);
         const skuCode = rawSku || beforeProd.sku_code;
         const { rows: skuClash } = await db.query(
           'SELECT id FROM public.products WHERE sku_code = $1 AND id <> $2',

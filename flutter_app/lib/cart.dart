@@ -34,8 +34,9 @@ class CartPage extends StatelessWidget {
     final selected = shop.selectedCartIds;
     final allSelected = selected.length == shop.cart.length;
     final lines = shop.checkoutQuantities(selected: selected);
-    final available = lines.entries
-        .every((entry) => entry.value <= (shop.product(entry.key)?.stock ?? 0));
+    final available = lines.entries.every((entry) =>
+        shop.product(entry.key)?.purchasable == true &&
+        entry.value <= (shop.product(entry.key)?.stock ?? 0));
     final subtotal = lines.entries.fold(
         0,
         (sum, entry) =>
@@ -214,7 +215,7 @@ class CartPage extends StatelessWidget {
                   style: theme.textTheme.titleSmall
                       ?.copyWith(fontWeight: FontWeight.w800)),
               if (product.unit.isNotEmpty)
-                Text(product.unit, style: theme.textTheme.bodySmall),
+                Text(product.displayUnit, style: theme.textTheme.bodySmall),
               const SizedBox(height: 4),
               Text(vnd(product.price),
                   style: theme.textTheme.titleSmall?.copyWith(color: brand)),

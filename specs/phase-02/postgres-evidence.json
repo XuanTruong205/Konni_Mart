@@ -1,0 +1,37 @@
+{
+  "status": "passed",
+  "mode": "shared_database_scoped_branches",
+  "branchId": "p2-6a35e71e-db48-4ac1-b0a3-7786d05cbd0f",
+  "completedAt": "2026-12-07T17:29:09.148Z",
+  "orderId": "KM261208-0183",
+  "quoteUnit": "M · 64 miếng",
+  "orderUnit": "M · 64 miếng",
+  "roleResults": {
+    "owner": 200,
+    "branch_manager": 200,
+    "picker": 403,
+    "warehouse": 200,
+    "shipper": 403,
+    "cskh": 403,
+    "accountant": 403,
+    "content_editor": 200
+  },
+  "profileDidNotAlterStockOrPrice": true,
+  "quoteStaleAfterProfileChange": true,
+  "snapshotImmutable": true,
+  "cmsRollbackVerified": true,
+  "stalePublishRejected": true,
+  "invalidReferencesRejected": true,
+  "unavailableLinksFiltered": true,
+  "auditEvents": 18,
+  "fixturesCleaned": true,
+  "cleanupReadOnlyCheck": {
+    "test_branches_remaining": 0,
+    "test_products_remaining": 0,
+    "test_groups_remaining": 0,
+    "test_categories_remaining": 0,
+    "test_orders_remaining": 0,
+    "default_branches": 1
+  },
+  "scope": "createApp HTTP on shared KONNI PostgreSQL; not Admin UI or iPhone physical acceptance"
+}

@@ -1,5 +1,6 @@
 // Material remains available through the Flutter SDK for older toolchains.
 // ignore_for_file: deprecated_member_use
+import 'dart:convert';
 import 'package:flutter/material.dart';
 
 import 'api.dart';
@@ -117,6 +118,19 @@ class ProductImage extends StatelessWidget {
         color: blush,
         child:
             Center(child: Icon(Icons.shopping_basket_outlined, color: brand)));
+    if (src.length <= 400000 &&
+        RegExp(r'^data:image/(png|jpe?g|webp|gif);base64,[A-Za-z0-9+/=]+$')
+            .hasMatch(src)) {
+      try {
+        return Image.memory(base64Decode(src.substring(src.indexOf(',') + 1)),
+            fit: fit,
+            width: double.infinity,
+            height: double.infinity,
+            errorBuilder: (_, error, stack) => placeholder);
+      } on FormatException {
+        return placeholder;
+      }
+    }
     final link = Uri.tryParse(src);
     if (link == null || !['https', 'http'].contains(link.scheme))
       return placeholder;
@@ -285,7 +299,7 @@ class ProductTile extends StatelessWidget {
                       style: titleStyle)),
             ),
             const SizedBox(height: 1),
-            Text(product.unit.isEmpty ? ' ' : product.unit,
+            Text(product.displayUnit.isEmpty ? ' ' : product.displayUnit,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(fontSize: 12, color: Color(0xff76666c))),
@@ -330,7 +344,10 @@ class QuantityControl extends StatelessWidget {
       return SizedBox(
           width: double.infinity,
           child: FilledButton(
-            onPressed: locked || !accepting || product.stock <= 0
+            onPressed: locked ||
+                    !accepting ||
+                    !product.purchasable ||
+                    product.stock <= 0
                 ? null
                 : () => shop.setQuantity(product.id, 1),
             style: FilledButton.styleFrom(
@@ -344,7 +361,12 @@ class QuantityControl extends StatelessWidget {
               shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(9)),
             ),
-            child: Text(accepting ? 'Thêm vào giỏ' : 'Tạm ngưng nhận đơn',
+            child: Text(
+                !product.purchasable
+                    ? 'Đang cập nhật quy cách'
+                    : accepting
+                        ? 'Thêm vào giỏ'
+                        : 'Tạm ngưng nhận đơn',
                 textAlign: TextAlign.center),
           ));
     }
@@ -378,7 +400,10 @@ class QuantityControl extends StatelessWidget {
             tooltip: qty >= product.stock
                 ? 'Đã đạt số lượng còn lại'
                 : 'Tăng số lượng',
-            onPressed: locked || !accepting || qty >= product.stock
+            onPressed: locked ||
+                    !accepting ||
+                    !product.purchasable ||
+                    qty >= product.stock
                 ? null
                 : () => shop.setQuantity(product.id, qty + 1),
             icon: const Icon(Icons.add, size: 18, color: brand),

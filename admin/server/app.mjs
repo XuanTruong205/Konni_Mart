@@ -1,3 +1,4 @@
+import {publicProduct,publicCms} from './catalog-profile.mjs';
 import express from 'express';
 import { staffRouter } from './staff.mjs';
 import { storefrontRouter } from './storefront.mjs';
@@ -60,9 +61,10 @@ export function createApp(pool) {
         pool.query('SELECT * FROM public.categories WHERE active = true ORDER BY sort_order ASC'),
         pool.query(
           `SELECT
-             p.id, p.product_group_id, p.sku_code, p.category_id, p.name, p.brand, p.origin,
+             p.id, p.product_group_id, p.sku_code, p.barcode, p.category_id, p.name, p.brand, p.origin,
+             p.variant_label,p.variant_attributes,p.target_market,p.import_channel,p.gallery_urls,p.price_version,
              p.unit_label, p.sale_mode, p.price_per_kg_vnd, p.estimated_weight_grams,
-             p.storage_mode, p.substitution_policy, p.image_url, p.description, p.tags, p.rating_avg,
+             p.storage_mode, p.substitution_policy, p.image_url, p.description, p.tags, p.rating_avg, p.rating_count,
              COALESCE(bp.promo_price_vnd, bp.regular_price_vnd, p.base_price_vnd) AS price_vnd,
              p.compare_at_price_vnd,
              bp.online_available_qty AS stock
@@ -90,7 +92,7 @@ export function createApp(pool) {
           `SELECT id, content_json, published_at
            FROM public.cms_revisions
            WHERE status = 'published' AND (branch_id = $1 OR branch_id IS NULL)
-           ORDER BY (branch_id IS NOT NULL) DESC
+           ORDER BY (branch_id IS NOT NULL) DESC, published_at DESC, id DESC
            LIMIT 1`,
           [branch.id]
         ),
@@ -99,6 +101,7 @@ export function createApp(pool) {
       res.json({
         contractVersion: 1,
         orderRequestContractVersion: 1,
+        catalogSchemaVersion: 2,
         identity: { accountLinkingEnabled: false },
         branch: {
           id: branch.id,
@@ -110,12 +113,12 @@ export function createApp(pool) {
         },
         thresholds: configRes.rows[0] || null,
         categories: categoriesRes.rows,
-        products: productsRes.rows,
+        products: productsRes.rows.map(publicProduct),
         promotions: promosRes.rows,
         deliveryZones: zonesRes.rows,
         ...(scheduledDeliveryEnabled() && { delivery: { contractVersion: 1 } }),
         slotTemplates: slotsRes.rows,
-        cms: cmsRes.rows[0] || null,
+        cms: cmsRes.rows[0] ? {...cmsRes.rows[0],content_json:publicCms(cmsRes.rows[0].content_json,productsRes.rows.filter(p=>publicProduct(p).purchaseEligibility.allowed),categoriesRes.rows)} : null,
       });
     } catch (err) {
       next(err);
@@ -131,7 +134,8 @@ export function createApp(pool) {
       }
       const { rows } = await pool.query(
         `SELECT
-           p.id, p.sku_code, p.category_id, p.name, p.origin, p.image_url, p.unit_label, p.sale_mode,
+           p.id,p.product_group_id,p.sku_code,p.barcode,p.category_id,p.name,p.brand,p.origin,p.image_url,p.unit_label,p.sale_mode,
+           p.variant_label,p.variant_attributes,p.target_market,p.import_channel,p.gallery_urls,p.price_version,p.substitution_policy,
            p.price_per_kg_vnd, p.estimated_weight_grams,
            COALESCE(bp.promo_price_vnd, bp.regular_price_vnd, p.base_price_vnd) AS price_vnd,
            bp.online_available_qty AS stock
@@ -149,7 +153,7 @@ export function createApp(pool) {
          LIMIT 5`,
         [branchId, q]
       );
-      res.json({ items: rows });
+      res.json({ items: rows.map(publicProduct) });
     } catch (err) {
       next(err);
     }

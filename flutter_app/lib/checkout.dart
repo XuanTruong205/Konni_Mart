@@ -200,6 +200,7 @@ class _CheckoutPageState extends State<CheckoutPage> {
         });
         if ([
           'PRODUCT_UNAVAILABLE',
+          'PRODUCT_PROFILE_INCOMPLETE',
           'INSUFFICIENT_STOCK',
           'SKU_NOT_IN_BRANCH',
           'BRANCH_PAUSED'
@@ -424,6 +425,7 @@ class _CheckoutPageState extends State<CheckoutPage> {
     if (quantities.isEmpty ||
         quantities.entries.any((line) =>
             line.value < 1 ||
+            shop.product(line.key)?.purchasable != true ||
             line.value > (shop.product(line.key)?.stock ?? 0))) {
       throw const ApiError(
           'Một số món vừa hết hàng hoặc không đủ số lượng. Hãy kiểm tra lại.',

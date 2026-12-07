@@ -232,32 +232,102 @@ class Product {
     required this.estimatedGrams,
     this.brand = '',
     this.storageMode = '',
+    this.groupId = '',
+    this.variantLabel = '',
+    this.variantAttributes = const {},
+    this.targetMarket = '',
+    this.importChannel = '',
+    this.barcode = '',
+    this.metadataVersion = '',
+    this.gallery = const [],
+    this.purchasable = true,
   });
-
-  factory Product.fromJson(Json json, [Uri? base]) => Product(
-        id: str(json['id']),
-        name: str(json['name']),
-        categoryId: str(json['category_id'] ?? json['categoryId']),
-        price: integer(json['price_vnd'] ?? json['price']),
-        originalPrice:
-            integer(json['compare_at_price_vnd'] ?? json['originalPrice']),
-        unit: str(json['unit_label'] ?? json['unit']),
-        image: imageUrl(json['image_url'] ?? json['image'], base),
-        stock: integer(json['stock'] ?? json['online_available_qty']),
-        description: str(json['description']),
-        origin: str(json['origin']),
-        brand: str(json['brand']),
-        storageMode: str(json['storage_mode']),
-        byWeight: (json['sale_mode'] ?? json['saleMode']) == 'weight',
-        pricePerKg: integer(json['price_per_kg_vnd'] ?? json['pricePerKgVnd']),
-        estimatedGrams: integer(
-            json['estimated_weight_grams'] ?? json['estimatedWeightGrams']),
-      );
-
+  factory Product.fromJson(Json json, [Uri? base, bool strict = false]) {
+    final group = str(json['product_group_id']);
+    final label = str(json['variant_label']).trim();
+    final rawPrice = json['price_vnd'] ?? json['price'];
+    final eligibility = object(json['purchaseEligibility']);
+    return Product(
+      id: str(json['id']),
+      name: str(json['name']),
+      categoryId: str(json['category_id'] ?? json['categoryId']),
+      price: integer(rawPrice),
+      originalPrice:
+          integer(json['compare_at_price_vnd'] ?? json['originalPrice']),
+      unit: str(json['unit_label'] ?? json['unit']),
+      image: productImageUrl(json['image_url'] ?? json['image'], base),
+      stock: integer(json['stock'] ?? json['online_available_qty']),
+      description: str(json['description']),
+      origin: str(json['origin']),
+      brand: str(json['brand']),
+      storageMode: str(json['storage_mode']),
+      byWeight: (json['sale_mode'] ?? json['saleMode']) == 'weight',
+      pricePerKg: integer(json['price_per_kg_vnd'] ?? json['pricePerKgVnd']),
+      estimatedGrams: integer(
+          json['estimated_weight_grams'] ?? json['estimatedWeightGrams']),
+      groupId: group,
+      variantLabel: label,
+      variantAttributes: {
+        for (final entry in object(json['variant_attributes']).entries)
+          if (entry.value is String) entry.key: entry.value as String
+      },
+      targetMarket: str(json['target_market']),
+      importChannel: str(json['import_channel']),
+      barcode: str(json['barcode']),
+      metadataVersion: str(json['metadataVersion'] ?? json['price_version']),
+      gallery: json['gallery_urls'] is List
+          ? (json['gallery_urls'] as List)
+              .map((v) => productImageUrl(v, base))
+              .where((v) => v.isNotEmpty)
+              .take(9)
+              .toList()
+          : [],
+      purchasable: (json['purchaseEligibility'] == null ||
+              eligibility['allowed'] == true) &&
+          (group.isEmpty || label.isNotEmpty) &&
+          (!strict ||
+              (str(json['sku_code']).trim().isNotEmpty &&
+                  str(json['name']).trim().isNotEmpty &&
+                  str(json['unit_label'] ?? json['unit']).trim().isNotEmpty &&
+                  rawPrice is int &&
+                  rawPrice >= 0)),
+    );
+  }
   final String id, name, categoryId, unit, image, description, origin;
   final int price, originalPrice, stock, pricePerKg, estimatedGrams;
-  final bool byWeight;
-  final String brand, storageMode;
+  final bool byWeight, purchasable;
+  final String brand,
+      storageMode,
+      groupId,
+      variantLabel,
+      targetMarket,
+      importChannel,
+      barcode,
+      metadataVersion;
+  final Map<String, String> variantAttributes;
+  final List<String> gallery;
+  String get displayUnit {
+    if (variantLabel.isEmpty) return unit;
+    if (unit.isEmpty ||
+        variantLabel == unit ||
+        variantLabel.endsWith(' · ' + unit)) return variantLabel;
+    return variantLabel + ' · ' + unit;
+  }
+
+  List<String> get images => {if (image.isNotEmpty) image, ...gallery}.toList();
+}
+
+String productImageUrl(Object? raw, Uri? base) {
+  final value = str(raw).trim();
+  if (value.isEmpty) return '';
+  final uri = Uri.tryParse(value);
+  if (uri == null) return '';
+  if (uri.scheme == 'http' || uri.scheme == 'https') return value;
+  if (value.startsWith('/') && !value.startsWith('//'))
+    return imageUrl(value, base);
+  if (RegExp(r'^data:image/(png|jpe?g|webp|gif);base64,[A-Za-z0-9+/=]+$')
+      .hasMatch(value)) return value;
+  return '';
 }
 
 String imageUrl(Object? raw, Uri? base) {
@@ -285,7 +355,8 @@ class Catalog {
   Catalog.fromJson(Json json, [Uri? base])
       : products = rows(json['products'])
             .where((p) => p['active'] != false)
-            .map((item) => Product.fromJson(item, base))
+            .map((item) => Product.fromJson(
+                item, base, integer(json['catalogSchemaVersion']) >= 2))
             .where((p) => p.id.isNotEmpty)
             .toList(),
         categories = rows(json['categories'])
@@ -320,6 +391,10 @@ class Catalog {
           ? branchName
           : 'KONNI MART';
   final bool acceptingOrders;
+
+  List<Product> variantsOf(Product product) => product.groupId.isEmpty
+      ? [product]
+      : products.where((p) => p.groupId == product.groupId).toList();
 
   bool matchesDeliveryArea(String address, String zoneName,
       {bool requireHint = false}) {

@@ -317,6 +317,10 @@ class Shop extends ChangeNotifier {
     if (item == null)
       throw const ApiError('Sản phẩm hiện ngừng bán.',
           code: 'PRODUCT_UNAVAILABLE');
+    if (!item.purchasable)
+      throw const ApiError(
+          'Thông tin quy cách chưa đầy đủ. Vui lòng liên hệ cửa hàng.',
+          code: 'PRODUCT_PROFILE_INCOMPLETE');
     if (item.price != expectedPrice || item.unit != expectedUnit)
       throw const ApiError('Giá hoặc quy cách vừa thay đổi. Hãy kiểm tra lại.',
           code: 'PRODUCT_CHANGED');
@@ -352,6 +356,7 @@ class Shop extends ChangeNotifier {
   Future<void> setQuantity(String id, int quantity) async {
     if (checkoutLocked) return;
     if (quantity > (cart[id] ?? 0) && catalog?.acceptingOrders != true) return;
+    if (quantity > (cart[id] ?? 0) && product(id)?.purchasable != true) return;
     final limit = product(id)?.stock ?? 0;
     if (quantity <= 0) {
       cart.remove(id);
@@ -396,7 +401,8 @@ class Shop extends ChangeNotifier {
     for (final line in lines) {
       final id = str(line['productId'] ?? line['product_id']);
       final current = cart[id] ?? 0;
-      final available = min(product(id)?.stock ?? 0,
+      final available = min(
+          product(id)?.purchasable == true ? product(id)!.stock : 0,
           integer(line['availableStock'] ?? product(id)?.stock));
       final increment = min(max(0, available - current),
           integer(line['requestedQty'] ?? line['quantity']));
@@ -474,6 +480,7 @@ class Shop extends ChangeNotifier {
         'EMPTY_CART',
         'INVALID_CART_ITEM',
         'PRODUCT_UNAVAILABLE',
+        'PRODUCT_PROFILE_INCOMPLETE',
         'BRANCH_PAUSED',
         'INVALID_PROMO',
         'PROMO_EXHAUSTED',

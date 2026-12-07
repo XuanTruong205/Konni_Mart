@@ -1,0 +1,16 @@
+{
+  "checkedAt": "2026-12-07T17:30:48.191Z",
+  "mode": "read_only_shared_konni",
+  "schema": {
+    "tables": 74,
+    "rls_tables": 74
+  },
+  "migration004Applied": true,
+  "counts": {
+    "linked_skus": 19,
+    "selling_skus": 0,
+    "selling_grouped_skus": 0,
+    "selling_incomplete_skus": 0
+  },
+  "dataReadiness": "not_ready_no_selling_skus"
+}
