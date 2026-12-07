@@ -53,3 +53,8 @@ HTTP tests sử dụng fixture tại ranh giới database, không chứng minh l
 Phase 2 chỉ chuẩn bị dữ liệu/model độc lập; không dùng tiến độ giao diện để đóng các gate an toàn chưa nghiệm thu.
 
 Ảnh fixture đã xem và lưu cùng commit: [receipt cleanup 320px / 200%](receipt-cleanup-320-200.png).
+
+## Nghiệm thu lại — 07/12/2026
+
+84/84 Flutter và 14 ca backend tiếp tục đạt; Admin check/build đạt. Đã thay fixture PostgreSQL seed bằng branch/SKU/zone/slot riêng cho từng lần chạy. Bộ DB chưa chạy do thiếu cấu hình cách ly. Catalog Production trả 200 nhưng chưa có capability Phase 1. Xem [acceptance.md](acceptance.md) cho ma trận gate và các bước nghiệm thu thiết bị.
+Flutter web release build chạy lại đạt (exit 0); chưa phát hành runtime.

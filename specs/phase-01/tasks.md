@@ -10,8 +10,11 @@
 - [x] P1-08 UI/widget/ảnh 320px chữ 200%.
 - [x] Analyze; 84 Flutter tests; 14 backend tests; build App/root/Admin đạt.
 - [x] Test ghi DB opt-in, khác project; không fallback production.
-- [ ] PostgreSQL cách ly: cấu hình + fixture checkout độc lập SKU/zone seed + nghiệm thu đồng thời.
+- [x] Chuẩn bị fixture checkout PostgreSQL độc lập SKU/zone/branch seed; kiểm cú pháp đạt.
+- [ ] PostgreSQL cách ly: cấu hình, chạy fixture và nghiệm thu đồng thời trên DB thật.
 - [ ] iPhone vật lý và đối chiếu App/PostgreSQL/Admin cùng mã đơn.
 - [ ] Phát hành backend/App sau gate staging, xác minh runtime.
 
 Chi tiết kết quả và giới hạn: [evidence.md](evidence.md). G0/G1 local implementation sẵn sàng nghiệm thu; không đánh dấu phase đạt toàn bộ khi staging/iPhone chưa chạy.
+
+Báo cáo nghiệm thu lại ngày 07/12/2026: [acceptance.md](acceptance.md). Chưa đóng gate staging/iPhone/runtime.
