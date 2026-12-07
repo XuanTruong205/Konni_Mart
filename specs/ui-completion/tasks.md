@@ -29,3 +29,18 @@
 - [ ] T12: Chạy 8 chuỗi nghiệm thu, map UI/API/DB/Admin, iPhone thật, dữ liệu thật được duyệt.
 
 Bản v2 là mở rộng đặc tả, chưa tuyên bố đã xử lý toàn bộ tình huống hay sửa lỗi chưa tái hiện.
+
+## Tiến độ theo phase
+
+Kế hoạch chi tiết: [phases.md](phases.md). Trạng thái hiện tại: chỉ tài liệu kế hoạch đã hoàn thành.
+
+- [ ] Phase 0: Baseline, contract, môi trường, UI state và dữ liệu đầu vào — G0.
+- [ ] Phase 1: Phiên/ownership, gửi/khôi phục và cleanup — G1.
+- [ ] Phase 2: SKU/biến thể, dữ liệu mẹ bé và CMS — G2.
+- [ ] Phase 3: Home/danh mục/tìm kiếm/chi tiết — G3.
+- [ ] Phase 4: Giỏ/người nhận/vùng/slot/quote/checkout — G4.
+- [ ] Phase 5: Receipt/tracking/hủy/mua lại — G5.
+- [ ] Phase 6: Hậu mãi/chứng cứ/hoàn tiền/đánh giá — G6.
+- [ ] Phase 7: Tài khoản/địa chỉ/chính sách/thông báo — G7.
+- [ ] Phase 8: Tích hợp/iPhone/data readiness/rollout — G8.
+- [ ] Phase 9: Theo dõi sau phát hành/runbook/tối ưu — G9.

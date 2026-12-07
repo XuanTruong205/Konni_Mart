@@ -30,3 +30,7 @@ Mỗi đợt map tiêu chí -> task -> file -> test -> ảnh kiểm chứng. Ch�
 1. Duyệt bộ trạng thái và copy cho DISC/CART/ADDR/SLOT/MONEY/SEND/ORDER/AFTER/ID/ACCESS tại journeys-v2.md.
 2. Triển khai theo từng hành trình có thể nghiệm thu, giữ thứ tự phụ thuộc API -> state -> UI -> test -> ảnh -> đối chiếu Admin/DB. Không triển khai đồng loạt chỉ theo danh sách trang.
 3. Nghiệm thu 8 chuỗi lỗi kết hợp trong mục 7 trước khi kết luận luồng hoàn tất. Đây là kế hoạch, chưa sửa UI/API.
+
+## Kế hoạch phase chính thức
+
+[Kế hoạch triển khai Phase 0–9](phases.md) quy định phạm vi, phụ thuộc, gate và truy vết cả 78 tình huống. Khi khác thứ tự sơ bộ ở trên, áp dụng phases.md. Bắt đầu Phase 0 -> 1; không đánh dấu UI hoàn tất chỉ vì đã có trang.
