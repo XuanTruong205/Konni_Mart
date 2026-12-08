@@ -809,12 +809,16 @@ class FavoritesPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        backgroundColor: const Color(0xfffaf7f8),
+        backgroundColor: const Color(0xfff4f2f3),
         appBar: AppBar(
           title: const Text('Sản phẩm yêu thích',
-              style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
+              style: TextStyle(fontSize: 16.5, fontWeight: FontWeight.w700)),
           backgroundColor: Colors.white,
           surfaceTintColor: Colors.transparent,
+          bottom: const PreferredSize(
+            preferredSize: Size.fromHeight(1),
+            child: Divider(height: 1, color: Color(0xffece7e9)),
+          ),
         ),
         body: ListenableBuilder(
             listenable: shop,
@@ -826,99 +830,76 @@ class FavoritesPage extends StatelessWidget {
                   ? shop.products.where((p) => p.stock > 0).take(6).toList()
                   : const <Product>[];
               return ListView(
-                padding: const EdgeInsets.fromLTRB(16, 14, 16, 28),
+                padding: const EdgeInsets.only(bottom: 28),
                 children: [
                   if (products.isEmpty) ...[
                     Container(
-                      padding: const EdgeInsets.all(20),
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(18),
-                        border: Border.all(color: const Color(0xfff1e8ea)),
-                        boxShadow: const [
-                          BoxShadow(
-                            color: Color(0x082b151a),
-                            blurRadius: 10,
-                            offset: Offset(0, 3),
-                          ),
-                        ],
-                      ),
+                      color: Colors.white,
+                      padding: const EdgeInsets.fromLTRB(20, 28, 20, 24),
                       child: Column(
                         children: [
-                          Container(
-                            width: 54,
-                            height: 54,
-                            decoration: const BoxDecoration(
-                              color: Color(0xfffdecef),
-                              shape: BoxShape.circle,
-                            ),
-                            child: const Icon(Icons.favorite_border_rounded,
-                                size: 28, color: brand),
-                          ),
-                          const SizedBox(height: 12),
+                          const Icon(Icons.favorite_border_rounded,
+                              size: 32, color: Color(0xff756b6e)),
+                          const SizedBox(height: 10),
                           const Text(
                             'Bạn chưa lưu sản phẩm yêu thích.',
                             textAlign: TextAlign.center,
                             style: TextStyle(
-                                fontSize: 15.5,
-                                fontWeight: FontWeight.w800,
-                                color: inkDark),
+                                fontSize: 15,
+                                fontWeight: FontWeight.w700,
+                                color: Color(0xff231c1e)),
                           ),
-                          const SizedBox(height: 5),
+                          const SizedBox(height: 4),
                           const Text(
-                            'Chạm vào biểu tượng trái tim trên món bạn muốn lưu để mua lại nhanh hơn.',
+                            'Chạm vào biểu tượng trái tim trên sản phẩm để lưu lại.',
                             textAlign: TextAlign.center,
                             style: TextStyle(
-                                fontSize: 13, height: 1.4, color: inkMuted),
+                                fontSize: 13, color: Color(0xff756b6e)),
                           ),
                           const SizedBox(height: 14),
-                          FilledButton.tonal(
+                          OutlinedButton(
                             onPressed: () => Navigator.maybePop(context),
-                            style: FilledButton.styleFrom(
-                              backgroundColor: const Color(0xfffce8ed),
+                            style: OutlinedButton.styleFrom(
                               foregroundColor: brand,
+                              side: const BorderSide(color: brand),
                               shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(99)),
+                                  borderRadius: BorderRadius.circular(10)),
                             ),
                             child: const Text('Tiếp tục mua sắm',
-                                style: TextStyle(fontWeight: FontWeight.w700)),
+                                style: TextStyle(fontWeight: FontWeight.w600)),
                           ),
                         ],
                       ),
                     ),
                     if (suggestions.isNotEmpty) ...[
-                      const SizedBox(height: 18),
-                      const Row(
-                        children: [
-                          Icon(Icons.auto_awesome_outlined,
-                              size: 18, color: brand),
-                          SizedBox(width: 7),
-                          Expanded(
-                            child: Text(
-                              'Gợi ý cho mẹ & bé',
-                              style: TextStyle(
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.w800,
-                                  color: inkDark),
-                            ),
-                          ),
-                        ],
+                      const Padding(
+                        padding: EdgeInsets.fromLTRB(16, 18, 16, 10),
+                        child: Text(
+                          'Gợi ý cho mẹ & bé',
+                          style: TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w700,
+                              color: Color(0xff231c1e)),
+                        ),
                       ),
-                      const SizedBox(height: 10),
-                      ProductGrid(products: suggestions, shop: shop),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 16),
+                        child: ProductGrid(products: suggestions, shop: shop),
+                      ),
                     ],
                   ] else ...[
                     Padding(
-                      padding: const EdgeInsets.only(bottom: 10),
+                      padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
                       child: Text(
                         '${products.length} sản phẩm đã lưu',
                         style: const TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
-                            color: inkMuted),
+                            fontSize: 13, color: Color(0xff756b6e)),
                       ),
                     ),
-                    ProductGrid(products: products, shop: shop),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      child: ProductGrid(products: products, shop: shop),
+                    ),
                   ],
                 ],
               );

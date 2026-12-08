@@ -6,14 +6,97 @@ import 'api.dart';
 import 'purchase_ui.dart';
 import 'shop.dart';
 
+const _bgBand = Color(0xfff4f2f3);
+const _hairline = Color(0xffece7e9);
+const _fieldFill = Color(0xfff7f5f6);
+const _fieldBorder = Color(0xffe4dde0);
+const _charcoal = Color(0xff231c1e);
+const _subText = Color(0xff756b6e);
+
+InputDecoration _cleanInput({String? hintText}) => InputDecoration(
+      hintText: hintText,
+      hintStyle: const TextStyle(fontSize: 14, color: Color(0xff9e9497)),
+      filled: true,
+      fillColor: _fieldFill,
+      isDense: true,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(10),
+        borderSide: const BorderSide(color: _fieldBorder),
+      ),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(10),
+        borderSide: const BorderSide(color: _fieldBorder),
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(10),
+        borderSide: const BorderSide(color: _charcoal, width: 1.2),
+      ),
+    );
+
+Widget _labeledField({
+  required String label,
+  required Widget field,
+}) =>
+    Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: const TextStyle(
+            fontSize: 12.5,
+            fontWeight: FontWeight.w600,
+            color: Color(0xff4a4144),
+          ),
+        ),
+        const SizedBox(height: 6),
+        field,
+      ],
+    );
+
+Widget _sheetHeader(BuildContext context, String title, {String? subtitle}) =>
+    Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                title,
+                style: const TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: -0.2,
+                  color: _charcoal,
+                ),
+              ),
+              if (subtitle != null && subtitle.isNotEmpty) ...[
+                const SizedBox(height: 3),
+                Text(
+                  subtitle,
+                  style: const TextStyle(fontSize: 13, color: _subText),
+                ),
+              ],
+            ],
+          ),
+        ),
+        IconButton(
+          onPressed: () => Navigator.maybePop(context),
+          padding: EdgeInsets.zero,
+          constraints: const BoxConstraints.tightFor(width: 32, height: 32),
+          icon: const Icon(Icons.close_rounded, size: 20, color: _subText),
+        ),
+      ],
+    );
+
 Future<bool> showPhoneAuthSheet(BuildContext context, Shop shop) async {
   final result = await showModalBottomSheet<bool>(
     context: context,
     isScrollControlled: true,
-    showDragHandle: true,
     backgroundColor: Colors.white,
     shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
     ),
     builder: (context) => _PhoneAuthSheet(shop: shop),
   );
@@ -63,12 +146,15 @@ class _PhoneAuthSheetState extends State<_PhoneAuthSheet> {
       setState(() {
         _stepOtp = true;
         _demoOtp = str(res['demoOtp']).isEmpty ? null : str(res['demoOtp']);
-        _phoneMasked = str(res['phoneMasked']).isEmpty ? phone : str(res['phoneMasked']);
+        _phoneMasked =
+            str(res['phoneMasked']).isEmpty ? phone : str(res['phoneMasked']);
       });
     } on ApiError catch (err) {
       if (mounted) setState(() => _error = err.message);
     } catch (_) {
-      if (mounted) setState(() => _error = 'Chưa gửi được mã OTP. Vui lòng thử lại.');
+      if (mounted) {
+        setState(() => _error = 'Chưa gửi được mã OTP. Vui lòng thử lại.');
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -93,13 +179,16 @@ class _PhoneAuthSheetState extends State<_PhoneAuthSheet> {
       );
       await widget.shop.applyMemberAuth(res);
       if (!mounted) return;
-      final bonus = res['welcomeBonusAwarded'] is int ? res['welcomeBonusAwarded'] as int : 0;
-      final claimed = res['claimedOrders'] is int ? res['claimedOrders'] as int : 0;
+      final bonus = res['welcomeBonusAwarded'] is int
+          ? res['welcomeBonusAwarded'] as int
+          : 0;
+      final claimed =
+          res['claimedOrders'] is int ? res['claimedOrders'] as int : 0;
       Navigator.pop(context, true);
       final parts = <String>[
-        'Đăng nhập thành viên thành công!',
+        'Đăng nhập thành công',
         if (bonus > 0) '+$bonus điểm chào mừng',
-        if (claimed > 0) 'đã liên kết $claimed đơn hàng',
+        if (claimed > 0) 'đã liên kết $claimed đơn',
       ];
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(parts.join(' · '))),
@@ -118,99 +207,67 @@ class _PhoneAuthSheetState extends State<_PhoneAuthSheet> {
     final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
     return SafeArea(
       child: SingleChildScrollView(
-        padding: EdgeInsets.fromLTRB(20, 4, 20, 20 + bottomInset),
+        padding: EdgeInsets.fromLTRB(20, 18, 20, 20 + bottomInset),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Row(
-              children: [
-                Container(
-                  width: 40,
-                  height: 40,
-                  decoration: const BoxDecoration(
-                    color: Color(0xfffdecef),
-                    shape: BoxShape.circle,
-                  ),
-                  child: const Icon(Icons.card_membership_rounded,
-                      color: brand, size: 22),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        _stepOtp ? 'Xác thực mã OTP' : 'Đăng nhập Konni Member',
-                        style: const TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.w800,
-                          color: inkDark,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        _stepOtp
-                            ? 'Nhập mã 6 số gửi đến $_phoneMasked'
-                            : 'Tích điểm đổi quà (+50 điểm chào mừng) & lưu sổ địa chỉ',
-                        style: const TextStyle(fontSize: 12.5, color: inkMuted),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
+            _sheetHeader(
+              context,
+              _stepOtp ? 'Nhập mã xác thực' : 'Đăng nhập bằng số điện thoại',
+              subtitle: _stepOtp
+                  ? 'Mã gồm 6 chữ số đã gửi tới $_phoneMasked'
+                  : 'Đồng bộ đơn hàng, sổ địa chỉ và tích điểm thành viên.',
             ),
-            const SizedBox(height: 18),
+            const SizedBox(height: 20),
             if (!_stepOtp) ...[
-              TextField(
-                key: const Key('member-auth-phone'),
-                controller: _phoneCtrl,
-                keyboardType: TextInputType.phone,
-                textInputAction: TextInputAction.next,
-                decoration: const InputDecoration(
-                  labelText: 'Số điện thoại (10 số)',
-                  hintText: 'Ví dụ: 0906500104',
-                  prefixIcon: Icon(Icons.phone_iphone_rounded, color: brand),
+              _labeledField(
+                label: 'Số điện thoại',
+                field: TextField(
+                  key: const Key('member-auth-phone'),
+                  controller: _phoneCtrl,
+                  keyboardType: TextInputType.phone,
+                  textInputAction: TextInputAction.next,
+                  decoration: _cleanInput(hintText: '0906 500 104'),
                 ),
               ),
-              const SizedBox(height: 12),
-              TextField(
-                key: const Key('member-auth-name'),
-                controller: _nameCtrl,
-                textInputAction: TextInputAction.done,
-                decoration: const InputDecoration(
-                  labelText: 'Tên hiển thị (tùy chọn)',
-                  hintText: 'Ví dụ: Mẹ Bắp',
-                  prefixIcon: Icon(Icons.person_outline_rounded, color: brand),
+              const SizedBox(height: 14),
+              _labeledField(
+                label: 'Họ tên (không bắt buộc)',
+                field: TextField(
+                  key: const Key('member-auth-name'),
+                  controller: _nameCtrl,
+                  textInputAction: TextInputAction.done,
+                  decoration: _cleanInput(hintText: 'Ví dụ: Lan Anh'),
                 ),
               ),
             ] else ...[
               if (_demoOtp != null)
                 Container(
-                  margin: const EdgeInsets.only(bottom: 12),
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  margin: const EdgeInsets.only(bottom: 14),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
                   decoration: BoxDecoration(
-                    color: const Color(0xfffff2f5),
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: sakuraBorder),
+                    color: _fieldFill,
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: _fieldBorder),
                   ),
                   child: Row(
                     children: [
-                      const Icon(Icons.info_outline_rounded, size: 18, color: brand),
-                      const SizedBox(width: 8),
                       Expanded(
                         child: Text(
-                          'Mã OTP thử nghiệm: $_demoOtp',
+                          'Mã thử nghiệm: $_demoOtp',
                           style: const TextStyle(
                             fontSize: 13,
-                            fontWeight: FontWeight.w700,
-                            color: brand,
+                            fontWeight: FontWeight.w600,
+                            color: _charcoal,
                           ),
                         ),
                       ),
                       TextButton(
                         key: const Key('member-fill-demo-otp'),
-                        onPressed: () => setState(() => _otpCtrl.text = _demoOtp!),
+                        onPressed: () =>
+                            setState(() => _otpCtrl.text = _demoOtp!),
                         style: TextButton.styleFrom(
                           foregroundColor: brand,
                           padding: const EdgeInsets.symmetric(horizontal: 8),
@@ -223,20 +280,25 @@ class _PhoneAuthSheetState extends State<_PhoneAuthSheet> {
                     ],
                   ),
                 ),
-              TextField(
-                key: const Key('member-auth-otp'),
-                controller: _otpCtrl,
-                keyboardType: TextInputType.number,
-                maxLength: 6,
-                decoration: const InputDecoration(
-                  labelText: 'Mã OTP (6 chữ số)',
-                  counterText: '',
-                  prefixIcon: Icon(Icons.lock_outline_rounded, color: brand),
+              _labeledField(
+                label: 'Mã OTP (6 chữ số)',
+                field: TextField(
+                  key: const Key('member-auth-otp'),
+                  controller: _otpCtrl,
+                  keyboardType: TextInputType.number,
+                  maxLength: 6,
+                  style: const TextStyle(
+                      fontSize: 18,
+                      letterSpacing: 4,
+                      fontWeight: FontWeight.w700),
+                  decoration:
+                      _cleanInput(hintText: '••••••').copyWith(counterText: ''),
                 ),
               ),
               const SizedBox(height: 6),
               CheckboxListTile(
                 contentPadding: EdgeInsets.zero,
+                dense: true,
                 controlAffinity: ListTileControlAffinity.leading,
                 activeColor: brand,
                 value: _claimGuestOrders,
@@ -244,8 +306,8 @@ class _PhoneAuthSheetState extends State<_PhoneAuthSheet> {
                     ? null
                     : (v) => setState(() => _claimGuestOrders = v ?? true),
                 title: const Text(
-                  'Liên kết các đơn hàng đã đặt trên thiết bị này',
-                  style: TextStyle(fontSize: 13, color: inkDark),
+                  'Liên kết đơn hàng đã đặt trên máy này',
+                  style: TextStyle(fontSize: 13, color: _charcoal),
                 ),
               ),
             ],
@@ -254,38 +316,37 @@ class _PhoneAuthSheetState extends State<_PhoneAuthSheet> {
               Text(
                 _error!,
                 style: const TextStyle(
-                  fontSize: 13,
-                  color: brand,
-                  fontWeight: FontWeight.w600,
-                ),
+                    fontSize: 13, color: brand, fontWeight: FontWeight.w500),
               ),
             ],
-            const SizedBox(height: 16),
+            const SizedBox(height: 18),
             FilledButton(
-              key: Key(_stepOtp ? 'member-verify-otp-btn' : 'member-send-otp-btn'),
+              key: Key(
+                  _stepOtp ? 'member-verify-otp-btn' : 'member-send-otp-btn'),
               onPressed: _busy ? null : (_stepOtp ? _verifyOtp : _requestOtp),
               style: FilledButton.styleFrom(
+                elevation: 0,
                 backgroundColor: brand,
                 foregroundColor: Colors.white,
                 minimumSize: const Size(double.infinity, 48),
                 shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14)),
+                    borderRadius: BorderRadius.circular(10)),
               ),
               child: _busy
                   ? const SizedBox(
-                      width: 20,
-                      height: 20,
+                      width: 18,
+                      height: 18,
                       child: CircularProgressIndicator(
                           strokeWidth: 2, color: Colors.white),
                     )
                   : Text(
-                      _stepOtp ? 'Xác nhận đăng nhập' : 'Gửi mã OTP',
+                      _stepOtp ? 'Xác nhận' : 'Tiếp tục',
                       style: const TextStyle(
-                          fontSize: 15, fontWeight: FontWeight.w700),
+                          fontSize: 15, fontWeight: FontWeight.w600),
                     ),
             ),
             if (_stepOtp) ...[
-              const SizedBox(height: 8),
+              const SizedBox(height: 10),
               Wrap(
                 alignment: WrapAlignment.spaceBetween,
                 spacing: 8,
@@ -299,11 +360,13 @@ class _PhoneAuthSheetState extends State<_PhoneAuthSheet> {
                               _otpCtrl.clear();
                               _error = null;
                             }),
+                    style: TextButton.styleFrom(foregroundColor: _subText),
                     child: const Text('Đổi số điện thoại'),
                   ),
                   TextButton(
                     onPressed: _busy ? null : _requestOtp,
-                    child: const Text('Gửi lại mã OTP'),
+                    style: TextButton.styleFrom(foregroundColor: brand),
+                    child: const Text('Gửi lại mã'),
                   ),
                 ],
               ),
@@ -319,10 +382,9 @@ Future<void> showMemberProfileSheet(BuildContext context, Shop shop) async {
   await showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
-    showDragHandle: true,
     backgroundColor: Colors.white,
     shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
     ),
     builder: (context) => _MemberProfileSheet(shop: shop),
   );
@@ -379,7 +441,7 @@ class _MemberProfileSheetState extends State<_MemberProfileSheet> {
       if (!mounted) return;
       Navigator.pop(context);
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Đã cập nhật thông tin thành viên.')),
+        const SnackBar(content: Text('Đã lưu thông tin tài khoản.')),
       );
     } on ApiError catch (err) {
       if (mounted) setState(() => _error = err.message);
@@ -395,70 +457,64 @@ class _MemberProfileSheetState extends State<_MemberProfileSheet> {
     final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
     return SafeArea(
       child: SingleChildScrollView(
-        padding: EdgeInsets.fromLTRB(20, 4, 20, 20 + bottomInset),
+        padding: EdgeInsets.fromLTRB(20, 18, 20, 20 + bottomInset),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            _sheetHeader(context, 'Thông tin cá nhân'),
+            const SizedBox(height: 18),
+            _labeledField(
+              label: 'Họ và tên',
+              field: TextField(
+                controller: _nameCtrl,
+                decoration: _cleanInput(hintText: 'Nhập tên của bạn'),
+              ),
+            ),
+            const SizedBox(height: 18),
             const Text(
-              'Hồ sơ thành viên',
+              'Xử lý mặc định khi sản phẩm hết hàng',
               style: TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.w800,
-                color: inkDark,
+                fontSize: 12.5,
+                fontWeight: FontWeight.w600,
+                color: Color(0xff4a4144),
               ),
             ),
-            const SizedBox(height: 14),
-            TextField(
-              controller: _nameCtrl,
-              decoration: const InputDecoration(
-                labelText: 'Họ và tên hiển thị',
-                prefixIcon: Icon(Icons.person_outline_rounded, color: brand),
-              ),
-            ),
-            const SizedBox(height: 16),
-            const Text(
-              'Thỏa thuận mặc định khi hết hàng',
-              style: TextStyle(
-                fontSize: 13.5,
-                fontWeight: FontWeight.w700,
-                color: inkDark,
-              ),
-            ),
-            const SizedBox(height: 6),
+            const SizedBox(height: 4),
             for (final opt in const [
               ('remove_item', 'Bỏ món hết, giao các món còn lại'),
-              ('ask_me', 'Gọi / nhắn Zalo xác nhận trước khi đổi'),
-              ('substitute_preapproved', 'Đổi sang quy cách tương đương đã duyệt'),
+              ('ask_me', 'Gọi hoặc nhắn Zalo xác nhận trước'),
+              ('substitute_preapproved', 'Đổi sang quy cách tương đương'),
             ])
               RadioListTile<String>(
                 contentPadding: EdgeInsets.zero,
+                dense: true,
                 activeColor: brand,
                 value: opt.$1,
                 groupValue: _oosAction,
                 onChanged: _busy
                     ? null
                     : (v) => setState(() => _oosAction = v ?? 'remove_item'),
-                title: Text(opt.$2, style: const TextStyle(fontSize: 13.5)),
+                title: Text(opt.$2,
+                    style: const TextStyle(fontSize: 13.5, color: _charcoal)),
               ),
             if (_error != null) ...[
               const SizedBox(height: 8),
-              Text(_error!,
-                  style: const TextStyle(
-                      fontSize: 13, color: brand, fontWeight: FontWeight.w600)),
+              Text(_error!, style: const TextStyle(fontSize: 13, color: brand)),
             ],
-            const SizedBox(height: 12),
+            const SizedBox(height: 14),
             FilledButton(
               onPressed: _busy ? null : _save,
               style: FilledButton.styleFrom(
+                elevation: 0,
                 backgroundColor: brand,
                 foregroundColor: Colors.white,
                 minimumSize: const Size(double.infinity, 48),
                 shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14)),
+                    borderRadius: BorderRadius.circular(10)),
               ),
               child: Text(_busy ? 'Đang lưu…' : 'Lưu thay đổi',
-                  style: const TextStyle(fontWeight: FontWeight.w700)),
+                  style: const TextStyle(fontWeight: FontWeight.w600)),
             ),
           ],
         ),
@@ -506,10 +562,9 @@ class _AddressBookPageState extends State<AddressBookPage> {
     final saved = await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
-      showDragHandle: true,
       backgroundColor: Colors.white,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
       ),
       builder: (context) =>
           _AddressEditorSheet(shop: widget.shop, existing: existing),
@@ -518,7 +573,7 @@ class _AddressBookPageState extends State<AddressBookPage> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(existing == null
-              ? 'Đã thêm địa chỉ giao hàng mới.'
+              ? 'Đã thêm địa chỉ giao hàng.'
               : 'Đã cập nhật địa chỉ giao hàng.'),
         ),
       );
@@ -566,7 +621,7 @@ class _AddressBookPageState extends State<AddressBookPage> {
       await widget.shop.deleteMemberAddress(str(addr['id']));
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Đã xóa địa chỉ giao hàng.')),
+          const SnackBar(content: Text('Đã xóa địa chỉ.')),
         );
       }
     } on ApiError catch (err) {
@@ -585,12 +640,16 @@ class _AddressBookPageState extends State<AddressBookPage> {
         final signedIn = widget.shop.isMemberSignedIn;
         final addresses = widget.shop.memberAddresses;
         return Scaffold(
-          backgroundColor: const Color(0xfffaf7f8),
+          backgroundColor: _bgBand,
           appBar: AppBar(
-            title: const Text('Sổ địa chỉ giao hàng',
-                style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
+            title: const Text('Sổ địa chỉ',
+                style: TextStyle(fontSize: 16.5, fontWeight: FontWeight.w700)),
             backgroundColor: Colors.white,
             surfaceTintColor: Colors.transparent,
+            bottom: const PreferredSize(
+              preferredSize: Size.fromHeight(1),
+              child: Divider(height: 1, color: _hairline),
+            ),
           ),
           body: !signedIn
               ? _guestAddressView(context)
@@ -598,74 +657,84 @@ class _AddressBookPageState extends State<AddressBookPage> {
                   color: brand,
                   onRefresh: _load,
                   child: ListView(
-                    padding: const EdgeInsets.fromLTRB(16, 14, 16, 96),
+                    padding: const EdgeInsets.only(bottom: 96),
                     children: [
                       if (_loading)
-                        const Padding(
-                          padding: EdgeInsets.only(bottom: 12),
-                          child: LinearProgressIndicator(
-                              minHeight: 2, color: brand, backgroundColor: blush),
-                        ),
+                        const LinearProgressIndicator(
+                            minHeight: 2, color: brand, backgroundColor: blush),
                       if (_error != null)
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 12),
+                        Container(
+                          color: Colors.white,
+                          padding: const EdgeInsets.all(16),
                           child: Text(_error!,
                               style: const TextStyle(color: brand)),
                         ),
                       if (!_loading && addresses.isEmpty)
                         Container(
-                          padding: const EdgeInsets.all(24),
-                          decoration: BoxDecoration(
-                            color: Colors.white,
-                            borderRadius: BorderRadius.circular(18),
-                            border: Border.all(color: const Color(0xfff1e8ea)),
-                          ),
+                          color: Colors.white,
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 24, vertical: 40),
                           child: const Column(
                             children: [
-                              Icon(Icons.add_location_alt_outlined,
-                                  size: 40, color: brand),
+                              Icon(Icons.location_on_outlined,
+                                  size: 32, color: _subText),
                               SizedBox(height: 10),
                               Text(
-                                'Chưa có địa chỉ nào được lưu',
+                                'Chưa có địa chỉ đã lưu',
                                 style: TextStyle(
-                                    fontSize: 15.5,
+                                    fontSize: 15,
                                     fontWeight: FontWeight.w700,
-                                    color: inkDark),
+                                    color: _charcoal),
                               ),
                               SizedBox(height: 4),
                               Text(
-                                'Thêm địa chỉ nhận hàng để thanh toán nhanh chóng hơn.',
+                                'Thêm địa chỉ nhận hàng để đặt đơn nhanh hơn.',
                                 textAlign: TextAlign.center,
-                                style: TextStyle(fontSize: 13, color: inkMuted),
+                                style:
+                                    TextStyle(fontSize: 13, color: _subText),
                               ),
                             ],
                           ),
                         )
                       else
-                        for (final addr in addresses) ...[
-                          _addressCard(addr),
-                          const SizedBox(height: 10),
-                        ],
+                        Material(
+                          color: Colors.white,
+                          child: Column(
+                            children: [
+                              for (var i = 0; i < addresses.length; i++) ...[
+                                if (i > 0)
+                                  const Divider(height: 1, color: _hairline),
+                                _addressRow(addresses[i]),
+                              ],
+                            ],
+                          ),
+                        ),
                     ],
                   ),
                 ),
           bottomNavigationBar: signedIn
-              ? SafeArea(
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 14),
-                    child: FilledButton.icon(
-                      key: const Key('member-add-address-btn'),
-                      onPressed: () => _openEditor(),
-                      style: FilledButton.styleFrom(
-                        backgroundColor: brand,
-                        foregroundColor: Colors.white,
-                        minimumSize: const Size(double.infinity, 48),
-                        shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(14)),
+              ? Container(
+                  decoration: const BoxDecoration(
+                    color: Colors.white,
+                    border: Border(top: BorderSide(color: _hairline)),
+                  ),
+                  child: SafeArea(
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+                      child: FilledButton(
+                        key: const Key('member-add-address-btn'),
+                        onPressed: () => _openEditor(),
+                        style: FilledButton.styleFrom(
+                          elevation: 0,
+                          backgroundColor: brand,
+                          foregroundColor: Colors.white,
+                          minimumSize: const Size(double.infinity, 46),
+                          shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(10)),
+                        ),
+                        child: const Text('Thêm địa chỉ mới',
+                            style: TextStyle(fontWeight: FontWeight.w600)),
                       ),
-                      icon: const Icon(Icons.add_rounded),
-                      label: const Text('Thêm địa chỉ mới',
-                          style: TextStyle(fontWeight: FontWeight.w700)),
                     ),
                   ),
                 )
@@ -679,114 +748,69 @@ class _AddressBookPageState extends State<AddressBookPage> {
     final zones = (widget.shop.catalog?.deliveryZones ?? const <Json>[])
         .where((z) => z['active'] != false)
         .toList();
-    final currentZone = widget.shop.deliveryPreference;
-    final currentId = str(currentZone?['id']);
+    final currentId = str(widget.shop.deliveryPreference?['id']);
     return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 14, 16, 28),
       children: [
         Container(
-          padding: const EdgeInsets.all(18),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(20),
-            border: Border.all(color: const Color(0xfff2dce1)),
-            boxShadow: const [
-              BoxShadow(
-                color: Color(0x0a2b151a),
-                blurRadius: 12,
-                offset: Offset(0, 4),
-              ),
-            ],
-          ),
+          color: Colors.white,
+          padding: const EdgeInsets.fromLTRB(16, 18, 16, 18),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Row(
-                children: [
-                  Container(
-                    width: 44,
-                    height: 44,
-                    decoration: const BoxDecoration(
-                      color: Color(0xfffdecef),
-                      shape: BoxShape.circle,
-                    ),
-                    child: const Icon(Icons.location_on_outlined,
-                        size: 24, color: brand),
-                  ),
-                  const SizedBox(width: 12),
-                  const Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Đăng nhập để lưu sổ địa chỉ',
-                          style: TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.w800,
-                              color: inkDark),
-                        ),
-                        SizedBox(height: 2),
-                        Text(
-                          'Lưu sẵn Nhà riêng, Công ty & tự điền khi thanh toán trên mọi thiết bị.',
-                          style: TextStyle(fontSize: 12.5, color: inkMuted),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
+              const Text(
+                'Lưu nhiều địa chỉ giao hàng',
+                style: TextStyle(
+                    fontSize: 15.5,
+                    fontWeight: FontWeight.w700,
+                    color: _charcoal),
+              ),
+              const SizedBox(height: 4),
+              const Text(
+                'Đăng nhập số điện thoại để lưu địa chỉ nhà riêng, công ty và tự điền khi thanh toán.',
+                style: TextStyle(fontSize: 13, height: 1.4, color: _subText),
               ),
               const SizedBox(height: 14),
-              SizedBox(
-                width: double.infinity,
-                child: FilledButton(
-                  onPressed: () async {
-                    final ok = await showPhoneAuthSheet(context, widget.shop);
-                    if (ok) await _load();
-                  },
-                  style: FilledButton.styleFrom(
-                    backgroundColor: brand,
-                    foregroundColor: Colors.white,
-                    minimumSize: const Size(0, 44),
-                    shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12)),
-                  ),
-                  child: const Text('Đăng nhập bằng SĐT',
-                      style: TextStyle(fontWeight: FontWeight.w700)),
+              OutlinedButton(
+                onPressed: () async {
+                  final ok = await showPhoneAuthSheet(context, widget.shop);
+                  if (ok) await _load();
+                },
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: brand,
+                  side: const BorderSide(color: brand),
+                  minimumSize: const Size(0, 42),
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10)),
                 ),
+                child: const Text('Đăng nhập bằng SĐT',
+                    style: TextStyle(fontWeight: FontWeight.w600)),
               ),
             ],
           ),
         ),
         if (zones.isNotEmpty) ...[
-          const SizedBox(height: 18),
-          const Text(
-            'Khu vực giao hàng Konni Mart Cam Ranh',
-            style: TextStyle(
-                fontSize: 15, fontWeight: FontWeight.w800, color: inkDark),
-          ),
-          const SizedBox(height: 4),
-          const Text(
-            'Chạm vào phường / xã để đặt làm khu vực giao hàng tạm thời.',
-            style: TextStyle(fontSize: 12.5, color: inkMuted),
-          ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 8),
           Material(
             color: Colors.white,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(16),
-              side: const BorderSide(color: Color(0xfff1e8ea)),
-            ),
-            clipBehavior: Clip.antiAlias,
             child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                const Padding(
+                  padding: EdgeInsets.fromLTRB(16, 14, 16, 6),
+                  child: Text(
+                    'Khu vực giao hàng tại Cam Ranh',
+                    style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                        color: _subText),
+                  ),
+                ),
                 for (var i = 0; i < zones.length; i++) ...[
                   if (i > 0)
                     const Divider(
-                        height: 1,
-                        indent: 16,
-                        endIndent: 16,
-                        color: Color(0xfff3ecef)),
-                  _zoneTile(context, zones[i], str(zones[i]['id']) == currentId),
+                        height: 1, indent: 16, endIndent: 16, color: _hairline),
+                  _zoneTile(
+                      context, zones[i], str(zones[i]['id']) == currentId),
                 ],
               ],
             ),
@@ -809,54 +833,39 @@ class _AddressBookPageState extends State<AddressBookPage> {
             : null);
     final eta = str(zone['eta_text']);
     final parts = <String>[
-      if (fee != null) fee == 0 ? 'Miễn phí giao' : 'Phí giao ${vnd(fee)}',
+      if (fee != null) fee == 0 ? 'Miễn phí giao' : 'Phí ${vnd(fee)}',
       if (freeAt != null && freeAt > 0) 'Freeship từ ${vnd(freeAt)}',
       if (eta.isNotEmpty) eta,
     ];
     return ListTile(
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
       onTap: () async {
         await widget.shop.selectDeliveryArea(zone);
         if (context.mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-                content:
-                    Text('Đã chọn khu vực giao hàng: ${str(zone['name'])}')),
+            SnackBar(content: Text('Đã chọn khu vực: ${str(zone['name'])}')),
           );
         }
       },
-      leading: Icon(
-        selected ? Icons.check_circle_rounded : Icons.location_on_outlined,
-        color: selected ? brand : inkMuted,
-        size: 21,
-      ),
       title: Text(
         str(zone['name']),
         style: TextStyle(
           fontSize: 14,
-          fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
-          color: selected ? brand : inkDark,
+          fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+          color: selected ? brand : _charcoal,
         ),
       ),
       subtitle: parts.isNotEmpty
           ? Text(parts.join(' · '),
-              style: const TextStyle(fontSize: 12, color: inkMuted))
+              style: const TextStyle(fontSize: 12, color: _subText))
           : null,
       trailing: selected
-          ? Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-              decoration: BoxDecoration(
-                color: const Color(0xfffdecef),
-                borderRadius: BorderRadius.circular(99),
-              ),
-              child: const Text('Đang chọn',
-                  style: TextStyle(
-                      fontSize: 11, fontWeight: FontWeight.w700, color: brand)),
-            )
+          ? const Icon(Icons.check_rounded, color: brand, size: 20)
           : null,
     );
   }
 
-  Widget _addressCard(Json addr) {
+  Widget _addressRow(Json addr) {
     final isDefault = addr['isDefault'] == true;
     final fullAddress = [
       str(addr['streetLine']),
@@ -866,112 +875,80 @@ class _AddressBookPageState extends State<AddressBookPage> {
     ].where((s) => s.isNotEmpty).join(', ');
     final note = str(addr['deliveryNote']);
 
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: isDefault ? brand.withValues(alpha: .45) : const Color(0xfff1e8ea),
-          width: isDefault ? 1.2 : 0.8,
-        ),
-      ),
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Wrap(
             spacing: 8,
-            runSpacing: 6,
+            runSpacing: 4,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                decoration: BoxDecoration(
-                  color: const Color(0xfffdecef),
-                  borderRadius: BorderRadius.circular(99),
-                ),
-                child: Text(
-                  str(addr['label']).isEmpty ? 'Nhà riêng' : str(addr['label']),
-                  style: const TextStyle(
-                      fontSize: 11, fontWeight: FontWeight.w700, color: brand),
-                ),
+              Text(
+                str(addr['recipientName']),
+                style: const TextStyle(
+                    fontSize: 14.5,
+                    fontWeight: FontWeight.w700,
+                    color: _charcoal),
+              ),
+              Text(
+                str(addr['recipientPhone']),
+                style: const TextStyle(fontSize: 13.5, color: _subText),
               ),
               if (isDefault)
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
                   decoration: BoxDecoration(
-                    color: brand,
-                    borderRadius: BorderRadius.circular(99),
+                    border: Border.all(color: brand),
+                    borderRadius: BorderRadius.circular(4),
                   ),
                   child: const Text(
                     'Mặc định',
                     style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w700,
-                        color: Colors.white),
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w600,
+                        color: brand),
                   ),
                 ),
             ],
           ),
-          const SizedBox(height: 8),
-          Text(
-            '${str(addr['recipientName'])}  ·  ${str(addr['recipientPhone'])}',
-            style: const TextStyle(
-                fontSize: 14.5, fontWeight: FontWeight.w700, color: inkDark),
-          ),
           const SizedBox(height: 4),
           Text(
-            fullAddress,
-            style: const TextStyle(fontSize: 13, height: 1.35, color: inkMuted),
+            '${str(addr['label']).isEmpty ? 'Nhà riêng' : str(addr['label'])} · $fullAddress',
+            style: const TextStyle(fontSize: 13, height: 1.4, color: _subText),
           ),
           if (note.isNotEmpty) ...[
-            const SizedBox(height: 4),
-            Text(
-              'Ghi chú: $note',
-              style: const TextStyle(
-                  fontSize: 12, fontStyle: FontStyle.italic, color: inkMuted),
-            ),
+            const SizedBox(height: 3),
+            Text('Ghi chú: $note',
+                style: const TextStyle(fontSize: 12, color: _subText)),
           ],
-          const SizedBox(height: 10),
-          const Divider(height: 1, color: Color(0xfff3ecef)),
-          const SizedBox(height: 6),
+          const SizedBox(height: 8),
           Wrap(
-            spacing: 8,
+            spacing: 14,
             children: [
               if (!isDefault)
-                TextButton.icon(
-                  onPressed: () => _setDefault(addr),
-                  style: TextButton.styleFrom(
-                    foregroundColor: brand,
-                    padding: const EdgeInsets.symmetric(horizontal: 8),
-                    minimumSize: Size.zero,
-                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  ),
-                  icon: const Icon(Icons.check_circle_outline, size: 16),
-                  label: const Text('Đặt mặc định',
-                      style: TextStyle(fontSize: 12.5)),
+                GestureDetector(
+                  onTap: () => _setDefault(addr),
+                  child: const Text('Đặt mặc định',
+                      style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w600,
+                          color: brand)),
                 ),
-              TextButton.icon(
-                onPressed: () => _openEditor(existing: addr),
-                style: TextButton.styleFrom(
-                  foregroundColor: inkDark,
-                  padding: const EdgeInsets.symmetric(horizontal: 8),
-                  minimumSize: Size.zero,
-                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                ),
-                icon: const Icon(Icons.edit_outlined, size: 16),
-                label: const Text('Sửa', style: TextStyle(fontSize: 12.5)),
+              GestureDetector(
+                onTap: () => _openEditor(existing: addr),
+                child: const Text('Sửa',
+                    style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
+                        color: _charcoal)),
               ),
-              TextButton.icon(
-                onPressed: () => _delete(addr),
-                style: TextButton.styleFrom(
-                  foregroundColor: inkMuted,
-                  padding: const EdgeInsets.symmetric(horizontal: 8),
-                  minimumSize: Size.zero,
-                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                ),
-                icon: const Icon(Icons.delete_outline_rounded, size: 16),
-                label: const Text('Xóa', style: TextStyle(fontSize: 12.5)),
+              GestureDetector(
+                onTap: () => _delete(addr),
+                child: const Text('Xóa',
+                    style: TextStyle(fontSize: 12.5, color: _subText)),
               ),
             ],
           ),
@@ -1086,99 +1063,118 @@ class _AddressEditorSheetState extends State<_AddressEditorSheet> {
         .toList();
     return SafeArea(
       child: SingleChildScrollView(
-        padding: EdgeInsets.fromLTRB(20, 4, 20, 20 + bottomInset),
+        padding: EdgeInsets.fromLTRB(20, 18, 20, 20 + bottomInset),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(
-              widget.existing == null
-                  ? 'Thêm địa chỉ giao hàng'
-                  : 'Sửa địa chỉ giao hàng',
-              style: const TextStyle(
-                  fontSize: 18, fontWeight: FontWeight.w800, color: inkDark),
+            _sheetHeader(
+              context,
+              widget.existing == null ? 'Thêm địa chỉ mới' : 'Sửa địa chỉ',
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 14),
             Wrap(
               spacing: 8,
               children: [
-                for (final lbl in const ['Nhà riêng', 'Công ty', 'Nhà nội/ngoại'])
+                for (final lbl in const ['Nhà riêng', 'Công ty', 'Khác'])
                   ChoiceChip(
                     label: Text(lbl),
                     selected: _label == lbl,
-                    selectedColor: const Color(0xfffdecef),
+                    showCheckmark: false,
+                    backgroundColor: _fieldFill,
+                    selectedColor: _charcoal,
+                    side: BorderSide(
+                      color: _label == lbl ? _charcoal : _fieldBorder,
+                    ),
                     labelStyle: TextStyle(
-                      color: _label == lbl ? brand : inkDark,
+                      fontSize: 12.5,
+                      color: _label == lbl ? Colors.white : _charcoal,
                       fontWeight: FontWeight.w600,
                     ),
                     onSelected: (_) => setState(() => _label = lbl),
                   ),
               ],
             ),
+            const SizedBox(height: 14),
+            _labeledField(
+              label: 'Người nhận',
+              field: TextField(
+                key: const Key('addr-recipient-name'),
+                controller: _nameCtrl,
+                decoration: _cleanInput(hintText: 'Họ và tên người nhận'),
+              ),
+            ),
             const SizedBox(height: 12),
-            TextField(
-              key: const Key('addr-recipient-name'),
-              controller: _nameCtrl,
-              decoration: const InputDecoration(labelText: 'Tên người nhận'),
-            ),
-            const SizedBox(height: 10),
-            TextField(
-              key: const Key('addr-recipient-phone'),
-              controller: _phoneCtrl,
-              keyboardType: TextInputType.phone,
-              decoration:
-                  const InputDecoration(labelText: 'Số điện thoại người nhận'),
-            ),
-            const SizedBox(height: 10),
-            TextField(
-              key: const Key('addr-street-line'),
-              controller: _streetCtrl,
-              decoration: const InputDecoration(
-                labelText: 'Số nhà, tên đường',
-                hintText: 'Ví dụ: 35 Đường 22/8',
+            _labeledField(
+              label: 'Số điện thoại nhận hàng',
+              field: TextField(
+                key: const Key('addr-recipient-phone'),
+                controller: _phoneCtrl,
+                keyboardType: TextInputType.phone,
+                decoration: _cleanInput(hintText: '0906 500 104'),
               ),
             ),
-            const SizedBox(height: 10),
+            const SizedBox(height: 12),
+            _labeledField(
+              label: 'Số nhà, tên đường',
+              field: TextField(
+                key: const Key('addr-street-line'),
+                controller: _streetCtrl,
+                decoration: _cleanInput(hintText: 'Ví dụ: 35 Đường 22/8'),
+              ),
+            ),
+            const SizedBox(height: 12),
             if (zones.isNotEmpty) ...[
-              DropdownButtonFormField<String>(
-                value: zones.any((z) => str(z['id']) == _selectedZoneId)
-                    ? _selectedZoneId
-                    : null,
-                decoration: const InputDecoration(
-                    labelText: 'Chọn khu vực giao hàng (tùy chọn)'),
-                items: [
-                  for (final z in zones)
-                    DropdownMenuItem(
-                      value: str(z['id']),
-                      child: Text(str(z['name']), overflow: TextOverflow.ellipsis),
-                    ),
-                ],
-                onChanged: (val) {
-                  final zone =
-                      zones.where((z) => str(z['id']) == val).firstOrNull;
-                  setState(() {
-                    _selectedZoneId = val;
-                    if (zone != null) _wardCtrl.text = str(zone['name']);
-                  });
-                },
+              _labeledField(
+                label: 'Khu vực giao hàng',
+                field: DropdownButtonFormField<String>(
+                  value: zones.any((z) => str(z['id']) == _selectedZoneId)
+                      ? _selectedZoneId
+                      : null,
+                  decoration: _cleanInput(hintText: 'Chọn phường / xã'),
+                  items: [
+                    for (final z in zones)
+                      DropdownMenuItem(
+                        value: str(z['id']),
+                        child: Text(str(z['name']),
+                            overflow: TextOverflow.ellipsis),
+                      ),
+                  ],
+                  onChanged: (val) {
+                    final zone =
+                        zones.where((z) => str(z['id']) == val).firstOrNull;
+                    setState(() {
+                      _selectedZoneId = val;
+                      if (zone != null) _wardCtrl.text = str(zone['name']);
+                    });
+                  },
+                ),
               ),
-              const SizedBox(height: 10),
+              const SizedBox(height: 12),
             ],
-            TextField(
-              key: const Key('addr-ward-name'),
-              controller: _wardCtrl,
-              decoration: const InputDecoration(labelText: 'Phường / Xã'),
+            _labeledField(
+              label: 'Phường / Xã',
+              field: TextField(
+                key: const Key('addr-ward-name'),
+                controller: _wardCtrl,
+                decoration: _cleanInput(hintText: 'Phường Cam Linh'),
+              ),
             ),
-            const SizedBox(height: 10),
-            TextField(
-              controller: _districtCtrl,
-              decoration: const InputDecoration(labelText: 'Thành phố / Huyện'),
+            const SizedBox(height: 12),
+            _labeledField(
+              label: 'Thành phố / Huyện',
+              field: TextField(
+                controller: _districtCtrl,
+                decoration: _cleanInput(hintText: 'TP. Cam Ranh'),
+              ),
             ),
-            const SizedBox(height: 10),
-            TextField(
-              controller: _noteCtrl,
-              decoration: const InputDecoration(
-                  labelText: 'Ghi chú giao hàng (tùy chọn)'),
+            const SizedBox(height: 12),
+            _labeledField(
+              label: 'Ghi chú (không bắt buộc)',
+              field: TextField(
+                controller: _noteCtrl,
+                decoration: _cleanInput(hintText: 'Gọi trước khi giao…'),
+              ),
             ),
             const SizedBox(height: 6),
             SwitchListTile(
@@ -1187,27 +1183,26 @@ class _AddressEditorSheetState extends State<_AddressEditorSheet> {
               value: _isDefault,
               onChanged: _busy ? null : (v) => setState(() => _isDefault = v),
               title: const Text('Đặt làm địa chỉ mặc định',
-                  style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600)),
+                  style: TextStyle(fontSize: 13.5, color: _charcoal)),
             ),
             if (_error != null) ...[
               const SizedBox(height: 6),
-              Text(_error!,
-                  style: const TextStyle(
-                      fontSize: 13, color: brand, fontWeight: FontWeight.w600)),
+              Text(_error!, style: const TextStyle(fontSize: 13, color: brand)),
             ],
             const SizedBox(height: 12),
             FilledButton(
               key: const Key('addr-save-btn'),
               onPressed: _busy ? null : _save,
               style: FilledButton.styleFrom(
+                elevation: 0,
                 backgroundColor: brand,
                 foregroundColor: Colors.white,
                 minimumSize: const Size(double.infinity, 48),
                 shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14)),
+                    borderRadius: BorderRadius.circular(10)),
               ),
               child: Text(_busy ? 'Đang lưu…' : 'Lưu địa chỉ',
-                  style: const TextStyle(fontWeight: FontWeight.w700)),
+                  style: const TextStyle(fontWeight: FontWeight.w600)),
             ),
           ],
         ),
@@ -1242,8 +1237,9 @@ class LoyaltyPage extends StatelessWidget {
         final ledger = rows(loyalty['ledger']);
         final tierName =
             str(tier['name']).isEmpty ? 'Thành viên' : str(tier['name']);
-        final bonusRate =
-            tier['bonusRate'] is num ? (tier['bonusRate'] as num).toDouble() : 1.0;
+        final bonusRate = tier['bonusRate'] is num
+            ? (tier['bonusRate'] as num).toDouble()
+            : 1.0;
 
         final nextMinSpend = nextTier != null && nextTier['minSpend'] is num
             ? (nextTier['minSpend'] as num).toInt()
@@ -1253,12 +1249,16 @@ class LoyaltyPage extends StatelessWidget {
             : 1.0;
 
         return Scaffold(
-          backgroundColor: const Color(0xfffaf7f8),
+          backgroundColor: _bgBand,
           appBar: AppBar(
-            title: const Text('Tích điểm & Hạng thành viên',
-                style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
+            title: const Text('Điểm thành viên',
+                style: TextStyle(fontSize: 16.5, fontWeight: FontWeight.w700)),
             backgroundColor: Colors.white,
             surfaceTintColor: Colors.transparent,
+            bottom: const PreferredSize(
+              preferredSize: Size.fromHeight(1),
+              child: Divider(height: 1, color: _hairline),
+            ),
           ),
           body: !signedIn
               ? _guestLoyaltyView(context)
@@ -1266,25 +1266,10 @@ class LoyaltyPage extends StatelessWidget {
                   color: brand,
                   onRefresh: () => shop.refreshMember(),
                   child: ListView(
-                    padding: const EdgeInsets.fromLTRB(16, 14, 16, 28),
                     children: [
                       Container(
-                        padding: const EdgeInsets.all(18),
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(20),
-                          gradient: const LinearGradient(
-                            begin: Alignment.topLeft,
-                            end: Alignment.bottomRight,
-                            colors: [Color(0xffc8102e), Color(0xff8e0b22)],
-                          ),
-                          boxShadow: const [
-                            BoxShadow(
-                              color: Color(0x28c8102e),
-                              blurRadius: 16,
-                              offset: Offset(0, 6),
-                            ),
-                          ],
-                        ),
+                        color: Colors.white,
+                        padding: const EdgeInsets.fromLTRB(16, 18, 16, 18),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
@@ -1294,121 +1279,99 @@ class LoyaltyPage extends StatelessWidget {
                               spacing: 8,
                               runSpacing: 6,
                               children: [
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                      horizontal: 10, vertical: 4),
-                                  decoration: BoxDecoration(
-                                    color: Colors.white.withValues(alpha: .18),
-                                    borderRadius: BorderRadius.circular(99),
-                                  ),
-                                  child: Text(
-                                    'KONNI MEMBER · ${tierName.toUpperCase()}',
-                                    style: const TextStyle(
-                                      fontSize: 11,
-                                      fontWeight: FontWeight.w700,
-                                      color: Colors.white,
-                                      letterSpacing: 0.4,
-                                    ),
+                                Text(
+                                  tierName.toUpperCase(),
+                                  style: const TextStyle(
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w700,
+                                    letterSpacing: 0.6,
+                                    color: brand,
                                   ),
                                 ),
                                 Text(
-                                  'Hệ số x${bonusRate.toStringAsFixed(1)}',
+                                  'Hệ số tích điểm ×${bonusRate.toStringAsFixed(1)}',
                                   style: const TextStyle(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w600,
-                                    color: Color(0xffffd6de),
-                                  ),
+                                      fontSize: 12, color: _subText),
                                 ),
                               ],
                             ),
-                            const SizedBox(height: 16),
+                            const SizedBox(height: 8),
                             Text(
                               '$points điểm',
                               style: const TextStyle(
                                 fontSize: 30,
                                 fontWeight: FontWeight.w800,
-                                color: Colors.white,
+                                letterSpacing: -0.5,
+                                color: _charcoal,
                               ),
                             ),
                             const SizedBox(height: 2),
                             Text(
-                              'Giá trị quy đổi tương đương ${vnd(points * pointVal)}',
+                              'Tương đương ${vnd(points * pointVal)} khi đổi tại bước thanh toán',
                               style: const TextStyle(
-                                fontSize: 13,
-                                color: Color(0xffffe2e8),
-                              ),
+                                  fontSize: 13, color: _subText),
                             ),
-                            const SizedBox(height: 16),
+                            const SizedBox(height: 14),
                             ClipRRect(
                               borderRadius: BorderRadius.circular(99),
                               child: LinearProgressIndicator(
                                 value: progress,
-                                minHeight: 7,
-                                backgroundColor:
-                                    Colors.white.withValues(alpha: .22),
-                                valueColor: const AlwaysStoppedAnimation(
-                                    Color(0xffffd56b)),
+                                minHeight: 5,
+                                backgroundColor: _hairline,
+                                valueColor: const AlwaysStoppedAnimation(brand),
                               ),
                             ),
                             const SizedBox(height: 8),
                             Text(
                               nextTier != null
-                                  ? 'Chi tiêu tích lũy ${vnd(lifetimeSpent)} · Còn ${vnd((nextMinSpend - lifetimeSpent).clamp(0, nextMinSpend))} để lên ${str(nextTier['name'])}'
+                                  ? 'Đã chi tiêu ${vnd(lifetimeSpent)} · Còn ${vnd((nextMinSpend - lifetimeSpent).clamp(0, nextMinSpend))} để đạt ${str(nextTier['name'])}'
                                   : 'Bạn đang ở hạng cao nhất (${vnd(lifetimeSpent)})',
                               style: const TextStyle(
-                                fontSize: 12,
-                                color: Color(0xffffe9ee),
-                              ),
+                                  fontSize: 12, color: _subText),
                             ),
                           ],
                         ),
                       ),
-                      const SizedBox(height: 18),
-                      const Text(
-                        'Lịch sử tích & đổi điểm',
-                        style: TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w800,
-                            color: inkDark),
-                      ),
-                      const SizedBox(height: 10),
-                      if (ledger.isEmpty)
-                        Container(
-                          padding: const EdgeInsets.all(20),
-                          decoration: BoxDecoration(
-                            color: Colors.white,
-                            borderRadius: BorderRadius.circular(16),
-                            border: Border.all(color: const Color(0xfff1e8ea)),
-                          ),
-                          child: const Text(
-                            'Chưa có giao dịch điểm nào. Điểm sẽ được cộng tự động khi đơn hàng hoàn tất.',
-                            style: TextStyle(fontSize: 13, color: inkMuted),
-                          ),
-                        )
-                      else
-                        Material(
-                          color: Colors.white,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(16),
-                            side: const BorderSide(color: Color(0xfff1e8ea)),
-                          ),
-                          clipBehavior: Clip.antiAlias,
-                          child: Column(
-                            children: [
+                      const SizedBox(height: 8),
+                      Material(
+                        color: Colors.white,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Padding(
+                              padding: EdgeInsets.fromLTRB(16, 14, 16, 6),
+                              child: Text(
+                                'Lịch sử điểm',
+                                style: TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w700,
+                                    color: _subText),
+                              ),
+                            ),
+                            if (ledger.isEmpty)
+                              const Padding(
+                                padding: EdgeInsets.fromLTRB(16, 8, 16, 20),
+                                child: Text(
+                                  'Chưa có giao dịch điểm nào.',
+                                  style:
+                                      TextStyle(fontSize: 13, color: _subText),
+                                ),
+                              )
+                            else
                               for (var i = 0; i < ledger.length; i++) ...[
                                 if (i > 0)
                                   const Divider(
                                       height: 1,
                                       indent: 16,
                                       endIndent: 16,
-                                      color: Color(0xfff3ecef)),
+                                      color: _hairline),
                                 _ledgerRow(ledger[i]),
                               ],
-                            ],
-                          ),
+                          ],
                         ),
-                      const SizedBox(height: 18),
-                      _tiersInfoCard(),
+                      ),
+                      const SizedBox(height: 8),
+                      _tiersSection(),
                     ],
                   ),
                 ),
@@ -1419,169 +1382,101 @@ class LoyaltyPage extends StatelessWidget {
 
   Widget _guestLoyaltyView(BuildContext context) {
     return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 14, 16, 28),
       children: [
         Container(
-          padding: const EdgeInsets.all(18),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(20),
-            gradient: const LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [Color(0xffc8102e), Color(0xff8e0b22)],
-            ),
-            boxShadow: const [
-              BoxShadow(
-                color: Color(0x24c8102e),
-                blurRadius: 14,
-                offset: Offset(0, 5),
-              ),
-            ],
-          ),
+          color: Colors.white,
+          padding: const EdgeInsets.fromLTRB(16, 20, 16, 20),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: .18),
-                  borderRadius: BorderRadius.circular(99),
-                ),
-                child: const Text(
-                  'KONNI MEMBER · QUÀ THÀNH VIÊN MỚI',
-                  style: TextStyle(
-                    fontSize: 10.5,
-                    fontWeight: FontWeight.w700,
-                    color: Colors.white,
-                    letterSpacing: 0.4,
-                  ),
+              const Text(
+                'KONNI MEMBER',
+                style: TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 0.8,
+                  color: brand,
                 ),
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 6),
               const Text(
-                'Nhận ngay +50 điểm chào mừng',
+                'Tặng +50 điểm khi đăng nhập lần đầu',
                 style: TextStyle(
-                  fontSize: 20,
-                  fontWeight: FontWeight.w800,
-                  color: Colors.white,
+                  fontSize: 18,
+                  fontWeight: FontWeight.w700,
+                  color: _charcoal,
                 ),
               ),
               const SizedBox(height: 4),
               const Text(
-                '1 điểm = 1.000 ₫ · Trừ trực tiếp khi thanh toán đơn hàng nội địa Nhật & Mẹ Bé.',
-                style: TextStyle(
-                    fontSize: 12.5, height: 1.4, color: Color(0xffffe2e8)),
+                'Quy đổi 1 điểm = 1.000 ₫, trừ trực tiếp vào đơn hàng tiếp theo.',
+                style: TextStyle(fontSize: 13, height: 1.4, color: _subText),
               ),
-              const SizedBox(height: 14),
-              SizedBox(
-                width: double.infinity,
-                child: FilledButton(
-                  onPressed: () => showPhoneAuthSheet(context, shop),
-                  style: FilledButton.styleFrom(
-                    backgroundColor: Colors.white,
-                    foregroundColor: brand,
-                    minimumSize: const Size(0, 44),
-                    shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12)),
-                  ),
-                  child: const Text('Đăng nhập nhận +50 điểm',
-                      style: TextStyle(fontWeight: FontWeight.w800)),
+              const SizedBox(height: 16),
+              FilledButton(
+                onPressed: () => showPhoneAuthSheet(context, shop),
+                style: FilledButton.styleFrom(
+                  elevation: 0,
+                  backgroundColor: brand,
+                  foregroundColor: Colors.white,
+                  minimumSize: const Size(double.infinity, 46),
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10)),
                 ),
+                child: const Text('Đăng nhập bằng SĐT',
+                    style: TextStyle(fontWeight: FontWeight.w600)),
               ),
             ],
           ),
         ),
-        const SizedBox(height: 16),
-        _tiersInfoCard(),
-        const SizedBox(height: 16),
-        Container(
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: const Color(0xfff1e8ea)),
-          ),
-          child: const Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Cách tích & đổi điểm',
-                style: TextStyle(
-                    fontSize: 15, fontWeight: FontWeight.w800, color: inkDark),
-              ),
-              SizedBox(height: 10),
-              _LoyaltyStepRow('1', 'Đăng nhập SĐT',
-                  'Xác thực 1 lần để nhận ngay +50 điểm chào mừng.'),
-              SizedBox(height: 8),
-              _LoyaltyStepRow('2', 'Tích điểm tự động',
-                  'Cộng điểm sau mỗi đơn hoàn tất theo hệ số hạng thành viên.'),
-              SizedBox(height: 8),
-              _LoyaltyStepRow('3', 'Đổi điểm giảm tiền',
-                  'Quy đổi 1 điểm = 1.000 ₫ ngay tại màn hình thanh toán.'),
-            ],
-          ),
-        ),
+        const SizedBox(height: 8),
+        _tiersSection(),
       ],
     );
   }
 
-  Widget _tiersInfoCard() {
+  Widget _tiersSection() {
     const tiers = [
-      ('Thành viên', 'Từ 0 ₫', '×1.0 điểm', Color(0xfffdecef), brand),
-      ('Hạng Bạc', 'Từ 2.000.000 ₫', '×1.2 điểm', Color(0xfff1f3f6), Color(0xff526071)),
-      ('Hạng Vàng', 'Từ 5.000.000 ₫', '×1.5 điểm', Color(0xfffff6e0), Color(0xffa66f00)),
-      ('Kim Cương', 'Từ 15.000.000 ₫', '×2.0 điểm', Color(0xffedf4ff), Color(0xff1c57b8)),
+      ('Thành viên', 'Chi tiêu từ 0 ₫', '×1.0'),
+      ('Hạng Bạc', 'Chi tiêu từ 2.000.000 ₫', '×1.2'),
+      ('Hạng Vàng', 'Chi tiêu từ 5.000.000 ₫', '×1.5'),
+      ('Kim Cương', 'Chi tiêu từ 15.000.000 ₫', '×2.0'),
     ];
     return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: const Color(0xfff1e8ea)),
-      ),
+      color: Colors.white,
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const Text(
-            '4 hạng thành viên Konni Mart',
+            'Hạng thành viên & hệ số tích điểm',
             style: TextStyle(
-                fontSize: 15, fontWeight: FontWeight.w800, color: inkDark),
+                fontSize: 13, fontWeight: FontWeight.w700, color: _subText),
           ),
           const SizedBox(height: 10),
           for (var i = 0; i < tiers.length; i++) ...[
-            if (i > 0) const Divider(height: 14, color: Color(0xfff4ecee)),
+            if (i > 0) const Divider(height: 16, color: _hairline),
             Row(
               children: [
-                Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: tiers[i].$4,
-                    borderRadius: BorderRadius.circular(99),
-                  ),
-                  child: Text(
-                    tiers[i].$1,
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w700,
-                      color: tiers[i].$5,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 10),
                 Expanded(
-                  child: Text(
-                    tiers[i].$2,
-                    style: const TextStyle(fontSize: 12.5, color: inkMuted),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(tiers[i].$1,
+                          style: const TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w600,
+                              color: _charcoal)),
+                      Text(tiers[i].$2,
+                          style:
+                              const TextStyle(fontSize: 12, color: _subText)),
+                    ],
                   ),
                 ),
                 Text(
                   tiers[i].$3,
                   style: const TextStyle(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w700,
-                      color: inkDark),
+                      fontSize: 14, fontWeight: FontWeight.w700, color: brand),
                 ),
               ],
             ),
@@ -1600,82 +1495,24 @@ class LoyaltyPage extends StatelessWidget {
         ? (positive ? 'Cộng điểm đơn hàng' : 'Đổi điểm thanh toán')
         : str(entry['reason']);
     return ListTile(
-      leading: Container(
-        width: 36,
-        height: 36,
-        decoration: BoxDecoration(
-          color: positive ? const Color(0xffe9f7f0) : const Color(0xfffdecef),
-          shape: BoxShape.circle,
-        ),
-        child: Icon(
-          positive ? Icons.add_rounded : Icons.remove_rounded,
-          color: positive ? const Color(0xff249e6b) : brand,
-          size: 20,
-        ),
-      ),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
       title: Text(reason,
           style: const TextStyle(
-              fontSize: 13.5, fontWeight: FontWeight.w600, color: inkDark)),
+              fontSize: 13.5, fontWeight: FontWeight.w500, color: _charcoal)),
       subtitle: str(entry['orderId']).isNotEmpty
           ? Text('Đơn ${str(entry['orderId'])}',
-              style: const TextStyle(fontSize: 12, color: inkMuted))
+              style: const TextStyle(fontSize: 12, color: _subText))
           : null,
       trailing: Text(
-        '${positive ? '+' : ''}$delta điểm',
+        '${positive ? '+' : ''}$delta',
         style: TextStyle(
-          fontSize: 13.5,
-          fontWeight: FontWeight.w800,
-          color: positive ? const Color(0xff249e6b) : brand,
+          fontSize: 14,
+          fontWeight: FontWeight.w700,
+          color: positive ? const Color(0xff1f8a5b) : brand,
         ),
       ),
     );
   }
-}
-
-class _LoyaltyStepRow extends StatelessWidget {
-  const _LoyaltyStepRow(this.step, this.title, this.desc);
-  final String step;
-  final String title;
-  final String desc;
-
-  @override
-  Widget build(BuildContext context) => Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(
-            width: 24,
-            height: 24,
-            decoration: const BoxDecoration(
-              color: Color(0xfffdecef),
-              shape: BoxShape.circle,
-            ),
-            child: Center(
-              child: Text(
-                step,
-                style: const TextStyle(
-                    fontSize: 12, fontWeight: FontWeight.w800, color: brand),
-              ),
-            ),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(title,
-                    style: const TextStyle(
-                        fontSize: 13.5,
-                        fontWeight: FontWeight.w700,
-                        color: inkDark)),
-                const SizedBox(height: 1),
-                Text(desc,
-                    style: const TextStyle(
-                        fontSize: 12.5, height: 1.35, color: inkMuted)),
-              ],
-            ),
-          ),
-        ],
-      );
 }
 
 class PromotionsPage extends StatelessWidget {
@@ -1686,28 +1523,32 @@ class PromotionsPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final promos = shop.catalog?.promotions ?? const <Json>[];
     return Scaffold(
-      backgroundColor: const Color(0xfffaf7f8),
+      backgroundColor: _bgBand,
       appBar: AppBar(
         title: const Text('Ưu đãi & Mã giảm giá',
-            style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
+            style: TextStyle(fontSize: 16.5, fontWeight: FontWeight.w700)),
         backgroundColor: Colors.white,
         surfaceTintColor: Colors.transparent,
+        bottom: const PreferredSize(
+          preferredSize: Size.fromHeight(1),
+          child: Divider(height: 1, color: _hairline),
+        ),
       ),
       body: promos.isEmpty
           ? const Center(
               child: Padding(
                 padding: EdgeInsets.all(24),
                 child: Text(
-                  'Hiện chưa có mã giảm giá nào đang mở. Hãy quay lại sau nhé!',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(fontSize: 14, color: inkMuted),
+                  'Hiện chưa có mã giảm giá nào.',
+                  style: TextStyle(fontSize: 14, color: _subText),
                 ),
               ),
             )
           : ListView.separated(
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.symmetric(vertical: 8),
               itemCount: promos.length,
-              separatorBuilder: (_, __) => const SizedBox(height: 10),
+              separatorBuilder: (_, __) =>
+                  const Divider(height: 1, color: _hairline),
               itemBuilder: (context, index) {
                 final promo = promos[index];
                 final code = str(promo['code']);
@@ -1715,81 +1556,67 @@ class PromotionsPage extends StatelessWidget {
                     ? 'Ưu đãi Konni Mart'
                     : str(promo['name']);
                 final desc = str(promo['description']);
-                final applied =
-                    code.isNotEmpty && shop.coupon.toUpperCase() == code.toUpperCase();
+                final applied = code.isNotEmpty &&
+                    shop.coupon.toUpperCase() == code.toUpperCase();
                 return Container(
-                  padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(
-                      color: applied ? brand : const Color(0xfff1e8ea),
-                    ),
-                  ),
+                  color: Colors.white,
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
                   child: Row(
                     children: [
-                      Container(
-                        width: 46,
-                        height: 46,
-                        decoration: BoxDecoration(
-                          color: const Color(0xfffdecef),
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: const Icon(Icons.confirmation_number_outlined,
-                            color: brand, size: 24),
-                      ),
-                      const SizedBox(width: 12),
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(name,
                                 style: const TextStyle(
-                                    fontSize: 14.5,
-                                    fontWeight: FontWeight.w700,
-                                    color: inkDark)),
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w600,
+                                    color: _charcoal)),
                             if (code.isNotEmpty) ...[
-                              const SizedBox(height: 3),
-                              Text('Mã: $code',
+                              const SizedBox(height: 2),
+                              Text(code,
                                   style: const TextStyle(
                                       fontSize: 12.5,
                                       fontWeight: FontWeight.w700,
                                       color: brand)),
                             ],
                             if (desc.isNotEmpty) ...[
-                              const SizedBox(height: 3),
+                              const SizedBox(height: 2),
                               Text(desc,
                                   style: const TextStyle(
-                                      fontSize: 12, color: inkMuted)),
+                                      fontSize: 12, color: _subText)),
                             ],
                           ],
                         ),
                       ),
                       if (code.isNotEmpty) ...[
-                        const SizedBox(width: 8),
-                        FilledButton.tonal(
+                        const SizedBox(width: 12),
+                        OutlinedButton(
                           onPressed: () async {
                             await shop.setCoupon(code);
                             await Clipboard.setData(ClipboardData(text: code));
                             if (context.mounted) {
                               ScaffoldMessenger.of(context).showSnackBar(
                                 SnackBar(
-                                    content: Text(
-                                        'Đã áp dụng & sao chép mã $code vào giỏ hàng.')),
+                                    content: Text('Đã áp dụng mã $code.')),
                               );
                             }
                           },
-                          style: FilledButton.styleFrom(
+                          style: OutlinedButton.styleFrom(
                             backgroundColor:
-                                applied ? brand : const Color(0xfffdecef),
+                                applied ? brand : Colors.transparent,
                             foregroundColor: applied ? Colors.white : brand,
+                            side: const BorderSide(color: brand),
                             padding: const EdgeInsets.symmetric(
                                 horizontal: 12, vertical: 8),
                             minimumSize: Size.zero,
+                            shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(8)),
                           ),
                           child: Text(applied ? 'Đang dùng' : 'Dùng mã',
                               style: const TextStyle(
-                                  fontSize: 12.5, fontWeight: FontWeight.w700)),
+                                  fontSize: 12.5, fontWeight: FontWeight.w600)),
                         ),
                       ],
                     ],
