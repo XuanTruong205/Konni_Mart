@@ -461,6 +461,35 @@ List<Product> smartCrossSellProducts(
       .join(' ')
       .toLowerCase();
 
+  // 1. Prioritize Admin-configured cross-sell rules from /api/v1/catalog
+  final prioritized = <Product>[];
+  final addedIds = <String>{...excluded};
+  final adminRules = shop.catalog?.crossSellRules ?? const <Json>[];
+  for (final rule in adminRules) {
+    final anchorProdId = str(rule['anchorProductId'] ?? rule['anchor_product_id']);
+    final rawKeywords = rule['anchorKeywords'] ?? rule['anchor_keywords'];
+    final keywords = rawKeywords is List
+        ? rawKeywords.map((e) => str(e).trim().toLowerCase()).where((e) => e.isNotEmpty).toList()
+        : const <String>[];
+    final matchesAnchor =
+        (anchorProdId.isNotEmpty && anchorList.any((a) => a.id == anchorProdId)) ||
+        (keywords.isNotEmpty && keywords.any((kw) => combinedText.contains(kw)));
+    if (!matchesAnchor) continue;
+    final rawSuggested = rule['suggestedProductIds'] ?? rule['suggested_product_ids'];
+    if (rawSuggested is List) {
+      for (final rawId in rawSuggested) {
+        final pid = str(rawId);
+        if (pid.isEmpty || addedIds.contains(pid)) continue;
+        final prod = shop.product(pid);
+        if (prod != null && prod.stock > 0 && prod.purchasable) {
+          prioritized.add(prod);
+          addedIds.add(pid);
+          if (prioritized.length >= limit) return prioritized;
+        }
+      }
+    }
+  }
+
   final targetKeywords = <String>[];
   if (combinedText.contains('sữa') ||
       combinedText.contains('meiji') ||
@@ -525,7 +554,7 @@ List<Product> smartCrossSellProducts(
       .where((p) =>
           p.stock > 0 &&
           p.purchasable &&
-          !excluded.contains(p.id) &&
+          !addedIds.contains(p.id) &&
           (p.groupId.isEmpty || !anchorGroups.contains(p.groupId)))
       .toList();
 
@@ -548,7 +577,7 @@ List<Product> smartCrossSellProducts(
   }
 
   candidates.sort((a, b) => scoreOf(b).compareTo(scoreOf(a)));
-  return candidates.take(limit).toList();
+  return [...prioritized, ...candidates].take(limit).toList();
 }
 
 /// Japanese Minimalist horizontal cross-sell strip ("Mua kèm deal sốc / Thường mua cùng nhau").

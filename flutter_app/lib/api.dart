@@ -571,6 +571,7 @@ class Catalog {
                 })
             .toList(),
         promotions = rows(json['promotions']),
+        crossSellRules = rows(json['crossSellRules']),
         cms = object(object(json['cms'])['content_json'] ?? json['storefront']),
         delivery = object(json['delivery']),
         orderRequestContractVersion =
@@ -587,7 +588,7 @@ class Catalog {
         hasBrowsePagination =
             object(json['catalogPagination'])['supported'] == true;
   final List<Product> products;
-  final List<Json> categories, promotions, deliveryZones;
+  final List<Json> categories, promotions, crossSellRules, deliveryZones;
   final Json cms, delivery;
   final int orderRequestContractVersion;
   final List<String> areas;
