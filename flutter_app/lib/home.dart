@@ -1,3 +1,4 @@
+// Material remains available through the Flutter SDK for older toolchains.
 // ignore_for_file: deprecated_member_use
 import 'dart:async';
 import 'dart:convert';
@@ -6,6 +7,8 @@ import 'package:flutter/material.dart';
 
 import 'api.dart';
 import 'catalog.dart';
+import 'home_sections.dart';
+import 'main.dart' show PolicyPage;
 import 'orders.dart';
 import 'purchase_ui.dart';
 import 'shop.dart';
@@ -120,6 +123,69 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
+  void _openBrandSearch(String brandName) async {
+    await showSearch<void>(
+      maintainState: true,
+      context: context,
+      delegate: ProductSearch(shop, initialQuery: brandName),
+    );
+    shop.rememberSearchQuery(shop.lastSearchQuery);
+  }
+
+  void _openPolicies() {
+    Navigator.push<void>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => PolicyPage(future: shop.api.request('/policies')),
+      ),
+    );
+  }
+
+  List<Product> _bestSellers(List<Product> stocked, List<Product> discounts) {
+    final nonDiscounted = stocked
+        .where((p) => !discounts.any((d) => d.id == p.id))
+        .toList();
+    final pool = nonDiscounted.length >= 6 ? nonDiscounted : stocked;
+    final scored = [...pool]..sort((a, b) {
+        final aTagged = a.tags.any((t) =>
+            t.toLowerCase().contains('ban-chay') ||
+            t.toLowerCase().contains('bestseller') ||
+            t.toLowerCase() == 'hot');
+        final bTagged = b.tags.any((t) =>
+            t.toLowerCase().contains('ban-chay') ||
+            t.toLowerCase().contains('bestseller') ||
+            t.toLowerCase() == 'hot');
+        if (aTagged != bTagged) return aTagged ? -1 : 1;
+        final countCmp = b.ratingCount.compareTo(a.ratingCount);
+        if (countCmp != 0) return countCmp;
+        return b.ratingAvg.compareTo(a.ratingAvg);
+      });
+    // Diversify one lead SKU per category first so adjacent cards aren't identical variants.
+    final diversified = <Product>[];
+    final seenGroups = <String>{};
+    for (final p in scored) {
+      final key = p.groupId.isNotEmpty ? p.groupId : p.id;
+      if (seenGroups.add(key)) diversified.add(p);
+    }
+    for (final p in scored) {
+      if (!diversified.any((d) => d.id == p.id)) diversified.add(p);
+    }
+    return diversified.take(8).toList();
+  }
+
+  List<Product> _newArrivals(List<Product> stocked, List<Product> best) {
+    final tagged = stocked.where((p) =>
+        p.tags.any((t) => t.toLowerCase() == 'moi' || t.toLowerCase() == 'new'));
+    final notInBest = stocked.reversed.where((p) => !best.any((b) => b.id == p.id));
+    final ordered = <Product>[];
+    final seen = <String>{};
+    for (final p in [...tagged, ...notInBest, ...stocked.reversed]) {
+      if (seen.add(p.id)) ordered.add(p);
+      if (ordered.length >= 8) break;
+    }
+    return ordered;
+  }
+
   @override
   Widget build(BuildContext context) {
     final catalog = shop.catalog;
@@ -129,10 +195,11 @@ class _HomePageState extends State<HomePage> {
           child: CustomScrollView(
             physics: const AlwaysScrollableScrollPhysics(),
             slivers: [
-              SliverToBoxAdapter(
-                  child: Padding(
-                      padding: const EdgeInsets.all(16),
-                      child: PendingOrderCard(shop: shop))),
+              if (shop.pending != null || shop.unavailablePending != null)
+                SliverToBoxAdapter(
+                    child: Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+                        child: PendingOrderCard(shop: shop))),
               SliverFillRemaining(
                   hasScrollBody: false, child: CatalogAvailability(shop: shop)),
             ],
@@ -144,20 +211,113 @@ class _HomePageState extends State<HomePage> {
     }
     final cms = _displayedCms!;
     final cmsChanged = jsonEncode(cms) != jsonEncode(catalog.cms);
-    final discounts = shop.products
-        .where((product) =>
-            product.stock > 0 && product.originalPrice > product.price)
-        .take(4)
+
+    final sectionsList = cms['sections'] is List && (cms['sections'] as List).isNotEmpty
+        ? (rows(cms['sections'])
+          ..sort((a, b) => integer(a['order']).compareTo(integer(b['order']))))
+        : null;
+    final blocksList = cms['blocks'] is List ? rows(cms['blocks']) : null;
+    bool blockVisible(String id) {
+      if (sectionsList != null) {
+        final secId = switch (id) {
+          'hero' => 'banners',
+          'sale' => 'flash_sale',
+          'benefits' => 'store_info',
+          _ => id,
+        };
+        final match = sectionsList.where((s) => str(s['id']) == secId).firstOrNull;
+        if (match != null) return match['visible'] != false;
+      }
+      if (blocksList == null) return true;
+      return blocksList.any((b) => b['id'] == id && b['visible'] == true);
+    }
+
+    int sectionLimit(String secId, int fallback) {
+      final match = sectionsList?.where((s) => str(s['id']) == secId).firstOrNull;
+      final lim = integer(match?['limit']);
+      return lim > 0 ? lim : fallback;
+    }
+
+    String sectionTitle(String secId, String fallback) {
+      final match = sectionsList?.where((s) => str(s['id']) == secId).firstOrNull;
+      final t = str(match?['title']).trim();
+      return t.isNotEmpty ? t : fallback;
+    }
+
+    final showHeaderSearch = sectionsList == null ||
+        (sectionsList
+                .where((s) => str(s['id']) == 'header_search')
+                .firstOrNull?['visible'] !=
+            false);
+
+    final stocked = shop.products
+        .where((product) => product.stock > 0 && product.purchasable)
         .toList();
-    final featuredIds = cms['featuredProductIds'];
-    final featured = (featuredIds is List && featuredIds.isNotEmpty
-            ? featuredIds.map(str).map(shop.product).whereType<Product>()
-            : shop.products)
+    final discounts = stocked
+        .where((product) => product.originalPrice > product.price)
+        .take(sectionLimit('flash_sale', 8))
+        .toList();
+
+    final productGroups = object(cms['productGroups']);
+    List<Product> resolveGroup(String groupKey, List<Product> fallback) {
+      final cfg = object(productGroups[groupKey]);
+      final ids = cfg['productIds'];
+      final limit = integer(cfg['limit']) > 0
+          ? integer(cfg['limit'])
+          : sectionLimit(groupKey, 8);
+      if (ids is List && ids.isNotEmpty) {
+        final picked = ids
+            .map(str)
+            .map(shop.product)
+            .whereType<Product>()
+            .where((p) => p.stock > 0 && p.purchasable)
+            .take(limit)
+            .toList();
+        if (picked.isNotEmpty) return picked;
+      }
+      return fallback.take(limit).toList();
+    }
+
+    final featuredGroupCfg = object(productGroups['featured']);
+    final featuredGroupIds = featuredGroupCfg['productIds'];
+    final featuredIds = featuredGroupIds is List && featuredGroupIds.isNotEmpty
+        ? featuredGroupIds
+        : cms['featuredProductIds'];
+    final explicitFeatured = featuredIds is List && featuredIds.isNotEmpty
+        ? featuredIds.map(str).map(shop.product).whereType<Product>().toList()
+        : shop.products;
+    var featured = explicitFeatured
         .where((product) =>
             product.stock > 0 &&
             !discounts.any((item) => item.id == product.id))
-        .take(4)
+        .take(sectionLimit('featured', 8))
         .toList();
+    if (featured.isEmpty && explicitFeatured.isNotEmpty) {
+      featured = explicitFeatured
+          .where((p) => p.stock > 0)
+          .take(sectionLimit('featured', 8))
+          .toList();
+    }
+    if (featured.isEmpty && shop.products.isNotEmpty) {
+      featured = shop.products.take(4).toList();
+    }
+
+    final bestSellers = stocked.length >= 3
+        ? resolveGroup('best_sellers', _bestSellers(stocked, discounts))
+        : resolveGroup('best_sellers', const []);
+    final newArrivals = stocked.length >= 3
+        ? resolveGroup('new_arrivals', _newArrivals(stocked, bestSellers))
+        : resolveGroup('new_arrivals', const []);
+
+    final favoritesGroup = object(productGroups['favorites']);
+    final recommendedGroup = object(productGroups['recommended']);
+    final favoritesList = favoritesGroup['visible'] == true
+        ? resolveGroup('favorites', const [])
+        : const <Product>[];
+    final recommendedList = recommendedGroup['visible'] == true
+        ? resolveGroup('recommended', const [])
+        : const <Product>[];
+
     final activeOrders =
         shop.recentOrders.where((order) => !orderIsClosed(order)).toList();
     final latest = shop.lastOrder;
@@ -179,21 +339,137 @@ class _HomePageState extends State<HomePage> {
         .map(shop.product)
         .whereType<Product>()
         .where((product) => product.stock > 0)
-        .take(4)
+        .take(8)
         .toList();
-    final blocks = cms['blocks'] is List
-        ? rows(cms['blocks'])
-        : <Json>[
-            {'id': 'categories', 'visible': true, 'order': 0},
-            {'id': 'sale', 'visible': true, 'order': 1},
-            {'id': 'featured', 'visible': true, 'order': 2},
-            {'id': 'hero', 'visible': true, 'order': 3},
-            {'id': 'benefits', 'visible': true, 'order': 4},
-          ];
-    blocks.sort((a, b) => integer(a['order']).compareTo(integer(b['order'])));
+
     final banners = rows(cms['banners'])
         .where((banner) => banner['active'] == true)
         .toList();
+
+    final showHero = blockVisible('hero') &&
+        (banners.isNotEmpty ||
+            str(cms['heroEyebrow']).isNotEmpty ||
+            str(cms['heroTitle']).isNotEmpty ||
+            str(cms['heroSubtitle']).isNotEmpty);
+
+    List<Widget> buildOrderedSections() {
+      final orderIds = sectionsList != null
+          ? sectionsList
+              .where((s) => s['visible'] != false)
+              .map((s) => str(s['id']))
+              .toList()
+          : const [
+              'banners',
+              'categories',
+              'flash_sale',
+              'best_sellers',
+              'new_arrivals',
+              'featured',
+              'brands',
+            ];
+
+      final out = <Widget>[];
+      for (final id in orderIds) {
+        switch (id) {
+          case 'banners':
+            if (showHero) {
+              out.add(HomeBannerCarousel(
+                banners: banners,
+                heroEyebrow: str(cms['heroEyebrow']),
+                heroTitle: str(cms['heroTitle']),
+                heroSubtitle: str(cms['heroSubtitle']),
+                onOpenBanner: _openBanner,
+                onBrowseAll: () => widget.onBrowse(),
+              ));
+              out.add(const SizedBox(height: 12));
+            }
+            break;
+          case 'categories':
+            if (blockVisible('categories')) {
+              out.add(HomeCategoryGrid(
+                shop: shop,
+                cms: cms,
+                onBrowse: widget.onBrowse,
+              ));
+              out.add(const SizedBox(height: 10));
+            }
+            break;
+          case 'flash_sale':
+            if (blockVisible('sale') && discounts.isNotEmpty) {
+              out.add(FlashSaleSection(
+                shop: shop,
+                title: sectionTitle('flash_sale', 'Flash Sale'),
+                products: discounts,
+                onSeeAll: () => widget.onBrowse(offers: true),
+              ));
+              out.add(const SizedBox(height: 8));
+            }
+            if (blockVisible('sale') && catalog.promotions.isNotEmpty) {
+              out.add(Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: HomePromotions(shop: shop),
+              ));
+            }
+            break;
+          case 'best_sellers':
+            final cfg = object(productGroups['best_sellers']);
+            if (cfg['visible'] != false && bestSellers.isNotEmpty) {
+              out.add(HorizontalProductShelf(
+                title: str(cfg['title']).trim().isNotEmpty
+                    ? str(cfg['title']).trim()
+                    : sectionTitle('best_sellers', 'Sản phẩm bán chạy'),
+                icon: Icons.local_fire_department_rounded,
+                products: bestSellers,
+                shop: shop,
+                onSeeAll: () => widget.onBrowse(),
+              ));
+            }
+            break;
+          case 'new_arrivals':
+            final cfg = object(productGroups['new_arrivals']);
+            if (cfg['visible'] != false && newArrivals.isNotEmpty) {
+              out.add(HorizontalProductShelf(
+                title: str(cfg['title']).trim().isNotEmpty
+                    ? str(cfg['title']).trim()
+                    : sectionTitle('new_arrivals', 'Hàng mới về'),
+                icon: Icons.auto_awesome_rounded,
+                products: newArrivals,
+                shop: shop,
+                badgeText: 'Mới',
+                onSeeAll: () => widget.onBrowse(),
+              ));
+            }
+            break;
+          case 'featured':
+            if (blockVisible('featured') && featured.isNotEmpty) {
+              out.add(SectionHeading(
+                featuredIds is List && featuredIds.isEmpty
+                    ? 'Sản phẩm tại cửa hàng'
+                    : sectionTitle('featured', 'Sản phẩm nổi bật'),
+                icon: Icons.recommend_outlined,
+                badge: featuredIds is List && featuredIds.isEmpty
+                    ? null
+                    : 'Konni lựa chọn',
+                action: () => widget.onBrowse(),
+              ));
+              out.add(ProductGrid(products: featured, shop: shop));
+            }
+            break;
+          case 'brands':
+            if (shop.products.isNotEmpty) {
+              out.add(FeaturedBrandsSection(
+                products: shop.products,
+                cms: cms,
+                title: sectionTitle('brands', 'Thương hiệu Nhật Bản'),
+                onSelectBrand: _openBrandSearch,
+              ));
+            }
+            break;
+        }
+      }
+      return out;
+    }
+
     return Stack(children: [
       Positioned.fill(
           child: RefreshIndicator(
@@ -203,211 +479,148 @@ class _HomePageState extends State<HomePage> {
           controller: _scroll,
           physics: const AlwaysScrollableScrollPhysics(),
           slivers: [
-            SliverToBoxAdapter(child: HomeDeliveryArea(shop: shop)),
-            SliverAppBar(
-              primary: false,
-              automaticallyImplyLeading: false,
-              pinned: true,
-              toolbarHeight: 64,
-              titleSpacing: 16,
-              backgroundColor: cream,
-              surfaceTintColor: Colors.transparent,
-              title: BrowseSearch(
-                  shop: shop, label: 'Tìm tên, thương hiệu hoặc quy cách'),
-            ),
-            SliverPadding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-              sliver: SliverList.list(children: [
-                PendingOrderCard(shop: shop),
-                if (shop.pending == null &&
-                    shop.unavailablePending == null &&
-                    activeOrders.isNotEmpty)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 12),
-                    child: PurchasePanel(
-                      color: purchaseTint,
-                      padding: EdgeInsets.zero,
-                      child: ListTile(
-                        leading: const Icon(Icons.local_shipping_outlined,
-                            color: brand, size: 22),
-                        title: Text(orderStatus(activeOrders.first),
-                            style: const TextStyle(
-                                fontSize: 15, fontWeight: FontWeight.w600)),
-                        subtitle: Text(
-                            '${orderId(activeOrders.first)}${activeOrders.length > 1 ? ' · ${activeOrders.length} đơn đang xử lý' : ''}',
-                            style: const TextStyle(fontSize: 12)),
-                        trailing: const Icon(Icons.chevron_right, size: 20),
-                        onTap: () => _openOrder(activeOrders.first),
-                      ),
+            if (showHeaderSearch) ...[
+              SliverToBoxAdapter(
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 1120),
+                    child: HomeDeliveryArea(shop: shop),
+                  ),
+                ),
+              ),
+              SliverAppBar(
+                primary: false,
+                automaticallyImplyLeading: false,
+                pinned: true,
+                toolbarHeight: 62,
+                titleSpacing: 16,
+                backgroundColor: cream,
+                surfaceTintColor: Colors.transparent,
+                title: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 1120),
+                    child: BrowseSearch(
+                      shop: shop,
+                      label: 'Tìm tên, thương hiệu hoặc quy cách',
                     ),
                   ),
-                if (shop.homeHistoryError != null)
-                  _HomeNotice(shop.homeHistoryError!,
-                      action: shop.refreshHomeContext),
-                if (shop.error != null)
-                  _HomeNotice(
-                      'Chưa cập nhật được sản phẩm. Giá và tồn có thể đã thay đổi.',
-                      action: _refresh),
-                if (!catalog.acceptingOrders)
-                  _HomeNotice(catalog.pauseReason.isEmpty
-                      ? 'Cửa hàng đang tạm ngưng nhận đơn mới.'
-                      : 'Tạm ngưng nhận đơn. ${catalog.pauseReason}'),
-                for (final block
-                    in blocks.where((item) => item['visible'] == true))
-                  ...switch (block['id']) {
-                    'categories' => [
-                        HomeCategories(shop: shop, onBrowse: widget.onBrowse),
-                      ],
-                    'sale' => [
-                        if (discounts.isNotEmpty) ...[
-                          SectionHeading('Giá tốt hôm nay',
-                              action: () => widget.onBrowse(offers: true)),
-                          ProductGrid(products: discounts, shop: shop),
-                        ],
-                        if (catalog.promotions.isNotEmpty)
+                ),
+              ),
+            ],
+            SliverPadding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 28),
+              sliver: SliverList.list(children: [
+                Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 1120),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        PendingOrderCard(shop: shop),
+                        if (shop.pending == null &&
+                            shop.unavailablePending == null &&
+                            activeOrders.isNotEmpty)
                           Padding(
-                              padding: const EdgeInsets.only(top: 12),
-                              child: HomePromotions(shop: shop)),
-                        if (rebuy.isNotEmpty) ...[
-                          const SectionHeading('Sản phẩm đã mua'),
-                          ProductGrid(products: rebuy, shop: shop),
-                        ],
-                      ],
-                    'featured' when featured.isNotEmpty => [
-                        SectionHeading(
-                            featuredIds is List && featuredIds.isEmpty
-                                ? 'Sản phẩm tại cửa hàng'
-                                : 'Konni lựa chọn',
-                            action: () => widget.onBrowse()),
-                        ProductGrid(products: featured, shop: shop),
-                      ],
-                    'hero' => [
-                        if (str(cms['heroEyebrow']).isNotEmpty)
-                          Padding(
-                              padding:
-                                  const EdgeInsets.only(top: 12, bottom: 6),
-                              child: Text(str(cms['heroEyebrow']),
-                                  style: const TextStyle(
-                                      color: brand,
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.w500))),
-                        if (str(cms['heroTitle']).isNotEmpty)
-                          Text(str(cms['heroTitle']),
-                              key: const Key('home-hero-title'),
-                              style: const TextStyle(
-                                  fontSize: 25,
-                                  height: 1.2,
-                                  fontWeight: FontWeight.w700)),
-                        if (str(cms['heroSubtitle']).isNotEmpty)
-                          Padding(
-                              padding: const EdgeInsets.only(top: 8),
-                              child: Text(str(cms['heroSubtitle']),
-                                  style: const TextStyle(
-                                      fontSize: 14,
-                                      height: 1.5,
-                                      color: Color(0xff76666c)))),
-                        for (final banner in banners)
-                          Padding(
-                            padding: const EdgeInsets.only(top: 18),
-                            child: Material(
-                              color: blush,
-                              borderRadius: BorderRadius.circular(16),
-                              clipBehavior: Clip.antiAlias,
-                              child: InkWell(
-                                onTap: () => _openBanner(banner),
-                                child: Padding(
-                                  padding: const EdgeInsets.all(16),
-                                  child: Row(children: [
-                                    Expanded(
-                                        child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        Text(
-                                            str(banner['title']).isEmpty
-                                                ? 'Khám phá tại Konni'
-                                                : str(banner['title']),
-                                            style: const TextStyle(
-                                                fontSize: 18,
-                                                fontWeight: FontWeight.w700)),
-                                        const SizedBox(height: 8),
-                                        const Text('Khám phá sản phẩm',
-                                            style: TextStyle(
-                                                color: brand,
-                                                fontWeight: FontWeight.w600)),
-                                      ],
-                                    )),
-                                    if (str(banner['image']).isNotEmpty) ...[
-                                      const SizedBox(width: 14),
-                                      ClipRRect(
-                                          borderRadius:
-                                              BorderRadius.circular(12),
-                                          child: SizedBox(
-                                              width: 88,
-                                              height: 88,
-                                              child: ProductImage(
-                                                  src: str(banner['image'])))),
-                                    ],
-                                  ]),
-                                ),
+                            padding: const EdgeInsets.only(bottom: 12),
+                            child: PurchasePanel(
+                              color: purchaseTint,
+                              padding: EdgeInsets.zero,
+                              child: ListTile(
+                                leading: const Icon(
+                                    Icons.local_shipping_outlined,
+                                    color: brand,
+                                    size: 22),
+                                title: Text(orderStatus(activeOrders.first),
+                                    style: const TextStyle(
+                                        fontSize: 15,
+                                        fontWeight: FontWeight.w600)),
+                                subtitle: Text(
+                                    '${orderId(activeOrders.first)}${activeOrders.length > 1 ? ' · ${activeOrders.length} đơn đang xử lý' : ''}',
+                                    style: const TextStyle(fontSize: 12)),
+                                trailing:
+                                    const Icon(Icons.chevron_right, size: 20),
+                                onTap: () => _openOrder(activeOrders.first),
                               ),
                             ),
                           ),
-                      ],
-                    'benefits' => [
-                        const SizedBox(height: 24),
-                        const Divider(color: Color(0xffecdde1)),
-                        const SizedBox(height: 12),
-                        Text(catalog.storeName,
-                            style: const TextStyle(
-                                fontSize: 16, fontWeight: FontWeight.w600)),
-                        if (catalog.storeAddress.isNotEmpty) ...[
-                          const SizedBox(height: 6),
-                          SelectableText(catalog.storeAddress,
-                              style:
-                                  const TextStyle(fontSize: 14, height: 1.5)),
+                        if (shop.homeHistoryError != null)
+                          _HomeNotice(shop.homeHistoryError!,
+                              action: shop.refreshHomeContext),
+                        if (shop.error != null)
+                          _HomeNotice(
+                              'Chưa cập nhật được sản phẩm. Giá và tồn có thể đã thay đổi.',
+                              action: _refresh),
+                        if (!catalog.acceptingOrders)
+                          _HomeNotice(catalog.pauseReason.isEmpty
+                              ? 'Cửa hàng đang tạm ngưng nhận đơn mới.'
+                              : 'Tạm ngưng nhận đơn. ${catalog.pauseReason}'),
+
+                        ...buildOrderedSections(),
+
+                        if (favoritesList.isNotEmpty)
+                          HorizontalProductShelf(
+                            title: str(favoritesGroup['title']).trim().isNotEmpty
+                                ? str(favoritesGroup['title']).trim()
+                                : 'Sản phẩm được yêu thích',
+                            icon: Icons.favorite_outline_rounded,
+                            products: favoritesList,
+                            shop: shop,
+                            onSeeAll: () => widget.onBrowse(),
+                          ),
+                        if (recommendedList.isNotEmpty)
+                          HorizontalProductShelf(
+                            title:
+                                str(recommendedGroup['title']).trim().isNotEmpty
+                                    ? str(recommendedGroup['title']).trim()
+                                    : 'Sản phẩm đề xuất',
+                            icon: Icons.thumb_up_alt_outlined,
+                            products: recommendedList,
+                            shop: shop,
+                            onSeeAll: () => widget.onBrowse(),
+                          ),
+
+                        // Previously purchased items (real buyer orders)
+                        if (rebuy.isNotEmpty) ...[
+                          const SectionHeading('Sản phẩm đã mua',
+                              icon: Icons.history_rounded),
+                          ProductGrid(products: rebuy, shop: shop),
                         ],
-                        const SizedBox(height: 6),
-                        Text(
-                            str(cms['deliveryPolicyNote']).isNotEmpty
-                                ? str(cms['deliveryPolicyNote'])
-                                : 'Phí giao và tổng tiền được xác nhận trước khi đặt đơn.',
-                            style: const TextStyle(
-                                color: Color(0xff76666c), height: 1.5)),
-                        if (catalog.deliveryZones.isEmpty) ...[
-                          const SizedBox(height: 6),
-                          const Text(
-                              'Cửa hàng chưa công bố khu vực giao. Liên hệ cửa hàng để được hỗ trợ.',
-                              style: TextStyle(
-                                  color: Color(0xff76666c), height: 1.5)),
-                        ],
-                        if (str(cms['announcement']).isNotEmpty) ...[
+
+                        // Empty catalog honest state
+                        if (shop.products.isEmpty) ...[
                           const SizedBox(height: 8),
-                          Text(str(cms['announcement']),
-                              style: const TextStyle(
-                                  color: Color(0xff76666c), height: 1.5)),
-                        ],
-                        if (catalog.supportPhone.isNotEmpty) ...[
-                          const SizedBox(height: 8),
-                          SelectableText(
-                              'Liên hệ cửa hàng  ${catalog.supportPhone}',
-                              style:
-                                  const TextStyle(fontWeight: FontWeight.w500)),
+                          PurchaseEmpty(
+                            'Cửa hàng đang cập nhật sản phẩm',
+                            icon: Icons.shopping_basket_outlined,
+                            message:
+                                'Vui lòng tải lại sau ít phút để xem danh mục mới nhất.',
+                            action: FilledButton.icon(
+                              onPressed: _refresh,
+                              icon: const Icon(Icons.refresh_rounded, size: 18),
+                              label: const Text('Tải lại'),
+                            ),
+                          ),
                         ],
                       ],
-                    _ => <Widget>[],
-                  },
-                if (shop.products.isNotEmpty &&
-                    shop.products.every((product) => product.stock <= 0)) ...[
-                  const SectionHeading('Sản phẩm tại cửa hàng'),
-                  ProductGrid(
-                      products: shop.products.take(4).toList(), shop: shop),
-                ],
-                if (shop.products.isEmpty)
-                  PurchaseEmpty('Cửa hàng đang cập nhật sản phẩm',
-                      icon: Icons.shopping_basket_outlined,
-                      action: TextButton(
-                          onPressed: _refresh, child: const Text('Tải lại'))),
+                    ),
+                  ),
+                ),
+
+                // Store Information & Delivery Policy
+                if (blockVisible('benefits'))
+                  Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 1120),
+                      child: Padding(
+                        padding: const EdgeInsets.only(top: 18),
+                        child: StoreInfoCard(
+                          catalog: catalog,
+                          cms: cms,
+                          onOpenPolicies: _openPolicies,
+                        ),
+                      ),
+                    ),
+                  ),
               ]),
             ),
           ],
@@ -420,21 +633,37 @@ class _HomePageState extends State<HomePage> {
             bottom: 12,
             child: SafeArea(
                 top: false,
-                child: Material(
-                  elevation: 3,
-                  color: cream,
-                  borderRadius: BorderRadius.circular(12),
-                  child: Padding(
-                      padding: const EdgeInsets.all(8),
-                      child: Column(mainAxisSize: MainAxisSize.min, children: [
-                        const Text('Trang chủ có nội dung mới.'),
-                        TextButton(
-                            onPressed: () {
-                              _applyCms();
-                              if (_scroll.hasClients) _scroll.jumpTo(0);
-                            },
-                            child: const Text('Cập nhật nội dung')),
-                      ])),
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 520),
+                    child: Material(
+                      elevation: 4,
+                      color: cream,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                        side: const BorderSide(color: sakuraBorder),
+                      ),
+                      child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 14, vertical: 10),
+                          child: Row(children: [
+                            const Icon(Icons.auto_awesome_outlined,
+                                color: brand, size: 18),
+                            const SizedBox(width: 8),
+                            const Expanded(
+                                child: Text('Trang chủ có nội dung mới.',
+                                    style: TextStyle(
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w600))),
+                            TextButton(
+                                onPressed: () {
+                                  _applyCms();
+                                  if (_scroll.hasClients) _scroll.jumpTo(0);
+                                },
+                                child: const Text('Cập nhật nội dung')),
+                          ])),
+                    ),
+                  ),
                 ))),
     ]);
   }
@@ -461,13 +690,22 @@ class HomeDeliveryArea extends StatelessWidget {
     return Padding(
       padding: padding,
       child: InkWell(
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(12),
         onTap: () => _choose(context),
         child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 10),
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
           child: Row(children: [
-            const Icon(Icons.location_on_outlined, size: 18, color: brand),
-            const SizedBox(width: 6),
+            Container(
+              width: 24,
+              height: 24,
+              decoration: const BoxDecoration(
+                color: sakuraLight,
+                shape: BoxShape.circle,
+              ),
+              child: const Icon(Icons.location_on_rounded,
+                  size: 15, color: brand),
+            ),
+            const SizedBox(width: 8),
             Expanded(
                 child: Text(
                     zone == null
@@ -476,8 +714,11 @@ class HomeDeliveryArea extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
-                        fontSize: 13, fontWeight: FontWeight.w500))),
-            const Icon(Icons.keyboard_arrow_down, size: 18),
+                        fontSize: 13,
+                        color: inkDark,
+                        fontWeight: FontWeight.w600))),
+            const Icon(Icons.keyboard_arrow_down_rounded,
+                size: 18, color: inkMuted),
           ]),
         ),
       ),
@@ -538,7 +779,7 @@ class _DeliveryAreaSheetState extends State<_DeliveryAreaSheet> {
             ]),
             const Text(
                 'Chọn khu vực trước. Địa chỉ chi tiết được điền khi đặt hàng.',
-                style: TextStyle(color: Color(0xff76666c), height: 1.5)),
+                style: TextStyle(color: inkMuted, height: 1.5)),
             const SizedBox(height: 12),
             if (error != null)
               Padding(
@@ -570,101 +811,6 @@ class _DeliveryAreaSheetState extends State<_DeliveryAreaSheet> {
           ]),
     ));
   }
-}
-
-class HomeCategories extends StatelessWidget {
-  const HomeCategories({super.key, required this.shop, required this.onBrowse});
-  final Shop shop;
-  final void Function({String categoryId, bool offers}) onBrowse;
-
-  @override
-  Widget build(BuildContext context) {
-    final categories = shop.catalog!.categories
-        .where((category) =>
-            category['active'] != false &&
-            (shop.products.isEmpty ||
-                shop.products
-                    .any((product) => product.categoryId == category['id'])))
-        .toList();
-    if (categories.isEmpty) return const SizedBox.shrink();
-    final visible = categories.take(categories.length > 8 ? 7 : 8).toList();
-    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      const SizedBox(height: 10),
-      LayoutBuilder(builder: (context, constraints) {
-        final columns = constraints.maxWidth >= 600 ? 8 : 4;
-        final width = (constraints.maxWidth - (columns - 1) * 8) / columns;
-        return Wrap(spacing: 8, runSpacing: 12, children: [
-          for (final category in visible)
-            _CategoryShortcut(
-              width: width,
-              name: str(category['name']),
-              image: str(category['image']),
-              onTap: () => onBrowse(categoryId: str(category['id'])),
-            ),
-          if (categories.length > 8)
-            _CategoryShortcut(
-                width: width, name: 'Tất cả', onTap: () => onBrowse()),
-        ]);
-      }),
-      const SizedBox(height: 12),
-    ]);
-  }
-}
-
-class _CategoryShortcut extends StatelessWidget {
-  const _CategoryShortcut(
-      {required this.width,
-      required this.name,
-      required this.onTap,
-      this.image});
-  final double width;
-  final String name;
-  final String? image;
-  final VoidCallback onTap;
-  @override
-  Widget build(BuildContext context) => SizedBox(
-      width: width,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(12),
-        child: image == null || image!.isEmpty
-            ? Container(
-                constraints: const BoxConstraints(minHeight: 68),
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 4, vertical: 10),
-                decoration: BoxDecoration(
-                    color: blush, borderRadius: BorderRadius.circular(12)),
-                alignment: Alignment.center,
-                child: Text(name,
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(
-                        fontSize: 12,
-                        height: 1.3,
-                        fontWeight: FontWeight.w500)))
-            : Column(children: [
-                ClipRRect(
-                    borderRadius: BorderRadius.circular(14),
-                    child: SizedBox(
-                      width: 54,
-                      height: 48,
-                      child: image == null
-                          ? const ColoredBox(
-                              color: blush,
-                              child: Icon(Icons.grid_view_outlined,
-                                  color: brand, size: 24))
-                          : ProductImage(src: image!),
-                    )),
-                const SizedBox(height: 5),
-                Text(name,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(
-                        fontSize: 12,
-                        height: 1.25,
-                        fontWeight: FontWeight.w500)),
-              ]),
-      ));
 }
 
 class HomePromotions extends StatelessWidget {
@@ -700,13 +846,12 @@ class HomePromotions extends StatelessWidget {
                               child: Column(children: [
                         for (final offer in shop.catalog!.promotions) ...[
                           _OfferRow(shop: shop, offer: offer),
-                          const Divider(color: Color(0xffecdde1), height: 24),
+                          const Divider(color: sakuraBorder, height: 24),
                         ],
                       ]))),
                       const Text(
                           'Mã được kiểm tra khi tính tổng tiền đơn hàng.',
-                          style: TextStyle(
-                              color: Color(0xff76666c), fontSize: 13)),
+                          style: TextStyle(color: inkMuted, fontSize: 13)),
                     ],
                   )),
         )),
@@ -724,15 +869,12 @@ class HomePromotions extends StatelessWidget {
         if (aEligible != bEligible) return aEligible ? -1 : 1;
         return integer(a['minimum']).compareTo(integer(b['minimum']));
       });
-    return Material(
-      color: blush,
-      borderRadius: BorderRadius.circular(14),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(12, 5, 8, 5),
-        child: InkWell(
-            onTap: () => _all(context),
-            child: _OfferRow(shop: shop, offer: offers.first, compact: true)),
-      ),
+    return PurchasePanel(
+      color: sakuraLight,
+      padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
+      child: InkWell(
+          onTap: () => _all(context),
+          child: _OfferRow(shop: shop, offer: offers.first, compact: true)),
     );
   }
 }
@@ -751,6 +893,17 @@ class _OfferRow extends StatelessWidget {
     final remaining = minimum - shop.subtotal;
     final saved = shop.coupon == offer['code'];
     return Row(children: [
+      Container(
+        width: 34,
+        height: 34,
+        decoration: BoxDecoration(
+          color: blush,
+          borderRadius: BorderRadius.circular(10),
+        ),
+        child: const Icon(Icons.confirmation_number_outlined,
+            color: brand, size: 18),
+      ),
+      const SizedBox(width: 10),
       Expanded(
           child:
               Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -760,21 +913,23 @@ class _OfferRow extends StatelessWidget {
                 : str(offer['title']),
             maxLines: compact ? 2 : null,
             overflow: compact ? TextOverflow.ellipsis : null,
-            style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
-        const SizedBox(height: 3),
+            style: const TextStyle(
+                fontSize: 13.5, color: inkDark, fontWeight: FontWeight.w700)),
+        const SizedBox(height: 2),
         Text(
             shop.subtotal > 0 && remaining > 0
                 ? 'Thêm ${vnd(remaining)} để đạt mức đơn'
                 : minimum > 0
                     ? 'Đơn từ ${vnd(minimum)}'
                     : 'Mã ${offer['code']}',
-            style: const TextStyle(fontSize: 12, color: Color(0xff76666c))),
+            style: const TextStyle(fontSize: 12, color: inkMuted)),
         if (compact && shop.catalog!.promotions.length > 1)
           Text('Xem ${shop.catalog!.promotions.length} mã ưu đãi',
-              style: const TextStyle(fontSize: 12, color: brand)),
+              style: const TextStyle(
+                  fontSize: 12, color: brand, fontWeight: FontWeight.w600)),
         if (!compact && maximum > 0)
           Text('Giảm tối đa ${vnd(maximum)}',
-              style: const TextStyle(fontSize: 12, color: Color(0xff76666c))),
+              style: const TextStyle(fontSize: 12, color: inkMuted)),
       ])),
       const SizedBox(width: 8),
       TextButton(
@@ -799,8 +954,19 @@ class _HomeNotice extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
           child: InkWell(
             onTap: action,
-            child: Text(message,
-                style: const TextStyle(fontSize: 13, height: 1.5)),
+            child: Row(
+              children: [
+                const Icon(Icons.info_outline_rounded, size: 18, color: brand),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(message,
+                      style: const TextStyle(
+                          fontSize: 13, color: inkDark, height: 1.45)),
+                ),
+                if (action != null)
+                  const Icon(Icons.refresh_rounded, size: 18, color: brand),
+              ],
+            ),
           ),
         ),
       );

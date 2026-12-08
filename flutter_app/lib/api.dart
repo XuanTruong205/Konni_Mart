@@ -217,6 +217,51 @@ class StoreApi {
         items, result['hasMore'] == true ? next as int : null);
   }
 
+  Future<CatalogBrowsePage> browseProducts({
+    required String branchId,
+    String categoryId = '',
+    String brand = '',
+    String origin = '',
+    bool inStock = false,
+    bool sale = false,
+    int? minPrice,
+    int? maxPrice,
+    String sort = 'store',
+    int offset = 0,
+    int limit = 24,
+  }) async {
+    final result = object(await request('/products/browse', query: {
+      if (branchId.isNotEmpty) 'branch_id': branchId,
+      if (categoryId.isNotEmpty) 'category_id': categoryId,
+      if (brand.isNotEmpty) 'brand': brand,
+      if (origin.isNotEmpty) 'origin': origin,
+      if (inStock) 'in_stock': '1',
+      if (sale) 'sale': '1',
+      if (minPrice != null) 'min_price': '$minPrice',
+      if (maxPrice != null) 'max_price': '$maxPrice',
+      if (sort.isNotEmpty) 'sort': sort,
+      'offset': '$offset',
+      'limit': '$limit',
+    }));
+    if (result['items'] is! List) {
+      throw const ApiError('Không đọc được danh sách sản phẩm.',
+          code: 'INVALID_RESPONSE');
+    }
+    final items = rows(result['items'])
+        .map((p) => Product.fromJson(p, Uri.parse(base)))
+        .where((p) => p.id.isNotEmpty)
+        .toList();
+    final hasMore = result['hasMore'] == true;
+    final next = result['nextOffset'];
+    final total = result['total'] is int ? result['total'] as int : items.length;
+    return CatalogBrowsePage(
+      items: items,
+      total: total,
+      hasMore: hasMore,
+      nextOffset: hasMore && next is int ? next : null,
+    );
+  }
+
   Future<List<Json>> orders() async {
     final result = await request('/orders', buyer: true);
     return rows(result is List ? result : object(result)['orders'])
@@ -244,6 +289,19 @@ class ProductSearchPage {
   final int? nextOffset;
 }
 
+class CatalogBrowsePage {
+  const CatalogBrowsePage({
+    required this.items,
+    required this.total,
+    required this.hasMore,
+    required this.nextOffset,
+  });
+  final List<Product> items;
+  final int total;
+  final bool hasMore;
+  final int? nextOffset;
+}
+
 class Product {
   const Product({
     required this.id,
@@ -260,6 +318,7 @@ class Product {
     required this.pricePerKg,
     required this.estimatedGrams,
     this.brand = '',
+    this.skuCode = '',
     this.storageMode = '',
     this.groupId = '',
     this.variantLabel = '',
@@ -269,6 +328,9 @@ class Product {
     this.barcode = '',
     this.metadataVersion = '',
     this.gallery = const [],
+    this.tags = const [],
+    this.ratingAvg = 0,
+    this.ratingCount = 0,
     this.purchasable = true,
   });
   factory Product.fromJson(Json json, [Uri? base, bool strict = false]) {
@@ -276,8 +338,10 @@ class Product {
     final label = str(json['variant_label']).trim();
     final rawPrice = json['price_vnd'] ?? json['price'];
     final eligibility = object(json['purchaseEligibility']);
+    final rawRating = json['rating_avg'] ?? json['ratingAvg'];
     return Product(
       id: str(json['id']),
+      skuCode: str(json['sku_code'] ?? json['skuCode']),
       name: str(json['name']),
       categoryId: str(json['category_id'] ?? json['categoryId']),
       price: integer(rawPrice),
@@ -311,6 +375,16 @@ class Product {
               .take(9)
               .toList()
           : [],
+      tags: json['tags'] is List
+          ? (json['tags'] as List)
+              .map(str)
+              .where((t) => t.trim().isNotEmpty)
+              .toList()
+          : const [],
+      ratingAvg: rawRating is num
+          ? rawRating.toDouble()
+          : double.tryParse(str(rawRating)) ?? 0,
+      ratingCount: integer(json['rating_count'] ?? json['ratingCount']),
       purchasable: (json['purchaseEligibility'] == null ||
               eligibility['allowed'] == true) &&
           (group.isEmpty || label.isNotEmpty) &&
@@ -323,9 +397,11 @@ class Product {
     );
   }
   final String id, name, categoryId, unit, image, description, origin;
-  final int price, originalPrice, stock, pricePerKg, estimatedGrams;
+  final int price, originalPrice, stock, pricePerKg, estimatedGrams, ratingCount;
+  final double ratingAvg;
   final bool byWeight, purchasable;
   final String brand,
+      skuCode,
       storageMode,
       groupId,
       variantLabel,
@@ -334,7 +410,7 @@ class Product {
       barcode,
       metadataVersion;
   final Map<String, String> variantAttributes;
-  final List<String> gallery;
+  final List<String> gallery, tags;
   String get displayUnit {
     if (variantLabel.isEmpty) return unit;
     if (unit.isEmpty ||
@@ -407,13 +483,16 @@ class Catalog {
         supportPhone = str(object(json['branch'])['supportPhone'] ??
             object(json['delivery'])['supportPhone']),
         pauseReason = str(object(json['branch'])['pauseReason']),
-        acceptingOrders = object(json['branch'])['acceptingNewOrders'] != false;
+        acceptingOrders = object(json['branch'])['acceptingNewOrders'] != false,
+        hasBrowsePagination =
+            object(json['catalogPagination'])['supported'] == true;
   final List<Product> products;
   final List<Json> categories, promotions, deliveryZones;
   final Json cms, delivery;
   final int orderRequestContractVersion;
   final List<String> areas;
   final String branchId, branchName, storeAddress, supportPhone, pauseReason;
+  final bool hasBrowsePagination;
   String get storeName => str(cms['storeName']).trim().isNotEmpty
       ? str(cms['storeName']).trim()
       : branchName.isNotEmpty

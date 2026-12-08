@@ -9,6 +9,7 @@ import 'api.dart';
 import 'catalog.dart';
 import 'cart.dart';
 export 'cart.dart' show CartPage;
+import 'home_sections.dart';
 import 'orders.dart';
 import 'purchase_ui.dart';
 import 'shop.dart';
@@ -99,8 +100,28 @@ class _KonniMartState extends State<KonniMart> with WidgetsBindingObserver {
           ),
           snackBarTheme:
               const SnackBarThemeData(behavior: SnackBarBehavior.floating),
-          navigationBarTheme: const NavigationBarThemeData(
-              backgroundColor: Colors.white, indicatorColor: blush),
+          navigationBarTheme: NavigationBarThemeData(
+            backgroundColor: Colors.white,
+            surfaceTintColor: Colors.transparent,
+            indicatorColor: blush,
+            labelTextStyle:
+                WidgetStateProperty.resolveWith((states) => TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: states.contains(WidgetState.selected)
+                          ? FontWeight.w700
+                          : FontWeight.w500,
+                      color: states.contains(WidgetState.selected)
+                          ? brand
+                          : inkMuted,
+                    )),
+            iconTheme:
+                WidgetStateProperty.resolveWith((states) => IconThemeData(
+                      size: 23,
+                      color: states.contains(WidgetState.selected)
+                          ? brand
+                          : inkMuted,
+                    )),
+          ),
           inputDecorationTheme: InputDecorationTheme(
             filled: true,
             fillColor: Colors.white,
@@ -154,75 +175,179 @@ class _StoreShellState extends State<StoreShell> {
             'Đơn hàng',
             'Tài khoản'
           ][index];
+          final catalog = shop.catalog;
+          final activeOrders =
+              shop.recentOrders.where((order) => !orderIsClosed(order)).length;
+          final announcementCount =
+              str(catalog?.cms['announcement']).trim().isNotEmpty ? 1 : 0;
+          final pauseCount =
+              catalog != null && !catalog.acceptingOrders ? 1 : 0;
+          final promoCount = catalog?.promotions.length ?? 0;
+          final notificationCount =
+              activeOrders + announcementCount + pauseCount + promoCount;
+
           return Scaffold(
             appBar: AppBar(
-              toolbarHeight: 52,
-              title: index == 0
+              toolbarHeight: 56,
+              leading: index == 1
+                  ? IconButton(
+                      tooltip: 'Về trang chủ',
+                      icon:
+                          const Icon(Icons.arrow_back_rounded, color: inkDark),
+                      onPressed: () => setState(() => index = 0),
+                    )
+                  : null,
+              flexibleSpace: index == 0 || index == 1 || index == 2
+                  ? const DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: [Color(0xffffe9ef), cream],
+                        ),
+                      ),
+                    )
+                  : null,
+              title: index == 0 || index == 1 || index == 2
                   ? Row(children: [
-                      ClipOval(
-                          child: Image.asset('assets/konni-mart-logo.jpg',
-                              width: 34, height: 34, fit: BoxFit.cover)),
+                      Container(
+                        padding: const EdgeInsets.all(2),
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          border: Border.all(color: sakuraBorder),
+                          color: Colors.white,
+                        ),
+                        child: ClipOval(
+                            child: Image.asset('assets/konni-mart-logo.jpg',
+                                width: 32, height: 32, fit: BoxFit.cover)),
+                      ),
                       const SizedBox(width: 9),
                       Flexible(
-                          child: Text(shop.catalog?.storeName ?? 'KONNI MART',
+                          child: Text(catalog?.storeName ?? 'KONNI MART',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
+                              style: const TextStyle(
                                   fontSize: 18,
                                   color: brand,
+                                  letterSpacing: 0.2,
                                   fontWeight: FontWeight.w800))),
                     ])
                   : Text(title),
               actions: [
-                if (index == 0)
+                if (index == 0 || index == 1 || index == 2) ...[
                   IconButton(
                       tooltip: 'Yêu thích',
-                      icon: const Icon(Icons.favorite_border),
+                      icon: Badge(
+                        isLabelVisible: shop.favorites.isNotEmpty,
+                        backgroundColor: brand,
+                        label: Text('${shop.favorites.length}'),
+                        child:
+                            const Icon(Icons.favorite_border, color: inkDark),
+                      ),
                       onPressed: () => Navigator.push<void>(
                           context,
                           MaterialPageRoute(
                               builder: (_) => FavoritesPage(shop: shop)))),
+                  if (index == 1 || index == 2)
+                    IconButton(
+                        tooltip: 'Mở giỏ hàng',
+                        icon: Badge(
+                          isLabelVisible: shop.count > 0,
+                          backgroundColor: brand,
+                          label: Text('${shop.count}'),
+                          child: const Icon(Icons.shopping_cart_outlined,
+                              color: inkDark),
+                        ),
+                        onPressed: () => setState(() => index = 2)),
+                  if (index == 0)
+                    IconButton(
+                        tooltip: 'Thông báo',
+                        icon: Badge(
+                          isLabelVisible: notificationCount > 0,
+                          backgroundColor: brand,
+                          label: Text('$notificationCount'),
+                          child: const Icon(Icons.notifications_none_rounded,
+                              color: inkDark),
+                        ),
+                        onPressed: () =>
+                            showHomeNotificationsSheet(context, shop)),
+                  const SizedBox(width: 4),
+                ],
               ],
             ),
             body: SafeArea(
                 top: false,
-                child: switch (index) {
-                  0 => HomePage(shop: shop, onBrowse: browse),
-                  1 => CatalogPage(
-                      key: ValueKey(catalogState.revision),
-                      shop: shop,
-                      state: catalogState),
-                  2 => CartPage(shop: shop, browse: browse),
-                  3 => shop.restoring
-                      ? const Center(child: CircularProgressIndicator())
-                      : Center(
-                          child: ConstrainedBox(
-                            constraints: const BoxConstraints(maxWidth: 600),
-                            child: OrdersPage(shop: shop),
-                          ),
-                        ),
-                  _ => AccountPage(shop: shop),
-                }),
-            bottomNavigationBar: NavigationBar(
-              height: 66,
-              selectedIndex: index,
-              onDestinationSelected: (value) => setState(() => index = value),
-              destinations: [
-                const NavigationDestination(
-                    icon: Icon(Icons.home_outlined), label: 'Trang chủ'),
-                const NavigationDestination(
-                    icon: Icon(Icons.grid_view_outlined), label: 'Danh mục'),
-                NavigationDestination(
-                    icon: Badge(
-                        isLabelVisible: shop.count > 0,
-                        label: Text('${shop.count}'),
-                        child: const Icon(Icons.shopping_basket_outlined)),
-                    label: 'Giỏ hàng'),
-                const NavigationDestination(
-                    icon: Icon(Icons.receipt_long_outlined), label: 'Đơn hàng'),
-                const NavigationDestination(
-                    icon: Icon(Icons.person_outline), label: 'Tài khoản'),
-              ],
+                child: AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 180),
+                  child: KeyedSubtree(
+                    key: ValueKey(index),
+                    child: switch (index) {
+                      0 => HomePage(shop: shop, onBrowse: browse),
+                      1 => CatalogPage(
+                          key: ValueKey(catalogState.revision),
+                          shop: shop,
+                          state: catalogState),
+                      2 => CartPage(shop: shop, browse: browse),
+                      3 => shop.restoring
+                          ? const Center(child: CircularProgressIndicator())
+                          : Center(
+                              child: ConstrainedBox(
+                                constraints:
+                                    const BoxConstraints(maxWidth: 600),
+                                child: OrdersPage(shop: shop),
+                              ),
+                            ),
+                      _ => AccountPage(shop: shop),
+                    },
+                  ),
+                )),
+            bottomNavigationBar: DecoratedBox(
+              decoration: const BoxDecoration(
+                color: Colors.white,
+                border: Border(top: BorderSide(color: sakuraBorder)),
+                boxShadow: [
+                  BoxShadow(
+                    color: Color(0x0d000000),
+                    blurRadius: 10,
+                    offset: Offset(0, -3),
+                  ),
+                ],
+              ),
+              child: NavigationBar(
+                height: 66,
+                selectedIndex: index,
+                onDestinationSelected: (value) => setState(() => index = value),
+                destinations: [
+                  const NavigationDestination(
+                      icon: Icon(Icons.home_outlined),
+                      selectedIcon: Icon(Icons.home_rounded),
+                      label: 'Trang chủ'),
+                  const NavigationDestination(
+                      icon: Icon(Icons.grid_view_outlined),
+                      selectedIcon: Icon(Icons.grid_view_rounded),
+                      label: 'Danh mục'),
+                  NavigationDestination(
+                      icon: Badge(
+                          isLabelVisible: shop.count > 0,
+                          backgroundColor: brand,
+                          label: Text('${shop.count}'),
+                          child: const Icon(Icons.shopping_cart_outlined)),
+                      selectedIcon: Badge(
+                          isLabelVisible: shop.count > 0,
+                          backgroundColor: brand,
+                          label: Text('${shop.count}'),
+                          child: const Icon(Icons.shopping_cart_outlined)),
+                      label: 'Giỏ hàng'),
+                  const NavigationDestination(
+                      icon: Icon(Icons.receipt_long_outlined),
+                      selectedIcon: Icon(Icons.receipt_long_rounded),
+                      label: 'Đơn hàng'),
+                  const NavigationDestination(
+                      icon: Icon(Icons.person_outline),
+                      selectedIcon: Icon(Icons.person_rounded),
+                      label: 'Tài khoản'),
+                ],
+              ),
             ),
           );
         });

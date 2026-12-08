@@ -21,11 +21,11 @@ class FailingDeleteStorage extends FlutterSecureStorage {
   @override
   Future<void> delete(
       {required String key,
-      IOSOptions? iOptions,
+      AppleOptions? iOptions,
       AndroidOptions? aOptions,
       LinuxOptions? lOptions,
       WebOptions? webOptions,
-      MacOsOptions? mOptions,
+      AppleOptions? mOptions,
       WindowsOptions? wOptions}) async {
     if (fail && key.startsWith('konni.pending-order.'))
       throw Exception('storage unavailable');
@@ -48,11 +48,11 @@ class FailingIntentStorage extends FlutterSecureStorage {
   Future<void> write(
       {required String key,
       required String? value,
-      IOSOptions? iOptions,
+      AppleOptions? iOptions,
       AndroidOptions? aOptions,
       LinuxOptions? lOptions,
       WebOptions? webOptions,
-      MacOsOptions? mOptions,
+      AppleOptions? mOptions,
       WindowsOptions? wOptions}) async {
     if (key.startsWith('konni.pending-order.'))
       throw Exception('cannot persist intent');
