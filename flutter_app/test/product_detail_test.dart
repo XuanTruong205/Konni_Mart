@@ -279,7 +279,8 @@ void main() {
     await tester.tap(find.text('Xem giỏ'));
     await tester.pumpAndSettle();
     expect(find.byType(CartRoute), findsOneWidget);
-    expect(find.text('Mua hàng (1)'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('Tiến hành thanh toán'),200,scrollable:find.byType(Scrollable).first);
+    expect(find.text('Tiến hành thanh toán'), findsOneWidget);
     await tester.tap(find.byType(BackButton).first);
     await tester.pumpAndSettle();
     expect(find.byType(ProductPage), findsOneWidget);

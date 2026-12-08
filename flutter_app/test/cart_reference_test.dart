@@ -16,9 +16,18 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 void main() {
   setUpAll(() async {
-    for(final pair in [('Roboto','C:/Windows/Fonts/segoeui.ttf'),('MaterialIcons','D:/MyProjects/Konni_Flutter_Tools/flutter/bin/cache/artifacts/material_fonts/materialicons-regular.otf')]) {
-      final file=File(pair.$2);if(!file.existsSync())continue;
-      await (FontLoader(pair.$1)..addFont(file.readAsBytes().then(ByteData.sublistView))).load();
+    for (final pair in [
+      ('Roboto', 'C:/Windows/Fonts/segoeui.ttf'),
+      (
+        'MaterialIcons',
+        'D:/MyProjects/Konni_Flutter_Tools/flutter/bin/cache/artifacts/material_fonts/materialicons-regular.otf'
+      )
+    ]) {
+      final file = File(pair.$2);
+      if (!file.existsSync()) continue;
+      await (FontLoader(pair.$1)
+            ..addFont(file.readAsBytes().then(ByteData.sublistView)))
+          .load();
     }
   });
   for (final width in [360.0, 375.0, 390.0, 412.0, 430.0]) {
@@ -53,17 +62,23 @@ void main() {
       await shop.initialize();
       await shop.setQuantity('a', 1);
       await shop.setQuantity('b', 1);
-      final capture=GlobalKey();
-      await tester.pumpWidget(MaterialApp(builder:(c,child)=>RepaintBoundary(key:capture,child:child!),home: CartRoute(shop: shop)));
+      final capture = GlobalKey();
+      await tester.pumpWidget(MaterialApp(
+          builder: (c, child) => RepaintBoundary(key: capture, child: child!),
+          home: CartRoute(shop: shop)));
       await tester.pumpAndSettle();
       expect(find.text('(2 sản phẩm)'), findsOneWidget);
-      const artifacts=String.fromEnvironment('KONNI_CART_ARTIFACTS');
-      if(artifacts.isNotEmpty && width==390) await tester.runAsync(()async{
-        final boundary=capture.currentContext!.findRenderObject() as RenderRepaintBoundary;
-        final image=await boundary.toImage(pixelRatio:2);
-        final bytes=await image.toByteData(format:ui.ImageByteFormat.png);
-        await File(artifacts+'/cart-widget-fixture-390.png').writeAsBytes(bytes!.buffer.asUint8List());image.dispose();
-      });
+      const artifacts = String.fromEnvironment('KONNI_CART_ARTIFACTS');
+      if (artifacts.isNotEmpty && width == 390)
+        await tester.runAsync(() async {
+          final boundary = capture.currentContext!.findRenderObject()
+              as RenderRepaintBoundary;
+          final image = await boundary.toImage(pixelRatio: 2);
+          final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+          await File(artifacts + '/cart-widget-fixture-390.png')
+              .writeAsBytes(bytes!.buffer.asUint8List());
+          image.dispose();
+        });
       expect(tester.takeException(), isNull);
       await tester.tap(find.byTooltip('Giảm số lượng').first);
       await tester.pumpAndSettle();
@@ -75,13 +90,14 @@ void main() {
           scrollable: find.byType(Scrollable).first);
       await tester.pumpAndSettle();
       expect(find.text('Tính khi thanh toán'), findsOneWidget);
-      if(width==390) {
+      if (width == 390) {
         await tester.ensureVisible(find.byType(TextField));
-        await tester.enterText(find.byType(TextField),'TESTONLY');
-        await tester.tap(find.text('Áp dụng'));await tester.pumpAndSettle();
-        expect(shop.coupon,'TESTONLY');
-        expect(find.textContaining('Đã lưu mã.'),findsOneWidget);
-        expect(find.text('Tổng cộng'),findsNothing);
+        await tester.enterText(find.byType(TextField), 'TESTONLY');
+        await tester.tap(find.text('Áp dụng'));
+        await tester.pumpAndSettle();
+        expect(shop.coupon, 'TESTONLY');
+        expect(find.textContaining('Đã lưu mã.'), findsOneWidget);
+        expect(find.text('Tổng cộng'), findsNothing);
       }
       expect(find.text('72.000 ₫'), findsWidgets);
       await tester.scrollUntilVisible(find.text('Sản phẩm gợi ý cho bạn'), 150,

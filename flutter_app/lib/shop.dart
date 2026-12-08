@@ -101,6 +101,41 @@ class Shop extends ChangeNotifier {
   bool loading = false;
   String? error;
   final Map<String, int> cart = {};
+  final Map<String, Json> cartBaselines = {};
+  String? cartWarning;
+  String get _cartBaselineKey =>
+      'konni.cart-context.' + Uri.parse(api.base).authority;
+  Json _cartBaseline(Product item) => {
+        'branch': catalog?.branchId,
+        'price': item.price,
+        'unit': item.displayUnit,
+        'metadataVersion': item.metadataVersion
+      };
+  bool cartNeedsReview(String id) {
+    final item = product(id);
+    if (item == null || !cart.containsKey(id)) return false;
+    final saved = cartBaselines[id];
+    if (saved == null) return true;
+    final latest = _cartBaseline(item);
+    return latest.keys.any((key) => saved[key] != latest[key]);
+  }
+
+  bool requiresCartReview(Set<String> ids) => ids.any(cartNeedsReview);
+  Future<bool> acceptCartReview(Set<String> ids) async {
+    if (checkoutLocked || loading || error != null) return false;
+    for (final id in ids) {
+      final item = product(id);
+      if (item == null ||
+          !item.purchasable ||
+          (cart[id] ?? 0) < 1 ||
+          (cart[id] ?? 0) > item.stock) return false;
+    }
+    for (final id in ids) cartBaselines[id] = _cartBaseline(product(id)!);
+    final saved = await persistCart();
+    notifyListeners();
+    return saved;
+  }
+
   final Set<String> favorites = {};
   final Set<String> uncheckedCartItems = {};
   String coupon = '';
@@ -160,6 +195,12 @@ class Shop extends ChangeNotifier {
       cart.addEntries(saved.entries
           .where((line) => integer(line.value) > 0)
           .map((line) => MapEntry(line.key, integer(line.value))));
+      final baselines =
+          object(jsonDecode(_preferences?.getString(_cartBaselineKey) ?? '{}'));
+      for (final entry in baselines.entries) {
+        if (cart.containsKey(entry.key) && entry.value is Map)
+          cartBaselines[entry.key] = object(entry.value);
+      }
       favorites.addAll(_preferences?.getStringList('konni.favorites') ?? []);
       uncheckedCartItems.addAll(
           (_preferences?.getStringList('konni.cart-unchecked') ?? [])
@@ -263,6 +304,8 @@ class Shop extends ChangeNotifier {
   // snapshot releases the tail only if no newer write has been queued.
   Future<bool> persistCart() {
     final snapshot = jsonEncode(cart);
+    cartBaselines.removeWhere((id, _) => !cart.containsKey(id));
+    final contexts = jsonEncode(cartBaselines);
     final unchecked = uncheckedCartItems.toList();
     Future<bool> write() async {
       try {
@@ -271,7 +314,12 @@ class Shop extends ChangeNotifier {
         final saved = await preferences.setString('konni.cart', snapshot);
         final selection =
             await preferences.setStringList('konni.cart-unchecked', unchecked);
-        return saved && selection;
+        final contextSaved =
+            await preferences.setString(_cartBaselineKey, contexts);
+        cartWarning = saved && selection && contextSaved
+            ? null
+            : 'Chưa lưu được thay đổi giỏ trên thiết bị. Hãy thử lưu lại.';
+        return saved && selection && contextSaved;
       } catch (_) {
         return false;
       }
@@ -285,6 +333,11 @@ class Shop extends ChangeNotifier {
     });
     _cartSaveTail = completion;
     return result;
+  }
+
+  Future<void> retryCartSave() async {
+    await persistCart();
+    notifyListeners();
   }
 
   Future<void> _saveCart() async {
@@ -324,12 +377,17 @@ class Shop extends ChangeNotifier {
     if (item.price != expectedPrice || item.unit != expectedUnit)
       throw const ApiError('Giá hoặc quy cách vừa thay đổi. Hãy kiểm tra lại.',
           code: 'PRODUCT_CHANGED');
+    if ((cart[id] ?? 0) > 0 && cartNeedsReview(id))
+      throw const ApiError(
+          'Kiểm tra thông tin mới của món trong giỏ trước khi thêm.',
+          code: 'CART_REVIEW_REQUIRED');
     final next = (cart[id] ?? 0) + increment;
     if (increment < 1 || next > item.stock)
       throw const ApiError('Số lượng vượt quá hàng còn lại.',
           code: 'INSUFFICIENT_STOCK');
     _addingToCart = true;
     try {
+      if (!cart.containsKey(id)) cartBaselines[id] = _cartBaseline(item);
       cart[id] = next;
       uncheckedCartItems.remove(id);
       notifyListeners();
@@ -362,6 +420,8 @@ class Shop extends ChangeNotifier {
       cart.remove(id);
       uncheckedCartItems.remove(id);
     } else if (quantity <= limit || quantity < (cart[id] ?? 0)) {
+      if (!cart.containsKey(id) && product(id) != null)
+        cartBaselines[id] = _cartBaseline(product(id)!);
       cart[id] = quantity;
     }
     notifyListeners();
@@ -407,6 +467,8 @@ class Shop extends ChangeNotifier {
       final increment = min(max(0, available - current),
           integer(line['requestedQty'] ?? line['quantity']));
       if (increment > 0 && line['active'] != false) {
+        if (current == 0 && product(id) != null)
+          cartBaselines[id] = _cartBaseline(product(id)!);
         cart[id] = current + increment;
         added += increment;
       }
@@ -424,6 +486,9 @@ class Shop extends ChangeNotifier {
         unavailablePending != null) {
       throw const ApiError('Hãy kiểm tra yêu cầu đặt hàng đang chờ trước.');
     }
+    if (buyNow == null && requiresCartReview(selected ?? selectedCartIds))
+      throw const ApiError('Hãy kiểm tra lại giỏ và xác nhận thông tin mới.',
+          code: 'CART_REVIEW_REQUIRED');
     final current = checkoutItems(selected: selected, buyNow: buyNow);
     if (current.isEmpty ||
         jsonEncode(rows(body['items'])) != jsonEncode(current)) {
@@ -495,6 +560,7 @@ class Shop extends ChangeNotifier {
         'DELIVERY_ZONE_UNAVAILABLE',
         'DELIVERY_CONFIG_UNAVAILABLE',
         'ADDRESS_OUT_OF_ZONE',
+        'DELIVERY_ZONE_AMBIGUOUS',
         'MIN_ORDER_NOT_MET',
         'DELIVERY_SLOT_UNAVAILABLE',
         'SLOT_UNAVAILABLE',
