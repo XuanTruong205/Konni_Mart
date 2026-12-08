@@ -2,6 +2,7 @@ import 'discovery_search.dart';
 // Material remains available through the Flutter SDK for older toolchains.
 // ignore_for_file: deprecated_member_use
 import 'dart:convert';
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import 'api.dart';
@@ -24,62 +25,43 @@ class BrowseSearch extends StatelessWidget {
   final String label;
 
   @override
-  Widget build(BuildContext context) => DecoratedBox(
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(24),
-          boxShadow: const [
-            BoxShadow(
-              color: Color(0x087a1026),
-              blurRadius: 10,
-              offset: Offset(0, 3),
-            ),
-          ],
+  Widget build(BuildContext context) => Material(
+        color: const Color(0xfffbe9ed),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(99),
         ),
-        child: Material(
-          color: const Color(0xfffdf2f4),
-          shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(24),
-              side: const BorderSide(color: Color(0xfff2dce1))),
-          child: InkWell(
-            borderRadius: BorderRadius.circular(24),
-            onTap: () async {
-              await showSearch<void>(
-                  maintainState: true,
-                  query: null,
-                  context: context,
-                  delegate: ProductSearch(shop));
-              shop.rememberSearchQuery(shop.lastSearchQuery);
-            },
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-              child: Row(children: [
-                Container(
-                  width: 28,
-                  height: 28,
-                  decoration: const BoxDecoration(
-                    color: Colors.white,
-                    shape: BoxShape.circle,
-                  ),
-                  child: const Icon(Icons.search_rounded, color: brand, size: 18),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                    child: Text(
-                        shop.lastSearchQuery.isEmpty
-                            ? label
-                            : shop.lastSearchQuery,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                            fontSize: 14,
-                            fontWeight: shop.lastSearchQuery.isEmpty
-                                ? FontWeight.w400
-                                : FontWeight.w500,
-                            color: shop.lastSearchQuery.isEmpty
-                                ? inkMuted
-                                : inkDark))),
-              ]),
-            ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(99),
+          onTap: () async {
+            await showSearch<void>(
+                maintainState: true,
+                query: null,
+                context: context,
+                delegate: ProductSearch(shop));
+            shop.rememberSearchQuery(shop.lastSearchQuery);
+          },
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
+            child: Row(children: [
+              const Icon(Icons.search_rounded, color: brand, size: 20),
+              const SizedBox(width: 10),
+              Expanded(
+                  child: Text(
+                      shop.lastSearchQuery.isEmpty
+                          ? label
+                          : shop.lastSearchQuery,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: shop.lastSearchQuery.isEmpty
+                              ? FontWeight.w400
+                              : FontWeight.w500,
+                          color: shop.lastSearchQuery.isEmpty
+                              ? const Color(0xff7a6b6f)
+                              : inkDark))),
+            ]),
           ),
         ),
       );
@@ -353,23 +335,44 @@ class ProductTile extends StatelessWidget {
     final quantity = shop.cart[product.id] ?? 0;
     final favorite = shop.favorites.contains(product.id);
     const titleStyle = TextStyle(
-      fontSize: 13.5,
-      height: 1.32,
+      fontSize: 13,
+      height: 1.28,
+      letterSpacing: -0.15,
       fontWeight: FontWeight.w600,
-      color: inkDark,
+      color: Color(0xff1e1618),
     );
     const metaStyle = TextStyle(
       fontSize: 11,
       height: 1.25,
-      fontWeight: FontWeight.w600,
-      color: inkMuted,
+      fontWeight: FontWeight.w500,
+      color: Color(0xff7d7376),
     );
+    const priceStyle = TextStyle(
+      fontSize: 15.5,
+      height: 1.2,
+      color: brand,
+      fontWeight: FontWeight.w800,
+    );
+    const discountPillStyle = TextStyle(
+      fontSize: 10,
+      height: 1.15,
+      fontWeight: FontWeight.w700,
+      color: brand,
+    );
+    const subStyle = TextStyle(fontSize: 11.5, height: 1.25);
     final titleHeight = _lineHeight(context, titleStyle) * 2;
     final metaHeight = showMetaRow ? _lineHeight(context, metaStyle) : 0.0;
+    final priceRowHeight = math.max(
+      _lineHeight(context, priceStyle),
+      _lineHeight(context, discountPillStyle) + 5,
+    );
+    final subRowHeight = _lineHeight(context, subStyle) + 2;
     final tagLabel = () {
       for (final tag in product.tags) {
         final low = tag.toLowerCase();
-        if (low.contains('best') || low.contains('ban chay') || low.contains('bán chạy')) {
+        if (low.contains('best') ||
+            low.contains('ban chay') ||
+            low.contains('bán chạy')) {
           return 'Bán chạy';
         }
         if (low.contains('new') || low.contains('moi') || low.contains('mới')) {
@@ -383,31 +386,40 @@ class ProductTile extends StatelessWidget {
 
     return DecoratedBox(
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(16),
-        boxShadow: konniCardShadow,
+        borderRadius: BorderRadius.circular(18),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x0a2b151a),
+            blurRadius: 14,
+            offset: Offset(0, 4),
+          ),
+        ],
       ),
       child: Material(
         color: Colors.white,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
-          side: const BorderSide(color: Color(0xfff2e4e8), width: 0.8),
+          borderRadius: BorderRadius.circular(18),
+          side: const BorderSide(color: Color(0xfff1e8ea), width: 0.7),
         ),
         clipBehavior: Clip.antiAlias,
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Stack(children: [
-            InkWell(
-              onTap: () => pushProduct(context, shop, product),
-              child: ColoredBox(
-                color: const Color(0xfffffafa),
-                child: AspectRatio(
-                  aspectRatio: 1.15,
-                  child: Padding(
-                    padding: const EdgeInsets.all(6),
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(10),
-                      child: ProductImage(
-                        src: product.image,
-                        fit: BoxFit.contain,
+            Padding(
+              padding: const EdgeInsets.fromLTRB(8, 8, 8, 0),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(14),
+                child: InkWell(
+                  onTap: () => pushProduct(context, shop, product),
+                  child: ColoredBox(
+                    color: const Color(0xfff5f5f7),
+                    child: AspectRatio(
+                      aspectRatio: 1.08,
+                      child: Padding(
+                        padding: const EdgeInsets.all(6),
+                        child: ProductImage(
+                          src: product.image,
+                          fit: BoxFit.contain,
+                        ),
                       ),
                     ),
                   ),
@@ -416,79 +428,95 @@ class ProductTile extends StatelessWidget {
             ),
             if (discounted && discountPct > 0)
               Positioned(
-                  top: 8,
-                  left: 8,
+                  top: 14,
+                  left: 14,
                   child: DecoratedBox(
                     decoration: BoxDecoration(
-                        color: brand, borderRadius: BorderRadius.circular(8)),
+                        color: const Color(0xffdc1c3c),
+                        borderRadius: BorderRadius.circular(99)),
                     child: Padding(
                         padding: const EdgeInsets.symmetric(
-                            horizontal: 7, vertical: 3),
-                        child: Text('−$discountPct%',
+                            horizontal: 9, vertical: 3.5),
+                        child: Text('-$discountPct%',
                             style: const TextStyle(
                                 color: Colors.white,
-                                fontSize: 11.5,
+                                fontSize: 11,
+                                height: 1.1,
                                 fontWeight: FontWeight.w700))),
                   ))
             else if (effectiveBadge.isNotEmpty)
               Positioned(
-                  top: 8,
-                  left: 8,
+                  top: 14,
+                  left: 14,
                   child: DecoratedBox(
                     decoration: BoxDecoration(
                         color: blush,
-                        borderRadius: BorderRadius.circular(8),
+                        borderRadius: BorderRadius.circular(99),
                         border: Border.all(color: sakuraBorder)),
                     child: Padding(
                         padding: const EdgeInsets.symmetric(
-                            horizontal: 7, vertical: 3),
+                            horizontal: 9, vertical: 3.5),
                         child: Text(effectiveBadge,
                             style: const TextStyle(
                                 color: brand,
-                                fontSize: 11,
+                                fontSize: 10.5,
+                                height: 1.1,
                                 fontWeight: FontWeight.w700))),
                   )),
             Positioned(
-                top: 4,
-                right: 4,
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: Colors.white.withValues(alpha: .94),
-                    boxShadow: const [
-                      BoxShadow(
-                        color: Color(0x14000000),
-                        blurRadius: 6,
-                        offset: Offset(0, 2),
+                top: 14,
+                right: 14,
+                child: SizedBox(
+                  width: 30,
+                  height: 30,
+                  child: DecoratedBox(
+                    decoration: const BoxDecoration(
+                      shape: BoxShape.circle,
+                      boxShadow: [
+                        BoxShadow(
+                          color: Color(0x14000000),
+                          blurRadius: 6,
+                          offset: Offset(0, 2),
+                        ),
+                      ],
+                    ),
+                    child: Material(
+                      color: Colors.white,
+                      shape: const CircleBorder(),
+                      clipBehavior: Clip.antiAlias,
+                      child: IconButton(
+                        style: IconButton.styleFrom(
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          minimumSize: Size.zero,
+                          fixedSize: const Size(30, 30),
+                          padding: EdgeInsets.zero,
+                        ),
+                        tooltip: favorite ? 'Bỏ yêu thích' : 'Yêu thích',
+                        onPressed: () => shop.toggleFavorite(product.id),
+                        icon: Icon(
+                            favorite
+                                ? Icons.favorite_rounded
+                                : Icons.favorite_border_rounded,
+                            size: 16.5,
+                            color: favorite ? brand : const Color(0xff4a3f42)),
                       ),
-                    ],
-                  ),
-                  child: IconButton(
-                    constraints:
-                        const BoxConstraints.tightFor(width: 34, height: 34),
-                    padding: EdgeInsets.zero,
-                    tooltip: favorite ? 'Bỏ yêu thích' : 'Yêu thích',
-                    onPressed: () => shop.toggleFavorite(product.id),
-                    icon: Icon(
-                        favorite ? Icons.favorite : Icons.favorite_border,
-                        size: 18,
-                        color: favorite ? brand : inkMuted),
+                    ),
                   ),
                 )),
             if (quantity > 0 && quantity >= product.stock)
               Positioned(
-                  left: 6,
-                  right: 6,
+                  left: 12,
+                  right: 12,
                   bottom: 6,
                   child: Semantics(
                       liveRegion: true,
                       child: DecoratedBox(
                         decoration: BoxDecoration(
                             color: blush.withValues(alpha: .96),
-                            borderRadius: BorderRadius.circular(8)),
+                            borderRadius: BorderRadius.circular(10)),
                         child: Padding(
                             padding: const EdgeInsets.symmetric(
-                                horizontal: 6, vertical: 4),
+                                horizontal: 8, vertical: 4),
                             child: Text(
                                 product.stock <= 0
                                     ? 'Sản phẩm vừa hết hàng'
@@ -503,7 +531,7 @@ class ProductTile extends StatelessWidget {
           ]),
           Expanded(
               child: Padding(
-            padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
+            padding: const EdgeInsets.fromLTRB(11, 8, 11, 11),
             child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -518,7 +546,7 @@ class ProductTile extends StatelessWidget {
                                 : product.brand.trim().toUpperCase(),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: metaStyle.copyWith(letterSpacing: 0.3),
+                            style: metaStyle.copyWith(letterSpacing: 0.2),
                           ),
                         ),
                         if (product.ratingCount > 0) ...[
@@ -545,62 +573,59 @@ class ProductTile extends StatelessWidget {
                             overflow: TextOverflow.ellipsis,
                             style: titleStyle)),
                   ),
-                  const SizedBox(height: 2),
-                  Text(
-                      product.displayUnit.isEmpty ? ' ' : product.displayUnit,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontSize: 11.5, color: inkMuted)),
-                  const SizedBox(height: 5),
-                  Text(vnd(product.price),
-                      style: const TextStyle(
-                          fontSize: 16.5,
-                          color: brand,
-                          fontWeight: FontWeight.w800)),
+                  const SizedBox(height: 6),
                   SizedBox(
-                    height: _lineHeight(
-                            context, const TextStyle(fontSize: 11.5)) +
-                        4,
-                    child: Row(children: [
-                      Flexible(
-                        child: Text(
-                            discounted ? vnd(product.originalPrice) : ' ',
+                    height: priceRowHeight,
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      children: [
+                        Expanded(
+                          child: Text(
+                            vnd(product.price),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                                fontSize: 11.5,
-                                color: inkMuted,
-                                decoration: TextDecoration.lineThrough)),
-                      ),
-                      if (discounted && discountPct > 0) ...[
-                        const SizedBox(width: 6),
-                        DecoratedBox(
-                          decoration: BoxDecoration(
-                            color: blush,
-                            borderRadius: BorderRadius.circular(6),
-                          ),
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 5, vertical: 1),
-                            child: Text('Giảm $discountPct%',
-                                style: const TextStyle(
-                                    fontSize: 10.5,
-                                    fontWeight: FontWeight.w700,
-                                    color: brand)),
+                            style: priceStyle,
                           ),
                         ),
+                        if (discounted && discountPct > 0) ...[
+                          const SizedBox(width: 4),
+                          DecoratedBox(
+                            decoration: BoxDecoration(
+                              color: const Color(0xfffdecef),
+                              borderRadius: BorderRadius.circular(99),
+                            ),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 6.5, vertical: 2.5),
+                              child: Text('Giảm $discountPct%',
+                                  style: discountPillStyle),
+                            ),
+                          ),
+                        ],
                       ],
-                    ]),
+                    ),
                   ),
-                  const SizedBox(height: 3),
+                  const SizedBox(height: 1),
                   SizedBox(
-                    height: _lineHeight(
-                            context, const TextStyle(fontSize: 11.5)) +
-                        2,
+                    height: subRowHeight,
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                          discounted ? vnd(product.originalPrice) : ' ',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: subStyle.copyWith(
+                              color: const Color(0xff8c8285),
+                              decoration: TextDecoration.lineThrough)),
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  SizedBox(
+                    height: subRowHeight,
                     child: product.stock > 0
                         ? const Row(children: [
                             Icon(Icons.check_circle_rounded,
-                                size: 13, color: Color(0xff2e7d32)),
+                                size: 13.5, color: Color(0xff249e6b)),
                             SizedBox(width: 4),
                             Flexible(
                               child: Text('Còn hàng',
@@ -608,25 +633,26 @@ class ProductTile extends StatelessWidget {
                                   overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
                                       fontSize: 11.5,
-                                      fontWeight: FontWeight.w600,
-                                      color: Color(0xff2e7d32))),
+                                      height: 1.25,
+                                      fontWeight: FontWeight.w500,
+                                      color: Color(0xff249e6b))),
                             ),
                           ])
                         : const SizedBox.shrink(),
                   ),
                   const Spacer(),
-                  const SizedBox(height: 6),
+                  const SizedBox(height: 7),
                   if (product.stock <= 0 && (shop.cart[product.id] ?? 0) == 0)
                     Container(
                         height: 44,
                         decoration: BoxDecoration(
                           color: const Color(0xfff5eef0),
-                          borderRadius: BorderRadius.circular(10),
+                          borderRadius: BorderRadius.circular(99),
                         ),
                         child: const Center(
                             child: Text('Hết hàng',
                                 style: TextStyle(
-                                    fontSize: 13,
+                                    fontSize: 12.5,
                                     color: inkMuted,
                                     fontWeight: FontWeight.w600))))
                   else
@@ -660,15 +686,16 @@ class QuantityControl extends StatelessWidget {
                 ? null
                 : () => shop.setQuantity(product.id, 1),
             style: FilledButton.styleFrom(
+              elevation: 0,
               minimumSize: const Size(0, 44),
               visualDensity: VisualDensity.standard,
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 9),
-              backgroundColor: blush,
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+              backgroundColor: const Color(0xfffce8ed),
               foregroundColor: brand,
               textStyle:
-                  const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+                  const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
               shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(10)),
+                  borderRadius: BorderRadius.circular(99)),
             ),
             child: Row(
               mainAxisSize: MainAxisSize.min,
@@ -677,7 +704,7 @@ class QuantityControl extends StatelessWidget {
                 if (MediaQuery.textScalerOf(context).scale(14) <= 21 &&
                     product.purchasable &&
                     accepting) ...[
-                  const Icon(Icons.add_shopping_cart_rounded, size: 15),
+                  const Icon(Icons.shopping_cart_outlined, size: 15.5),
                   const SizedBox(width: 5),
                 ],
                 Flexible(
@@ -696,8 +723,8 @@ class QuantityControl extends StatelessWidget {
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       DecoratedBox(
         decoration: BoxDecoration(
-          color: blush,
-          borderRadius: BorderRadius.circular(10),
+          color: const Color(0xfffce8ed),
+          borderRadius: BorderRadius.circular(99),
           border: Border.all(color: sakuraBorder),
         ),
         child: Row(children: [

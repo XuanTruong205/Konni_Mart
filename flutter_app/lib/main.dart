@@ -8,6 +8,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'api.dart';
 import 'catalog.dart';
 import 'cart.dart';
+import 'cart_reference_ui.dart';
 export 'cart.dart' show CartPage;
 import 'home_sections.dart';
 import 'orders.dart';
@@ -103,7 +104,7 @@ class _KonniMartState extends State<KonniMart> with WidgetsBindingObserver {
           navigationBarTheme: NavigationBarThemeData(
             backgroundColor: Colors.white,
             surfaceTintColor: Colors.transparent,
-            indicatorColor: blush,
+            indicatorColor: const Color(0xfffdecef),
             labelTextStyle:
                 WidgetStateProperty.resolveWith((states) => TextStyle(
                       fontSize: 11.5,
@@ -187,8 +188,9 @@ class _StoreShellState extends State<StoreShell> {
               activeOrders + announcementCount + pauseCount + promoCount;
 
           return Scaffold(
+            backgroundColor: index == 1 ? const Color(0xfffaf7f8) : null,
             appBar: AppBar(
-              toolbarHeight: 56,
+              toolbarHeight: index == 2 ? 64 : 56,
               leading: index == 1
                   ? IconButton(
                       tooltip: 'Về trang chủ',
@@ -197,17 +199,19 @@ class _StoreShellState extends State<StoreShell> {
                       onPressed: () => setState(() => index = 0),
                     )
                   : null,
-              flexibleSpace: index == 0 || index == 1 || index == 2
-                  ? const DecoratedBox(
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          begin: Alignment.topCenter,
-                          end: Alignment.bottomCenter,
-                          colors: [Color(0xffffe9ef), cream],
-                        ),
-                      ),
-                    )
-                  : null,
+              flexibleSpace: index == 2
+                  ? const CartBackdrop()
+                  : index == 0 || index == 1 || index == 2
+                      ? const DecoratedBox(
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                              begin: Alignment.topCenter,
+                              end: Alignment.bottomCenter,
+                              colors: [Color(0xffffe9ef), cream],
+                            ),
+                          ),
+                        )
+                      : null,
               title: index == 0 || index == 1 || index == 2
                   ? Row(children: [
                       Container(
@@ -314,7 +318,7 @@ class _StoreShellState extends State<StoreShell> {
                 ],
               ),
               child: NavigationBar(
-                height: 66,
+                height: index == 2 ? 76 : 66,
                 selectedIndex: index,
                 onDestinationSelected: (value) => setState(() => index = value),
                 destinations: [
@@ -331,12 +335,12 @@ class _StoreShellState extends State<StoreShell> {
                           isLabelVisible: shop.count > 0,
                           backgroundColor: brand,
                           label: Text('${shop.count}'),
-                          child: const Icon(Icons.shopping_cart_outlined)),
+                          child: const Icon(Icons.shopping_basket_outlined)),
                       selectedIcon: Badge(
                           isLabelVisible: shop.count > 0,
                           backgroundColor: brand,
                           label: Text('${shop.count}'),
-                          child: const Icon(Icons.shopping_cart_outlined)),
+                          child: const Icon(Icons.shopping_basket_rounded)),
                       label: 'Giỏ hàng'),
                   const NavigationDestination(
                       icon: Icon(Icons.receipt_long_outlined),

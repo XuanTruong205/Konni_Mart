@@ -1049,10 +1049,10 @@ class HorizontalProductShelf extends StatelessWidget {
     final showMeta =
         products.any((p) => p.brand.isNotEmpty || p.ratingCount > 0);
     final cardWidth = MediaQuery.sizeOf(context).width >= 620 ? 194.0 : 174.0;
-    final imageHeight = cardWidth / 1.15;
+    final imageHeight = (cardWidth - 16.0) / 1.08 + 8.0;
     final textScaleFactor = scale.clamp(1.0, 2.0);
     final cardHeight = imageHeight +
-        214.0 * textScaleFactor +
+        200.0 * textScaleFactor +
         (showMeta ? 22.0 * textScaleFactor : 0.0);
 
     return Column(

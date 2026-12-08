@@ -267,7 +267,7 @@ class _CatalogPageState extends State<CatalogPage> {
 
         final listingHeader = <Widget>[
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
             child: BrowseSearch(shop: shop, label: 'Tìm toàn bộ sản phẩm'),
           ),
           Padding(
@@ -293,19 +293,20 @@ class _CatalogPageState extends State<CatalogPage> {
                       Text(
                         missing ? 'Nhóm sản phẩm đã thay đổi' : title,
                         style: const TextStyle(
-                          fontSize: 21,
+                          fontSize: 19.5,
                           height: 1.22,
-                          fontWeight: FontWeight.w800,
-                          color: inkDark,
+                          letterSpacing: -0.2,
+                          fontWeight: FontWeight.w700,
+                          color: Color(0xff1e1618),
                         ),
                       ),
-                      const SizedBox(height: 3),
+                      const SizedBox(height: 2),
                       Text(
                         '${displayTotal} sản phẩm${query.filterCount > 0 ? ' phù hợp' : ''}',
                         style: const TextStyle(
                           fontSize: 13,
-                          fontWeight: FontWeight.w500,
-                          color: inkMuted,
+                          fontWeight: FontWeight.w400,
+                          color: Color(0xff7c7275),
                         ),
                       ),
                     ],
@@ -315,7 +316,7 @@ class _CatalogPageState extends State<CatalogPage> {
             ),
           ),
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
+            padding: const EdgeInsets.fromLTRB(16, 11, 16, 8),
             child: _controlsBar(
               largeText: largeText,
               categoryLabel:
@@ -323,7 +324,6 @@ class _CatalogPageState extends State<CatalogPage> {
             ),
           ),
           if (query.filterCount > 0) _activeFilterChips(context),
-          const Divider(height: 1, color: sakuraBorder),
         ];
 
         final items = <Widget>[
@@ -522,7 +522,7 @@ class _CatalogPageState extends State<CatalogPage> {
               physics: const AlwaysScrollableScrollPhysics(),
               padding: largeText
                   ? const EdgeInsets.only(bottom: 24)
-                  : const EdgeInsets.fromLTRB(16, 12, 16, 24),
+                  : const EdgeInsets.fromLTRB(16, 4, 16, 24),
               children: largeText
                   ? [
                       ...listingHeader,
@@ -612,26 +612,33 @@ class _CatalogPageState extends State<CatalogPage> {
     required bool active,
     required VoidCallback onTap,
   }) {
+    final fillColor = active
+        ? const Color(0xfffbe3e8)
+        : (trailingIcon != null
+            ? const Color(0xfffcebed)
+            : const Color(0xfffdf2f4));
     return Material(
       key: key,
-      color: active ? blush : const Color(0xfffdf2f4),
+      color: fillColor,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(99),
         side: BorderSide(
-          color: active ? brand.withValues(alpha: .45) : sakuraBorder,
+          color: active
+              ? brand.withValues(alpha: .40)
+              : const Color(0xfff3d8de),
         ),
       ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 10),
+          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
             mainAxisSize: MainAxisSize.min,
             children: [
               if (icon != null) ...[
-                Icon(icon, size: 16, color: brand),
+                Icon(icon, size: 15.5, color: brand),
                 const SizedBox(width: 5),
               ],
               Flexible(
@@ -642,13 +649,13 @@ class _CatalogPageState extends State<CatalogPage> {
                   style: TextStyle(
                     fontSize: 13,
                     fontWeight: active ? FontWeight.w700 : FontWeight.w600,
-                    color: active ? brand : inkDark,
+                    color: brand,
                   ),
                 ),
               ),
               if (trailingIcon != null) ...[
                 const SizedBox(width: 3),
-                Icon(trailingIcon, size: 17, color: active ? brand : inkMuted),
+                Icon(trailingIcon, size: 17, color: brand),
               ],
             ],
           ),
