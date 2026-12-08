@@ -120,93 +120,234 @@ class _DiscoverySearchResultsState extends State<DiscoverySearchResults> {
 
   @override
   Widget build(BuildContext context) {
-    if (input.isEmpty)
-      return const Padding(
-          padding: EdgeInsets.all(24),
-          child: Text('Nhập tên, thương hiệu, quy cách hoặc mã sản phẩm.'));
-    return ListView(
+    const bgBand = Color(0xfff4f2f3);
+    const hairline = Color(0xffece7e9);
+    const charcoal = Color(0xff231c1e);
+    const subText = Color(0xff756b6e);
+
+    if (input.isEmpty) {
+      return Container(
+        color: bgBand,
+        child: const Center(
+          child: Padding(
+            padding: EdgeInsets.all(28),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.search_rounded, size: 32, color: subText),
+                SizedBox(height: 10),
+                Text(
+                  'Nhập tên, thương hiệu, quy cách hoặc mã sản phẩm.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 13.5, color: subText),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Container(
+      color: bgBand,
+      child: ListView(
         controller: _scroll,
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.only(bottom: 24),
         children: [
-          Text(widget.suggestions ? 'Gợi ý sản phẩm' : 'Kết quả tìm kiếm',
-              style: Theme.of(context).textTheme.titleMedium),
-          const Text('Giá và tồn được kiểm tra lại khi mở sản phẩm.'),
-          const SizedBox(height: 12),
-          if (_loading) const LinearProgressIndicator(minHeight: 2),
+          Container(
+            color: Colors.white,
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  widget.suggestions ? 'Gợi ý sản phẩm' : 'Kết quả tìm kiếm',
+                  style: const TextStyle(
+                      fontSize: 14.5,
+                      fontWeight: FontWeight.w700,
+                      color: charcoal),
+                ),
+                const SizedBox(height: 2),
+                const Text(
+                  'Giá và tồn được kiểm tra lại khi mở sản phẩm.',
+                  style: TextStyle(fontSize: 12, color: subText),
+                ),
+              ],
+            ),
+          ),
+          if (_loading)
+            const LinearProgressIndicator(
+                minHeight: 2, color: Color(0xffc8102e)),
           if (_error != null)
-            Padding(
-                padding: const EdgeInsets.symmetric(vertical: 12),
-                child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(_error!,
-                          style: TextStyle(
-                              color: Theme.of(context).colorScheme.error)),
-                      const Text('Chưa thể xác nhận kết quả mới nhất.'),
-                      TextButton(
-                          onPressed: _loading
-                              ? null
-                              : () => _load(more: _items.isNotEmpty),
-                          child: const Text('Thử lại')),
-                    ])),
+            Container(
+              color: Colors.white,
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(_error!,
+                      style: TextStyle(
+                          fontSize: 13.5,
+                          color: Theme.of(context).colorScheme.error)),
+                  const SizedBox(height: 2),
+                  const Text('Chưa thể xác nhận kết quả mới nhất.',
+                      style: TextStyle(fontSize: 12.5, color: subText)),
+                  TextButton(
+                    onPressed: _loading
+                        ? null
+                        : () => _load(more: _items.isNotEmpty),
+                    child: const Text('Thử lại'),
+                  ),
+                ],
+              ),
+            ),
           if (!_loading && _error == null && _items.isEmpty)
-            const Padding(
-                padding: EdgeInsets.symmetric(vertical: 24),
-                child: Text('Không tìm thấy sản phẩm phù hợp.')),
-          for (final product in _items)
-            Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: Card(
-                    margin: EdgeInsets.zero,
-                    child: InkWell(
-                      key: Key('search-sku-${product.id}'),
-                      borderRadius: BorderRadius.circular(12),
-                      onTap: () => widget.onOpen(product),
+            Container(
+              color: Colors.white,
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 32),
+              child: const Column(
+                children: [
+                  Icon(Icons.search_off_rounded, size: 30, color: subText),
+                  SizedBox(height: 8),
+                  Text('Không tìm thấy sản phẩm phù hợp.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(fontSize: 14, color: subText)),
+                ],
+              ),
+            ),
+          if (_items.isNotEmpty)
+            Material(
+              color: Colors.white,
+              child: Column(
+                children: [
+                  const Divider(height: 1, color: hairline),
+                  for (var i = 0; i < _items.length; i++) ...[
+                    if (i > 0)
+                      const Divider(
+                          height: 1,
+                          indent: 80,
+                          endIndent: 16,
+                          color: hairline),
+                    InkWell(
+                      key: Key('search-sku-${_items[i].id}'),
+                      onTap: () => widget.onOpen(_items[i]),
                       child: Padding(
-                          padding: const EdgeInsets.all(12),
-                          child: Row(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                SizedBox(
-                                    width: 48,
-                                    height: 48,
-                                    child: widget.imageBuilder(product.image)),
-                                const SizedBox(width: 12),
-                                Expanded(
-                                    child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                      Text(product.name,
-                                          style: Theme.of(context)
-                                              .textTheme
-                                              .titleSmall),
-                                      if (product.displayUnit.isNotEmpty)
-                                        Text(product.displayUnit),
-                                      if (product.brand.isNotEmpty)
-                                        Text(product.brand),
-                                      Text(
-                                          !product.purchasable
-                                              ? 'Đang cập nhật thông tin'
-                                              : product.stock <= 0
-                                                  ? 'Hết hàng'
-                                                  : vnd(product.price),
-                                          style: TextStyle(
-                                              color: Theme.of(context)
-                                                  .colorScheme
-                                                  .primary,
-                                              fontWeight: FontWeight.w600)),
-                                    ])),
-                              ])),
-                    ))),
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 16, vertical: 12),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(10),
+                              child: Container(
+                                width: 54,
+                                height: 54,
+                                color: const Color(0xfff5f5f7),
+                                padding: const EdgeInsets.all(4),
+                                child: widget.imageBuilder(_items[i].image),
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  if (_items[i].brand.isNotEmpty)
+                                    Text(
+                                      _items[i].brand.toUpperCase(),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                          fontSize: 10.5,
+                                          fontWeight: FontWeight.w600,
+                                          color: subText),
+                                    ),
+                                  Text(
+                                    _items[i].name,
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                        fontSize: 14,
+                                        height: 1.3,
+                                        fontWeight: FontWeight.w600,
+                                        color: charcoal),
+                                  ),
+                                  if (_items[i].displayUnit.isNotEmpty) ...[
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      _items[i].displayUnit,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                          fontSize: 12, color: subText),
+                                    ),
+                                  ],
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    !_items[i].purchasable
+                                        ? 'Đang cập nhật thông tin'
+                                        : _items[i].stock <= 0
+                                            ? 'Hết hàng'
+                                            : vnd(_items[i].price),
+                                    style: TextStyle(
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.w700,
+                                      color: !_items[i].purchasable ||
+                                              _items[i].stock <= 0
+                                          ? subText
+                                          : const Color(0xffc8102e),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const Padding(
+                              padding: EdgeInsets.only(top: 14),
+                              child: Icon(Icons.chevron_right_rounded,
+                                  size: 19, color: Color(0xffaba2a5)),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
           if (widget.suggestions && !_loading && _error == null)
-            TextButton(
+            Container(
+              color: Colors.white,
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+              child: OutlinedButton(
                 onPressed: widget.onSubmit,
-                child: const Text('Xem tất cả kết quả')),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: const Color(0xffc8102e),
+                  side: const BorderSide(color: Color(0xffe4dde0)),
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10)),
+                ),
+                child: const Text('Xem tất cả kết quả',
+                    style: TextStyle(fontWeight: FontWeight.w600)),
+              ),
+            ),
           if (!widget.suggestions && _next != null && _error == null)
-            TextButton(
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+              child: OutlinedButton(
                 onPressed: _loading ? null : () => _load(more: true),
-                child: const Text('Xem thêm sản phẩm')),
-        ]);
+                style: OutlinedButton.styleFrom(
+                  backgroundColor: Colors.white,
+                  foregroundColor: const Color(0xffc8102e),
+                  side: const BorderSide(color: Color(0xffe4dde0)),
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10)),
+                ),
+                child: const Text('Xem thêm sản phẩm',
+                    style: TextStyle(fontWeight: FontWeight.w600)),
+              ),
+            ),
+        ],
+      ),
+    );
   }
 }
