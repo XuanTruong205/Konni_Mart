@@ -23,29 +23,51 @@ class ShortVideoItem {
 }
 
 List<ShortVideoItem> buildShortVideosForShop(Shop shop, {int limit = 6}) {
-  final stocked = shop.products
-      .where((p) => p.stock > 0 && p.purchasable && p.image.isNotEmpty)
-      .toList();
-  if (stocked.isEmpty) return const [];
+  final out = <ShortVideoItem>[];
+  final usedProductIds = <String>{};
 
-  final seenGroups = <String>{};
-  final picked = <Product>[];
-  for (final p in stocked) {
-    final key = p.groupId.isNotEmpty ? p.groupId : p.id;
-    if (seenGroups.add(key)) picked.add(p);
-    if (picked.length >= limit) break;
+  // 1. Prioritize Admin-managed short videos from /api/v1/catalog
+  for (final row in shop.catalog?.shortVideos ?? const <Json>[]) {
+    final pid = str(row['productId'] ?? row['product_id']);
+    final prod = shop.product(pid);
+    if (prod == null || prod.stock <= 0 || !prod.purchasable) continue;
+    if (!usedProductIds.add(prod.id)) continue;
+    out.add(ShortVideoItem(
+      product: prod,
+      title: str(row['title']).isNotEmpty ? str(row['title']) : _videoTitleFor(prod),
+      caption: str(row['caption']).isNotEmpty ? str(row['caption']) : _videoCaptionFor(prod),
+      tag: str(row['tag']).isNotEmpty ? str(row['tag']) : _videoTagFor(prod),
+      durationLabel: str(row['durationLabel'] ?? row['duration_label']).isNotEmpty
+          ? str(row['durationLabel'] ?? row['duration_label'])
+          : '0:15',
+    ));
+    if (out.length >= limit) return out;
   }
 
-  return [
-    for (final p in picked)
-      ShortVideoItem(
+  final stocked = shop.products
+      .where((p) =>
+          p.stock > 0 &&
+          p.purchasable &&
+          p.image.isNotEmpty &&
+          !usedProductIds.contains(p.id))
+      .toList();
+  if (stocked.isEmpty) return out;
+
+  final seenGroups = <String>{};
+  for (final p in stocked) {
+    final key = p.groupId.isNotEmpty ? p.groupId : p.id;
+    if (seenGroups.add(key)) {
+      out.add(ShortVideoItem(
         product: p,
         title: _videoTitleFor(p),
         caption: _videoCaptionFor(p),
         tag: _videoTagFor(p),
         durationLabel: '0:15',
-      ),
-  ];
+      ));
+    }
+    if (out.length >= limit) break;
+  }
+  return out;
 }
 
 String _videoTagFor(Product p) {

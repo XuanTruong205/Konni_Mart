@@ -2185,20 +2185,34 @@ class _VietQrPaymentCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final qrCfg = object(order['vietqr'] ?? order['bankTransfer']);
+    final catalogQr = shop.catalog?.vietqr ?? const <String, dynamic>{};
     final cmsQr = object(shop.catalog?.cms['vietqr']);
-    final bankBin = str(qrCfg['bankBin'] ?? cmsQr['bankBin']).isNotEmpty
-        ? str(qrCfg['bankBin'] ?? cmsQr['bankBin'])
-        : '970436'; // Vietcombank default BIN
-    final accountNo = str(qrCfg['accountNo'] ?? cmsQr['accountNo']).isNotEmpty
-        ? str(qrCfg['accountNo'] ?? cmsQr['accountNo'])
-        : '0906500104';
-    final accountName =
-        str(qrCfg['accountName'] ?? cmsQr['accountName']).isNotEmpty
-            ? str(qrCfg['accountName'] ?? cmsQr['accountName'])
-            : 'KONNI MART CAM RANH';
+    final bankBin =
+        str(qrCfg['bankBin'] ?? catalogQr['bankBin'] ?? cmsQr['bankBin'])
+                .isNotEmpty
+            ? str(qrCfg['bankBin'] ?? catalogQr['bankBin'] ?? cmsQr['bankBin'])
+            : '970436'; // Vietcombank default BIN
+    final accountNo =
+        str(qrCfg['accountNo'] ?? catalogQr['accountNo'] ?? cmsQr['accountNo'])
+                .isNotEmpty
+            ? str(qrCfg['accountNo'] ??
+                catalogQr['accountNo'] ??
+                cmsQr['accountNo'])
+            : '0906500104';
+    final accountName = str(qrCfg['accountName'] ??
+                catalogQr['accountName'] ??
+                cmsQr['accountName'])
+            .isNotEmpty
+        ? str(qrCfg['accountName'] ??
+            catalogQr['accountName'] ??
+            cmsQr['accountName'])
+        : 'KONNI MART CAM RANH';
+    final prefix = str(catalogQr['transferPrefix']).isNotEmpty
+        ? str(catalogQr['transferPrefix'])
+        : 'KONNI';
     final addInfo = str(qrCfg['transferContent']).isNotEmpty
         ? str(qrCfg['transferContent'])
-        : 'KONNI $orderId';
+        : '$prefix $orderId';
     final qrUrl = str(qrCfg['qrUrl']).isNotEmpty
         ? str(qrCfg['qrUrl'])
         : 'https://img.vietqr.io/image/$bankBin-$accountNo-compact2.png'

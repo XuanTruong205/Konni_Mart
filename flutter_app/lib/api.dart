@@ -572,6 +572,8 @@ class Catalog {
             .toList(),
         promotions = rows(json['promotions']),
         crossSellRules = rows(json['crossSellRules']),
+        shortVideos = rows(json['shortVideos']),
+        vietqr = object(json['vietqr']),
         cms = object(object(json['cms'])['content_json'] ?? json['storefront']),
         delivery = object(json['delivery']),
         orderRequestContractVersion =
@@ -588,8 +590,8 @@ class Catalog {
         hasBrowsePagination =
             object(json['catalogPagination'])['supported'] == true;
   final List<Product> products;
-  final List<Json> categories, promotions, crossSellRules, deliveryZones;
-  final Json cms, delivery;
+  final List<Json> categories, promotions, crossSellRules, shortVideos, deliveryZones;
+  final Json cms, delivery, vietqr;
   final int orderRequestContractVersion;
   final List<String> areas;
   final String branchId, branchName, storeAddress, supportPhone, pauseReason;
