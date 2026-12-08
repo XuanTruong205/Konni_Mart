@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 
 import 'api.dart';
 import 'catalog.dart' show ProductImage, ProductPage;
+import 'member_screens.dart' show showPhoneAuthSheet;
 import 'purchase_ui.dart';
 import 'shop.dart';
 import 'order_history_ui.dart';
@@ -117,103 +118,347 @@ class OrderReceiptPage extends StatelessWidget {
     final pickup = order['fulfillmentMethod'] == 'counter_pickup';
     final agreed = object(object(order['amounts'])['agreed'])['payableVnd'];
     final amount = agreed is num ? agreed.toInt() : orderAmount(order);
-    final theme = Theme.of(context);
+    final lines = rows(order['lines'] ?? order['items']);
+    final paymentMethod = str(order['paymentMethod']).toLowerCase();
+    final isBankTransfer =
+        paymentMethod == 'bank_transfer' || paymentMethod == 'vietqr';
+    final supportPhone = shop.catalog?.supportPhone ?? '0906 50 01 04';
+    const bgBand = Color(0xfff4f2f3);
+    const hairline = Color(0xffece7e9);
+    const charcoal = Color(0xff231c1e);
+    const subText = Color(0xff756b6e);
+
     return Scaffold(
-      appBar: AppBar(title: const Text('Xác nhận đặt hàng')),
-      body: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 600),
-          child: ListView(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 20),
-              children: [
-                PendingOrderCard(shop: shop),
-                PurchasePanel(
-                  color: purchaseTint,
-                  child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const CircleAvatar(
-                          radius: 24,
-                          backgroundColor: blush,
-                          foregroundColor: brand,
-                          child: Icon(Icons.check, size: 26),
-                        ),
-                        const SizedBox(height: 12),
-                        Text('Đã gửi đơn',
-                            style: theme.textTheme.headlineSmall
-                                ?.copyWith(fontWeight: FontWeight.w800)),
-                        const SizedBox(height: 4),
-                        Text(orderStatus(order),
-                            style: theme.textTheme.bodyMedium),
-                      ]),
-                ),
-                const SizedBox(height: 12),
-                PurchasePanel(
-                  child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Row(children: [
-                          Expanded(
-                              child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                Text('Mã đơn hàng',
-                                    style: theme.textTheme.bodySmall),
-                                Text(id, style: theme.textTheme.titleMedium),
-                              ])),
-                          IconButton(
-                            tooltip: 'Sao chép mã đơn',
-                            onPressed: () => copyOrderCode(context, id),
-                            icon: const Icon(Icons.copy_outlined, size: 20),
-                          ),
-                        ]),
-                        const Divider(height: 24),
-                        ListTile(
-                          contentPadding: EdgeInsets.zero,
-                          leading: Icon(pickup
-                              ? Icons.storefront_outlined
-                              : Icons.local_shipping_outlined),
-                          title:
-                              Text(pickup ? 'Nhận tại quầy' : 'Giao tận nơi'),
-                          subtitle: Text([
-                            if (str(recipient['name']).isNotEmpty)
-                              str(recipient['name']),
-                            if (str(recipient['address']).isNotEmpty)
-                              str(recipient['address']),
-                            if (orderWindow(order).isNotEmpty)
-                              orderWindow(order)
-                            else if (pickup)
-                              'Theo dõi đơn để biết khi nào hàng sẵn sàng.'
-                            else
-                              'Cửa hàng sẽ xác nhận giờ giao.',
-                          ].join('\n')),
-                        ),
-                        const Divider(height: 24),
-                        _OrderAmount('COD dự kiến', amount, highlight: true),
-                      ]),
-                ),
-              ]),
+      backgroundColor: bgBand,
+      appBar: AppBar(
+        title: const Text('Xác nhận đặt hàng',
+            style: TextStyle(fontSize: 16.5, fontWeight: FontWeight.w700)),
+        backgroundColor: Colors.white,
+        surfaceTintColor: Colors.transparent,
+        bottom: const PreferredSize(
+          preferredSize: Size.fromHeight(1),
+          child: Divider(height: 1, color: hairline),
         ),
       ),
-      bottomNavigationBar: PurchaseBar(
-        child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+      body: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 640),
+          child: ListView(
+            padding: const EdgeInsets.only(bottom: 28),
             children: [
-              FilledButton(
+              PendingOrderCard(shop: shop),
+              Container(
+                color: Colors.white,
+                padding: const EdgeInsets.fromLTRB(16, 22, 16, 18),
+                child: Column(
+                  children: [
+                    Container(
+                      width: 44,
+                      height: 44,
+                      decoration: const BoxDecoration(
+                        color: Color(0xffe9f7f0),
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(Icons.check_rounded,
+                          size: 26, color: Color(0xff1f8a5b)),
+                    ),
+                    const SizedBox(height: 12),
+                    const Text(
+                      'Đã gửi đơn',
+                      style: TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: -0.2,
+                        color: charcoal,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      orderStatus(order),
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(fontSize: 13.5, color: subText),
+                    ),
+                    const SizedBox(height: 14),
+                    InkWell(
+                      onTap: () => copyOrderCode(context, id),
+                      borderRadius: BorderRadius.circular(8),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 12, vertical: 7),
+                        decoration: BoxDecoration(
+                          color: const Color(0xfff7f5f6),
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(color: const Color(0xffe4dde0)),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              'Mã đơn $id',
+                              style: const TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w700,
+                                  color: charcoal),
+                            ),
+                            const SizedBox(width: 8),
+                            const Icon(Icons.copy_outlined,
+                                size: 15, color: subText),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 8),
+              Container(
+                color: Colors.white,
+                padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(
+                      pickup ? 'Nhận tại quầy' : 'Thông tin giao hàng',
+                      style: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                          color: subText),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      [recipient['name'], recipient['phone']]
+                          .map(str)
+                          .where((s) => s.isNotEmpty)
+                          .join(' · '),
+                      style: const TextStyle(
+                          fontSize: 14.5,
+                          fontWeight: FontWeight.w600,
+                          color: charcoal),
+                    ),
+                    if (str(recipient['address']).isNotEmpty) ...[
+                      const SizedBox(height: 3),
+                      Text(
+                        str(recipient['address']),
+                        style: const TextStyle(
+                            fontSize: 13, height: 1.4, color: subText),
+                      ),
+                    ],
+                    const SizedBox(height: 4),
+                    Text(
+                      orderWindow(order).isNotEmpty
+                          ? orderWindow(order)
+                          : (pickup
+                              ? 'Theo dõi đơn để biết khi nào hàng sẵn sàng.'
+                              : 'Cửa hàng sẽ xác nhận giờ giao sớm nhất.'),
+                      style: const TextStyle(fontSize: 12.5, color: subText),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 8),
+              Container(
+                color: Colors.white,
+                padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (lines.isNotEmpty) ...[
+                      Text(
+                        'Sản phẩm đã đặt (${lines.length})',
+                        style: const TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700,
+                            color: subText),
+                      ),
+                      const SizedBox(height: 10),
+                      for (var i = 0; i < lines.length; i++) ...[
+                        if (i > 0) const Divider(height: 18, color: hairline),
+                        _confirmLine(lines[i]),
+                      ],
+                      const Divider(height: 20, color: hairline),
+                    ],
+                    _OrderAmount(
+                      isBankTransfer
+                          ? 'Chuyển khoản dự kiến'
+                          : 'Thanh toán khi nhận hàng (COD)',
+                      amount,
+                      highlight: true,
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 8),
+              Material(
+                color: Colors.white,
+                child: Column(
+                  children: [
+                    ListTile(
+                      dense: true,
+                      contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 16, vertical: 2),
+                      leading: const Icon(Icons.phone_outlined,
+                          size: 20, color: charcoal),
+                      title: Text('Cần đổi địa chỉ / giờ giao? $supportPhone',
+                          style: const TextStyle(
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w500,
+                              color: charcoal)),
+                      trailing: const Text('Sao chép',
+                          style: TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w600,
+                              color: brand)),
+                      onTap: () async {
+                        await Clipboard.setData(
+                            ClipboardData(text: supportPhone));
+                        if (context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                                content:
+                                    Text('Đã sao chép Hotline $supportPhone')),
+                          );
+                        }
+                      },
+                    ),
+                    if (!shop.isMemberSignedIn) ...[
+                      const Divider(
+                          height: 1, indent: 50, endIndent: 16, color: hairline),
+                      ListTile(
+                        dense: true,
+                        contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 16, vertical: 2),
+                        leading: const Icon(Icons.workspace_premium_outlined,
+                            size: 20, color: brand),
+                        title: const Text(
+                          'Đăng nhập SĐT để lưu lịch sử đơn & tích điểm',
+                          style: TextStyle(
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w500,
+                              color: charcoal),
+                        ),
+                        trailing: const Icon(Icons.chevron_right_rounded,
+                            size: 19, color: subText),
+                        onTap: () => showPhoneAuthSheet(context, shop),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+      bottomNavigationBar: Container(
+        decoration: const BoxDecoration(
+          color: Colors.white,
+          border: Border(top: BorderSide(color: hairline)),
+        ),
+        child: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+            child: LayoutBuilder(builder: (context, constraints) {
+              final stack = MediaQuery.textScalerOf(context).scale(14) > 21 ||
+                  constraints.maxWidth < 310;
+              final backBtn = OutlinedButton(
+                onPressed: () => Navigator.of(context).pop(),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: charcoal,
+                  side: const BorderSide(color: Color(0xffe0d9dc)),
+                  minimumSize: const Size(0, 46),
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10)),
+                ),
+                child: const Text('Tiếp tục mua sắm',
+                    textAlign: TextAlign.center,
+                    style:
+                        TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
+              );
+              final trackBtn = FilledButton(
                 onPressed: () =>
                     Navigator.of(context).push<void>(MaterialPageRoute(
                   builder: (_) =>
                       OrderDetailPage(shop: shop, id: id, initial: order),
                 )),
-                child: const Text('Theo dõi đơn'),
-              ),
-              TextButton(
-                onPressed: () => Navigator.of(context).pop(),
-                child: const Text('Quay lại'),
-              ),
-            ]),
+                style: FilledButton.styleFrom(
+                  elevation: 0,
+                  backgroundColor: brand,
+                  foregroundColor: Colors.white,
+                  minimumSize: const Size(0, 46),
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10)),
+                ),
+                child: const Text('Theo dõi đơn',
+                    textAlign: TextAlign.center,
+                    style:
+                        TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
+              );
+              if (stack) {
+                return Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    trackBtn,
+                    const SizedBox(height: 8),
+                    backBtn,
+                  ],
+                );
+              }
+              return Row(
+                children: [
+                  Expanded(child: backBtn),
+                  const SizedBox(width: 10),
+                  Expanded(child: trackBtn),
+                ],
+              );
+            }),
+          ),
+        ),
       ),
+    );
+  }
+
+  Widget _confirmLine(Json line) {
+    final agreed = object(line['agreed']);
+    final qty = line['quantity'] ?? agreed['qty'];
+    final total = agreed['lineTotalVnd'] ?? line['lineTotalVnd'];
+    final name = str(line['name'] ?? line['productName'] ?? 'Sản phẩm');
+    final sub = [
+      str(line['unit'] ?? line['saleMode']),
+      if (qty != null) '× $qty',
+    ].where((s) => s.isNotEmpty).join(' · ');
+    return Row(
+      children: [
+        _OrderThumbnail(line),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(name,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w600,
+                      color: Color(0xff231c1e))),
+              if (sub.isNotEmpty) ...[
+                const SizedBox(height: 2),
+                Text(sub,
+                    style: const TextStyle(
+                        fontSize: 12, color: Color(0xff756b6e))),
+              ],
+            ],
+          ),
+        ),
+        if (total is num) ...[
+          const SizedBox(width: 8),
+          Text(vnd(total.toInt()),
+              style: const TextStyle(
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w700,
+                  color: Color(0xff231c1e))),
+        ],
+      ],
     );
   }
 }
