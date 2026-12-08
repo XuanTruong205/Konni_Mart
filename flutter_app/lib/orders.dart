@@ -297,6 +297,14 @@ class OrderReceiptPage extends StatelessWidget {
                   shop: shop,
                 ),
               ],
+              if (paymentMethod == 'momo' && amount > 0) ...[
+                const SizedBox(height: 8),
+                _MoMoPaymentCard(
+                  orderId: id,
+                  amount: amount,
+                  shop: shop,
+                ),
+              ],
               const SizedBox(height: 8),
               Material(
                 color: Colors.white,
@@ -2020,6 +2028,18 @@ class _OrderDetailPageState extends State<OrderDetailPage>
               onCheckPaid: _reload,
             ),
           ],
+          if (paymentMethod == 'momo' &&
+              paymentStatus != 'paid' &&
+              status != 'cancelled' &&
+              payableAmount > 0) ...[
+            const SizedBox(height: 12),
+            _MoMoPaymentCard(
+              orderId: widget.id,
+              amount: payableAmount,
+              shop: widget.shop,
+              onCheckPaid: _reload,
+            ),
+          ],
           if (shipment != null &&
               (str(shipment['carrier']).isNotEmpty ||
                   str(shipment['trackingCode']).isNotEmpty)) ...[
@@ -2214,13 +2234,15 @@ class _VietQrPaymentCard extends StatelessWidget {
         : 'KONNI';
     final addInfo = str(qrCfg['transferContent']).isNotEmpty
         ? str(qrCfg['transferContent'])
-        : '$prefix $orderId';
+        : '$prefix${orderId.replaceAll(RegExp(r'[^A-Za-z0-9]'), '').toUpperCase()}';
     final qrUrl = str(qrCfg['qrUrl']).isNotEmpty
         ? str(qrCfg['qrUrl'])
-        : 'https://img.vietqr.io/image/$bankBin-$accountNo-compact2.png'
-            '?amount=$amount'
-            '&addInfo=${Uri.encodeQueryComponent(addInfo)}'
-            '&accountName=${Uri.encodeQueryComponent(accountName)}';
+        : 'https://qr.sepay.vn/img'
+            '?acc=${Uri.encodeQueryComponent(accountNo)}'
+            '&bank=${Uri.encodeQueryComponent(bankBin)}'
+            '&amount=$amount'
+            '&des=${Uri.encodeQueryComponent(addInfo)}'
+            '&template=compact';
 
     return Material(
       color: Colors.white,
@@ -2391,6 +2413,246 @@ class _VietQrPaymentCard extends StatelessWidget {
                         fontSize: 12.5, fontWeight: FontWeight.w700),
                   ),
                 ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// MoMo Payment Card (calls POST /orders/:id/momo-create for real Gateway v2 or quick-transfer).
+class _MoMoPaymentCard extends StatefulWidget {
+  const _MoMoPaymentCard({
+    required this.orderId,
+    required this.amount,
+    required this.shop,
+    this.onCheckPaid,
+  });
+
+  final String orderId;
+  final int amount;
+  final Shop shop;
+  final Future<void> Function()? onCheckPaid;
+
+  @override
+  State<_MoMoPaymentCard> createState() => _MoMoPaymentCardState();
+}
+
+class _MoMoPaymentCardState extends State<_MoMoPaymentCard> {
+  static const _momoPink = Color(0xffa50064);
+  Json? _session;
+  bool _loading = true;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_createSession());
+  }
+
+  Future<void> _createSession() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final res = object(await widget.shop.api.request(
+        '/orders/${Uri.encodeComponent(widget.orderId)}/momo-create',
+        buyer: true,
+        body: const {},
+      ));
+      if (mounted) {
+        setState(() {
+          _session = res;
+          _loading = false;
+        });
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _error = 'Đang dùng thông tin chuyển nhanh MoMo.';
+          _loading = false;
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = _session ?? const <String, dynamic>{};
+    final mode = str(s['mode']);
+    final payUrl = str(s['payUrl']).isNotEmpty ? str(s['payUrl']) : str(s['deeplink']);
+    final momoPhone = str(s['momoPhone']).isNotEmpty ? str(s['momoPhone']) : '0906500104';
+    final transferContent = str(s['transferContent']).isNotEmpty
+        ? str(s['transferContent'])
+        : 'KONNI${widget.orderId.replaceAll(RegExp(r'[^A-Za-z0-9]'), '').toUpperCase()}';
+
+    return Material(
+      color: Colors.white,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+        child: Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: const Color(0xfffdf5f9),
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: const Color(0xfff1cde0)),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    width: 22,
+                    height: 22,
+                    decoration: BoxDecoration(
+                      color: _momoPink,
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    alignment: Alignment.center,
+                    child: const Text(
+                      'M',
+                      style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w800),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  const Expanded(
+                    child: Text(
+                      'Thanh toán qua Ví MoMo',
+                      style: TextStyle(
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w700,
+                        color: Color(0xff231c1e),
+                      ),
+                    ),
+                  ),
+                  Text(
+                    mode == 'momo_api' ? 'Cổng MoMo' : 'Chuyển nhanh',
+                    style: const TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      color: _momoPink,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              if (_loading)
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 12),
+                  child: LinearProgressIndicator(
+                      minHeight: 2, color: _momoPink),
+                )
+              else ...[
+                Text(
+                  'Số tiền: ${vnd(widget.amount)} · Nội dung: $transferContent',
+                  style: const TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                    color: Color(0xff231c1e),
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  mode == 'momo_api'
+                      ? 'Bấm nút bên dưới để sao chép liên kết thanh toán MoMo (tự xác nhận IPN).'
+                      : 'SĐT Ví MoMo: $momoPhone · KONNI MART CAM RANH',
+                  style: const TextStyle(fontSize: 12, color: Color(0xff756b6e)),
+                ),
+                if (_error != null) ...[
+                  const SizedBox(height: 4),
+                  Text(_error!,
+                      style: const TextStyle(
+                          fontSize: 11.5, color: Color(0xff756b6e))),
+                ],
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: () {
+                          Clipboard.setData(
+                              ClipboardData(text: transferContent));
+                          showAppToast(
+                            context,
+                            message: 'Đã sao chép nội dung $transferContent',
+                            icon: Icons.copy_rounded,
+                          );
+                        },
+                        icon: const Icon(Icons.copy_rounded, size: 15),
+                        label: const Text('Copy nội dung',
+                            style: TextStyle(fontSize: 12)),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: _momoPink,
+                          side: const BorderSide(color: Color(0xffe9b5d1)),
+                          minimumSize: const Size(0, 36),
+                          shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(8)),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: FilledButton.icon(
+                        onPressed: () {
+                          final target =
+                              payUrl.isNotEmpty ? payUrl : momoPhone;
+                          Clipboard.setData(ClipboardData(text: target));
+                          showAppToast(
+                            context,
+                            message: mode == 'momo_api'
+                                ? 'Đã sao chép link thanh toán MoMo — mở trình duyệt/app MoMo'
+                                : 'Đã sao chép SĐT MoMo $momoPhone — mở app MoMo để chuyển',
+                            icon: Icons.account_balance_wallet_outlined,
+                            iconColor: _momoPink,
+                          );
+                        },
+                        icon: const Icon(
+                            Icons.account_balance_wallet_outlined,
+                            size: 15),
+                        label: const Text('Mở Ví MoMo',
+                            style: TextStyle(fontSize: 12)),
+                        style: FilledButton.styleFrom(
+                          backgroundColor: _momoPink,
+                          foregroundColor: Colors.white,
+                          elevation: 0,
+                          minimumSize: const Size(0, 36),
+                          shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(8)),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                if (widget.onCheckPaid != null) ...[
+                  const SizedBox(height: 6),
+                  TextButton.icon(
+                    onPressed: () async {
+                      await widget.onCheckPaid!();
+                      if (context.mounted) {
+                        showAppToast(
+                          context,
+                          message:
+                              'Đã kiểm tra trạng thái thanh toán MoMo đơn ${widget.orderId}',
+                          icon: Icons.refresh_rounded,
+                        );
+                      }
+                    },
+                    icon: const Icon(Icons.refresh_rounded, size: 16),
+                    label: const Text('Tôi đã thanh toán MoMo — Kiểm tra ngay'),
+                    style: TextButton.styleFrom(
+                      foregroundColor: _momoPink,
+                      textStyle: const TextStyle(
+                          fontSize: 12.5, fontWeight: FontWeight.w700),
+                    ),
+                  ),
+                ],
               ],
             ],
           ),
