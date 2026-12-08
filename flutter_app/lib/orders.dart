@@ -287,6 +287,15 @@ class OrderReceiptPage extends StatelessWidget {
                   ],
                 ),
               ),
+              if (isBankTransfer && amount > 0) ...[
+                const SizedBox(height: 8),
+                _VietQrPaymentCard(
+                  orderId: id,
+                  amount: amount,
+                  order: order,
+                  shop: shop,
+                ),
+              ],
               const SizedBox(height: 8),
               Material(
                 color: Colors.white,
@@ -1754,17 +1763,28 @@ class _OrderDetailPageState extends State<OrderDetailPage>
     final states = object(data['statuses']);
     final status = str(states['order'] ?? data['status']);
     final fulfillment = str(states['fulfillment']);
+    final paymentStatus = str(states['payment']).toLowerCase();
+    final paymentMethod = str(data['paymentMethod']).toLowerCase();
+    final isBankTransfer =
+        paymentMethod == 'bank_transfer' || paymentMethod == 'vietqr';
+    final payableAmount = orderAmount(data);
     final pickup = data['fulfillmentMethod'] == 'counter_pickup';
     final events = rows(data['history']);
     final shipment = rows(data['shipments']).firstOrNull;
-    const stepLabels = ['Đặt hàng', 'Xác nhận', 'Chuẩn bị', 'Vận chuyển', 'Hoàn tất'];
+    final supportPhone = widget.shop.catalog?.supportPhone ?? '0906 50 01 04';
+    const stepLabels = [
+      'Đã xác nhận',
+      'Đang soạn hàng tại 35 Đường 22/8',
+      'Shipper đang giao',
+      'Hoàn tất',
+    ];
     final activeStep = switch (status) {
-      'completed' => 4,
+      'completed' => 3,
       'confirmed' => switch (fulfillment) {
-          'delivered' => 4,
-          'out_for_delivery' || 'delivery_failed' => 3,
-          'picking' || 'packed' => 2,
-          _ => 1,
+          'delivered' => 3,
+          'out_for_delivery' || 'delivery_failed' => 2,
+          'picking' || 'packed' => 1,
+          _ => 0,
         },
       _ => 0,
     };
@@ -1837,49 +1857,165 @@ class _OrderDetailPageState extends State<OrderDetailPage>
                   style: TextStyle(fontSize: 13, color: brand)),
             ),
           if (status != 'cancelled') ...[
-            const SizedBox(height: 16),
-            Row(
-              children: [
-                for (var i = 0; i < stepLabels.length; i++) ...[
-                  if (i > 0)
-                    Expanded(
-                      child: Container(
-                        height: 2,
-                        color: i <= activeStep
-                            ? brand
-                            : const Color(0xffeae4e6),
+            const SizedBox(height: 14),
+            Container(
+              padding: const EdgeInsets.fromLTRB(12, 12, 12, 10),
+              decoration: BoxDecoration(
+                color: const Color(0xfffaf8f9),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: const Color(0xffece7e9)),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (var i = 0; i < stepLabels.length; i++)
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Column(
+                          children: [
+                            Container(
+                              width: 18,
+                              height: 18,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                color: i <= activeStep
+                                    ? (i == 3 && activeStep == 3
+                                        ? const Color(0xff16794f)
+                                        : brand)
+                                    : const Color(0xffe5dfe1),
+                              ),
+                              child: Icon(
+                                i < activeStep || (i == 3 && activeStep == 3)
+                                    ? Icons.check_rounded
+                                    : Icons.circle,
+                                size: i < activeStep || (i == 3 && activeStep == 3)
+                                    ? 12
+                                    : 7,
+                                color: i <= activeStep
+                                    ? Colors.white
+                                    : const Color(0xffb5abae),
+                              ),
+                            ),
+                            if (i < stepLabels.length - 1)
+                              Container(
+                                width: 2,
+                                height: 18,
+                                color: i < activeStep
+                                    ? brand
+                                    : const Color(0xffe5dfe1),
+                              ),
+                          ],
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Padding(
+                            padding: const EdgeInsets.only(top: 1, bottom: 8),
+                            child: Text(
+                              stepLabels[i],
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: i == activeStep
+                                    ? FontWeight.w700
+                                    : FontWeight.w500,
+                                color: i <= activeStep
+                                    ? const Color(0xff231c1e)
+                                    : const Color(0xff8e8386),
+                              ),
+                            ),
+                          ),
+                        ),
+                        if (i == activeStep)
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 7, vertical: 2),
+                            decoration: BoxDecoration(
+                              color: const Color(0xfffff0f3),
+                              borderRadius: BorderRadius.circular(99),
+                            ),
+                            child: Text(
+                              'Bước ${i + 1}/4',
+                              style: const TextStyle(
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.w700,
+                                color: brand,
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  const Divider(height: 14, color: Color(0xffece7e9)),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: () {
+                            Clipboard.setData(
+                                ClipboardData(text: supportPhone));
+                            showAppToast(
+                              context,
+                              message: 'Đã sao chép Hotline $supportPhone',
+                              icon: Icons.phone_outlined,
+                            );
+                          },
+                          icon: const Icon(Icons.phone_outlined, size: 15),
+                          label: const Text('Gọi cửa hàng',
+                              style: TextStyle(fontSize: 12)),
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: const Color(0xff231c1e),
+                            side: const BorderSide(color: Color(0xffe4dde0)),
+                            minimumSize: const Size(0, 34),
+                            padding: const EdgeInsets.symmetric(horizontal: 8),
+                            shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(8)),
+                          ),
+                        ),
                       ),
-                    ),
-                  Container(
-                    width: i == activeStep ? 12 : 8,
-                    height: i == activeStep ? 12 : 8,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: i <= activeStep ? brand : const Color(0xffddd6d9),
-                      border: i == activeStep
-                          ? Border.all(
-                              color: brand.withValues(alpha: .28), width: 3)
-                          : null,
-                    ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: () {
+                            final msg =
+                                'Chào Konni Mart Cam Ranh, mình cần hỗ trợ đơn ${widget.id}';
+                            Clipboard.setData(ClipboardData(text: msg));
+                            showAppToast(
+                              context,
+                              message:
+                                  'Đã sao chép tin nhắn Zalo ($supportPhone)',
+                              icon: Icons.chat_bubble_outline_rounded,
+                            );
+                          },
+                          icon: const Icon(Icons.chat_bubble_outline_rounded,
+                              size: 15),
+                          label: const Text('Nhắn Zalo',
+                              style: TextStyle(fontSize: 12)),
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: brand,
+                            side: const BorderSide(color: Color(0xfff1c5cf)),
+                            minimumSize: const Size(0, 34),
+                            padding: const EdgeInsets.symmetric(horizontal: 8),
+                            shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(8)),
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ],
-              ],
+              ),
             ),
-            const SizedBox(height: 6),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(
-                  stepLabels[activeStep],
-                  style: const TextStyle(
-                      fontSize: 12, fontWeight: FontWeight.w600, color: brand),
-                ),
-                Text(
-                  'Bước ${activeStep + 1}/5',
-                  style:
-                      const TextStyle(fontSize: 11.5, color: Color(0xff756b6e)),
-                ),
-              ],
+          ],
+          if (isBankTransfer &&
+              paymentStatus != 'paid' &&
+              status != 'cancelled' &&
+              payableAmount > 0) ...[
+            const SizedBox(height: 12),
+            _VietQrPaymentCard(
+              orderId: widget.id,
+              amount: payableAmount,
+              order: data,
+              shop: widget.shop,
+              onCheckPaid: _reload,
             ),
           ],
           if (shipment != null &&
@@ -2026,6 +2162,224 @@ class _OrderDetailPageState extends State<OrderDetailPage>
                     mustHave ? 'Từ chối, nhờ cửa hàng liên hệ' : 'Bỏ món')),
           ]),
       ]),
+    );
+  }
+}
+
+/// Dynamic 1-tap VietQR payment card (auto-filled amount & transfer note).
+class _VietQrPaymentCard extends StatelessWidget {
+  const _VietQrPaymentCard({
+    required this.orderId,
+    required this.amount,
+    required this.order,
+    required this.shop,
+    this.onCheckPaid,
+  });
+
+  final String orderId;
+  final int amount;
+  final Json order;
+  final Shop shop;
+  final Future<void> Function()? onCheckPaid;
+
+  @override
+  Widget build(BuildContext context) {
+    final qrCfg = object(order['vietqr'] ?? order['bankTransfer']);
+    final cmsQr = object(shop.catalog?.cms['vietqr']);
+    final bankBin = str(qrCfg['bankBin'] ?? cmsQr['bankBin']).isNotEmpty
+        ? str(qrCfg['bankBin'] ?? cmsQr['bankBin'])
+        : '970436'; // Vietcombank default BIN
+    final accountNo = str(qrCfg['accountNo'] ?? cmsQr['accountNo']).isNotEmpty
+        ? str(qrCfg['accountNo'] ?? cmsQr['accountNo'])
+        : '0906500104';
+    final accountName =
+        str(qrCfg['accountName'] ?? cmsQr['accountName']).isNotEmpty
+            ? str(qrCfg['accountName'] ?? cmsQr['accountName'])
+            : 'KONNI MART CAM RANH';
+    final addInfo = str(qrCfg['transferContent']).isNotEmpty
+        ? str(qrCfg['transferContent'])
+        : 'KONNI $orderId';
+    final qrUrl = str(qrCfg['qrUrl']).isNotEmpty
+        ? str(qrCfg['qrUrl'])
+        : 'https://img.vietqr.io/image/$bankBin-$accountNo-compact2.png'
+            '?amount=$amount'
+            '&addInfo=${Uri.encodeQueryComponent(addInfo)}'
+            '&accountName=${Uri.encodeQueryComponent(accountName)}';
+
+    return Material(
+      color: Colors.white,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+        child: Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: const Color(0xfffaf8f9),
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: const Color(0xffece7e9)),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Row(
+                children: [
+                  Icon(Icons.qr_code_2_rounded, size: 18, color: brand),
+                  SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      'Thanh toán VietQR 1 chạm',
+                      style: TextStyle(
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w700,
+                        color: Color(0xff231c1e),
+                      ),
+                    ),
+                  ),
+                  Text(
+                    'Tự điền số tiền',
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                      color: Color(0xff16794f),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              Center(
+                child: Container(
+                  width: 192,
+                  height: 192,
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: const Color(0xffe6dfe1)),
+                  ),
+                  child: ProductImage(src: qrUrl, fit: BoxFit.contain),
+                ),
+              ),
+              const SizedBox(height: 10),
+              Text(
+                'Số tiền: ${vnd(amount)} · Nội dung: $addInfo',
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w700,
+                  color: Color(0xff231c1e),
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                'Chủ TK: $accountName · STK: $accountNo',
+                textAlign: TextAlign.center,
+                style: const TextStyle(fontSize: 11.5, color: Color(0xff756b6e)),
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: () {
+                        Clipboard.setData(ClipboardData(text: qrUrl));
+                        showDialog<void>(
+                          context: context,
+                          builder: (ctx) => AlertDialog(
+                            title: const Text('Mã VietQR thanh toán'),
+                            content: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                SizedBox(
+                                  width: 240,
+                                  height: 240,
+                                  child: ProductImage(
+                                      src: qrUrl, fit: BoxFit.contain),
+                                ),
+                                const SizedBox(height: 8),
+                                Text(
+                                  'Chụp màn hình hoặc lưu ảnh QR này để quét bằng app ngân hàng.\nSố tiền: ${vnd(amount)}\nNội dung: $addInfo',
+                                  textAlign: TextAlign.center,
+                                  style: const TextStyle(fontSize: 12.5),
+                                ),
+                              ],
+                            ),
+                            actions: [
+                              FilledButton(
+                                onPressed: () => Navigator.pop(ctx),
+                                style: FilledButton.styleFrom(
+                                    backgroundColor: brand),
+                                child: const Text('Đóng'),
+                              ),
+                            ],
+                          ),
+                        );
+                      },
+                      icon: const Icon(Icons.download_outlined, size: 15),
+                      label: const Text('Lưu mã QR',
+                          style: TextStyle(fontSize: 12)),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: const Color(0xff231c1e),
+                        side: const BorderSide(color: Color(0xffe4dde0)),
+                        minimumSize: const Size(0, 36),
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                        shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(8)),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: FilledButton.icon(
+                      onPressed: () {
+                        Clipboard.setData(ClipboardData(text: addInfo));
+                        showAppToast(
+                          context,
+                          message:
+                              'Đã sao chép nội dung "$addInfo" — mở app ngân hàng để quét QR',
+                          icon: Icons.account_balance_outlined,
+                        );
+                      },
+                      icon: const Icon(Icons.account_balance_outlined, size: 15),
+                      label: const Text('Mở app ngân hàng',
+                          style: TextStyle(fontSize: 12)),
+                      style: FilledButton.styleFrom(
+                        backgroundColor: brand,
+                        foregroundColor: Colors.white,
+                        elevation: 0,
+                        minimumSize: const Size(0, 36),
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                        shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(8)),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              if (onCheckPaid != null) ...[
+                const SizedBox(height: 8),
+                TextButton.icon(
+                  onPressed: () async {
+                    await onCheckPaid!();
+                    if (context.mounted) {
+                      showAppToast(
+                        context,
+                        message: 'Đã kiểm tra trạng thái thanh toán đơn $orderId',
+                        icon: Icons.refresh_rounded,
+                      );
+                    }
+                  },
+                  icon: const Icon(Icons.refresh_rounded, size: 16),
+                  label: const Text('Tôi đã chuyển khoản — Kiểm tra ngay'),
+                  style: TextButton.styleFrom(
+                    foregroundColor: const Color(0xff16794f),
+                    textStyle: const TextStyle(
+                        fontSize: 12.5, fontWeight: FontWeight.w700),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

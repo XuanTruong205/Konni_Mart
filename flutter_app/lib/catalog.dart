@@ -227,12 +227,7 @@ class ProductImage extends StatelessWidget {
         height: double.infinity,
         loadingBuilder: (context, child, loadingProgress) {
           if (loadingProgress == null) return child;
-          return const ColoredBox(
-            color: Color(0xfff4e7ea),
-            child: Center(
-              child: Icon(Icons.image_outlined, color: Color(0xffd8bfc6)),
-            ),
-          );
+          return const ShimmerBox();
         },
         errorBuilder: (context, error, stack) => placeholder);
   }

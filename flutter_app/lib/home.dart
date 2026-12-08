@@ -13,6 +13,7 @@ import 'main.dart' show PolicyPage;
 import 'orders.dart';
 import 'purchase_ui.dart';
 import 'shop.dart';
+import 'short_video_widgets.dart';
 
 class HomePage extends StatefulWidget {
   const HomePage({super.key, required this.shop, required this.onBrowse});
@@ -423,6 +424,10 @@ class _HomePageState extends State<HomePage> {
                 products: bestSellers,
                 shop: shop,
                 onSeeAll: () => widget.onBrowse(),
+              ));
+              out.add(Padding(
+                padding: const EdgeInsets.only(top: 10),
+                child: ShortVideoShelf(shop: shop),
               ));
             }
             break;

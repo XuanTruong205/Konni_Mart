@@ -979,17 +979,22 @@ class _FlashSaleCard extends StatelessWidget {
               Positioned(
                 top: 2,
                 right: 2,
-                child: IconButton(
-                  constraints:
-                      const BoxConstraints.tightFor(width: 30, height: 30),
-                  padding: EdgeInsets.zero,
-                  tooltip: favorite ? 'Bỏ yêu thích' : 'Yêu thích',
-                  onPressed: () => shop.toggleFavorite(product.id),
-                  icon: Icon(
-                    favorite ? Icons.favorite : Icons.favorite_border,
-                    size: 16,
-                    color: favorite ? brand : inkMuted,
-                  ),
+                child: BouncyFavoriteButton(
+                  active: favorite,
+                  size: 16,
+                  onPressed: () {
+                    shop.toggleFavorite(product.id);
+                    showAppToast(
+                      context,
+                      message: !favorite
+                          ? 'Đã thêm vào Yêu thích'
+                          : 'Đã bỏ khỏi Yêu thích',
+                      icon: !favorite
+                          ? Icons.favorite_rounded
+                          : Icons.favorite_border_rounded,
+                      iconColor: brand,
+                    );
+                  },
                 ),
               ),
             ],

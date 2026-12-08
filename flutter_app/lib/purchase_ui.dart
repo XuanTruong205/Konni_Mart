@@ -143,12 +143,36 @@ void showAddedToCartToast(
       : addedQuantity > 1
           ? 'Đã thêm $addedQuantity × $productName vào giỏ'
           : 'Đã thêm "$productName" vào giỏ';
+  showAddToCartBurst(context, quantity: addedQuantity);
   showAppToast(
     context,
     message: message,
     actionLabel: onViewCart == null ? null : 'Xem giỏ',
     onAction: onViewCart,
   );
+}
+
+OverlayEntry? _activeCartBurst;
+
+/// Subtle "+1" pill that floats upward toward the cart badge when adding an item.
+void showAddToCartBurst(BuildContext context, {int quantity = 1}) {
+  if (MediaQuery.disableAnimationsOf(context)) return;
+  final overlay = Overlay.maybeOf(context, rootOverlay: true);
+  if (overlay == null) return;
+  _activeCartBurst?.remove();
+  _activeCartBurst = null;
+  late OverlayEntry entry;
+  entry = OverlayEntry(
+    builder: (_) => _CartPlusBurst(
+      label: '+$quantity',
+      onDone: () {
+        if (entry.mounted) entry.remove();
+        if (identical(_activeCartBurst, entry)) _activeCartBurst = null;
+      },
+    ),
+  );
+  _activeCartBurst = entry;
+  overlay.insert(entry);
 }
 
 class _TopCartToast extends StatefulWidget {
@@ -425,6 +449,213 @@ class HomeSkeletonLoader extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Smooth skeleton shimmer box for loading product images & cards.
+class ShimmerBox extends StatefulWidget {
+  const ShimmerBox({super.key, this.borderRadius = BorderRadius.zero});
+  final BorderRadius borderRadius;
+
+  @override
+  State<ShimmerBox> createState() => _ShimmerBoxState();
+}
+
+class _ShimmerBoxState extends State<ShimmerBox>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _ctrl = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1150),
+  );
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _ctrl.stop();
+    } else if (!_ctrl.isAnimating) {
+      _ctrl.repeat();
+    }
+  }
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ClipRRect(
+      borderRadius: widget.borderRadius,
+      child: AnimatedBuilder(
+        animation: _ctrl,
+        builder: (_, __) {
+          final slide = (_ctrl.value * 2.4) - 1.2;
+          return DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment(slide - 0.6, -0.2),
+                end: Alignment(slide + 0.6, 0.2),
+                colors: const [
+                  Color(0xfff4eff1),
+                  Color(0xfffbf8f9),
+                  Color(0xfff4eff1),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+/// Bouncy heart icon micro-interaction on favorite toggle.
+class BouncyFavoriteButton extends StatefulWidget {
+  const BouncyFavoriteButton({
+    super.key,
+    required this.active,
+    required this.onPressed,
+    this.size = 18,
+    this.tooltip,
+  });
+
+  final bool active;
+  final VoidCallback onPressed;
+  final double size;
+  final String? tooltip;
+
+  @override
+  State<BouncyFavoriteButton> createState() => _BouncyFavoriteButtonState();
+}
+
+class _BouncyFavoriteButtonState extends State<BouncyFavoriteButton>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _ctrl = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 260),
+  );
+  late final Animation<double> _scale = TweenSequence<double>([
+    TweenSequenceItem(tween: Tween(begin: 1.0, end: 1.34), weight: 45),
+    TweenSequenceItem(tween: Tween(begin: 1.34, end: 0.92), weight: 30),
+    TweenSequenceItem(tween: Tween(begin: 0.92, end: 1.0), weight: 25),
+  ]).animate(CurvedAnimation(parent: _ctrl, curve: Curves.easeOut));
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  void _handleTap() {
+    if (!MediaQuery.disableAnimationsOf(context)) {
+      _ctrl.forward(from: 0);
+    }
+    widget.onPressed();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return IconButton(
+      constraints: const BoxConstraints.tightFor(width: 32, height: 32),
+      padding: EdgeInsets.zero,
+      tooltip: widget.tooltip ?? (widget.active ? 'Bỏ yêu thích' : 'Yêu thích'),
+      onPressed: _handleTap,
+      icon: ScaleTransition(
+        scale: _scale,
+        child: Icon(
+          widget.active ? Icons.favorite_rounded : Icons.favorite_border_rounded,
+          size: widget.size,
+          color: widget.active ? brand : inkMuted,
+        ),
+      ),
+    );
+  }
+}
+
+class _CartPlusBurst extends StatefulWidget {
+  const _CartPlusBurst({required this.label, required this.onDone});
+  final String label;
+  final VoidCallback onDone;
+
+  @override
+  State<_CartPlusBurst> createState() => _CartPlusBurstState();
+}
+
+class _CartPlusBurstState extends State<_CartPlusBurst>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _ctrl = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 620),
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    _ctrl.addStatusListener((s) {
+      if (s == AnimationStatus.completed) widget.onDone();
+    });
+    _ctrl.forward();
+  }
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Stack(
+      children: [
+        AnimatedBuilder(
+          animation: _ctrl,
+          builder: (_, child) {
+            final t = Curves.easeOutCubic.transform(_ctrl.value);
+            final opacity = t < 0.7 ? 1.0 : ((1.0 - t) / 0.3).clamp(0.0, 1.0);
+            return Positioned(
+              right: 26,
+              bottom: 84 + (t * 78),
+              child: IgnorePointer(
+                child: Opacity(
+                  opacity: opacity,
+                  child: Transform.scale(
+                    scale: 0.85 +
+                        (0.25 * (1 - (t - 0.3).abs()).clamp(0.0, 1.0)),
+                    child: child,
+                  ),
+                ),
+              ),
+            );
+          },
+          child: Material(
+          color: brand,
+          elevation: 4,
+          shape: const StadiumBorder(),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(Icons.shopping_cart_outlined,
+                    size: 13, color: Colors.white),
+                const SizedBox(width: 3),
+                Text(
+                  widget.label,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+      ],
     );
   }
 }

@@ -12,6 +12,7 @@ import 'orders.dart' show PendingOrderCard;
 import 'product_detail_sections.dart';
 import 'purchase_ui.dart';
 import 'shop.dart';
+import 'short_video_widgets.dart';
 import 'variant_comparison.dart';
 
 class ProductPage extends StatefulWidget {
@@ -615,6 +616,10 @@ class _ProductPageState extends State<ProductPage> {
                       ),
                     ),
                     const ProductTrustStrip(),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                      child: ProductShortVideoBanner(shop: shop, product: item),
+                    ),
                     if (shop.catalog?.promotions.isNotEmpty == true)
                       Padding(
                         padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
