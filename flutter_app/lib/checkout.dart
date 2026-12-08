@@ -760,8 +760,20 @@ class _CheckoutPageState extends State<CheckoutPage> {
   void _receipt(Json order) {
     if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
     completed = true;
+    final method = str(order['paymentMethod']).isNotEmpty
+        ? str(order['paymentMethod']).toLowerCase()
+        : _paymentMethod;
+    final payStatus = str(object(order['statuses'])['payment']).toLowerCase();
+    final needsOnlinePayment =
+        (method == 'vietqr_sepay' ||
+            method == 'vietqr' ||
+            method == 'bank_transfer' ||
+            method == 'momo') &&
+        payStatus != 'paid';
     Navigator.of(context).pushReplacement<void, void>(MaterialPageRoute(
-        builder: (_) => OrderReceiptPage(shop: shop, order: order)));
+        builder: (_) => needsOnlinePayment
+            ? OrderPaymentPage(shop: shop, order: order)
+            : OrderReceiptPage(shop: shop, order: order)));
   }
 
   Future<void> _pickSavedAddress() async {

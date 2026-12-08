@@ -2661,3 +2661,373 @@ class _MoMoPaymentCardState extends State<_MoMoPaymentCard> {
     );
   }
 }
+
+/// Shopee-style dedicated full-screen payment page for SePay VietQR & MoMo.
+/// Auto-polls order payment status every 4 seconds and transitions to OrderReceiptPage on paid.
+class OrderPaymentPage extends StatefulWidget {
+  const OrderPaymentPage({
+    super.key,
+    required this.shop,
+    required this.order,
+  });
+
+  final Shop shop;
+  final Json order;
+
+  @override
+  State<OrderPaymentPage> createState() => _OrderPaymentPageState();
+}
+
+class _OrderPaymentPageState extends State<OrderPaymentPage> {
+  Timer? _pollTimer;
+  Timer? _countdownTimer;
+  late Duration _remaining = const Duration(minutes: 15);
+  bool _checking = false;
+  late Json _order = widget.order;
+
+  String get _id => orderId(_order);
+  String get _method => str(_order['paymentMethod']).toLowerCase();
+  bool get _isMoMo => _method == 'momo';
+  int get _amount {
+    final agreed = object(object(_order['amounts'])['agreed'])['payableVnd'];
+    return agreed is num ? agreed.toInt() : orderAmount(_order);
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _countdownTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (!mounted) return;
+      if (_remaining.inSeconds > 0) {
+        setState(() => _remaining -= const Duration(seconds: 1));
+      }
+    });
+    _pollTimer = Timer.periodic(const Duration(seconds: 4), (_) {
+      unawaited(_checkStatus(silent: true));
+    });
+  }
+
+  @override
+  void dispose() {
+    _pollTimer?.cancel();
+    _countdownTimer?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _checkStatus({bool silent = false}) async {
+    if (_checking || !mounted) return;
+    if (!silent) setState(() => _checking = true);
+    try {
+      final result = object(
+        await widget.shop.api.request(orderPath(_id), buyer: true),
+      );
+      if (!mounted) return;
+      final latest = object(result['order'] ?? result);
+      final payStatus = str(object(latest['statuses'])['payment']).toLowerCase();
+      if (payStatus == 'paid') {
+        _pollTimer?.cancel();
+        _countdownTimer?.cancel();
+        showAppToast(
+          context,
+          message: 'Đã nhận thanh toán thành công cho đơn $_id!',
+          icon: Icons.check_circle_rounded,
+        );
+        Navigator.of(context).pushReplacement<void, void>(
+          MaterialPageRoute(
+            builder: (_) => OrderReceiptPage(shop: widget.shop, order: latest),
+          ),
+        );
+        return;
+      }
+      setState(() => _order = latest);
+      if (!silent) {
+        showAppToast(
+          context,
+          message: 'Chưa ghi nhận giao dịch mới — hệ thống sẽ tự kiểm tra tiếp.',
+          icon: Icons.schedule_rounded,
+          iconColor: brand,
+        );
+      }
+    } catch (_) {
+      if (!silent && mounted) {
+        showAppToast(
+          context,
+          message: 'Chưa kiểm tra được trạng thái. Vui lòng thử lại.',
+          icon: Icons.error_outline_rounded,
+          iconColor: brand,
+        );
+      }
+    } finally {
+      if (!silent && mounted) setState(() => _checking = false);
+    }
+  }
+
+  String get _countdownText {
+    final m = _remaining.inMinutes.toString().padLeft(2, '0');
+    final s = (_remaining.inSeconds % 60).toString().padLeft(2, '0');
+    return '$m:$s';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final catalogQr = widget.shop.catalog?.vietqr ?? const <String, dynamic>{};
+    final bankBin = str(catalogQr['bankBin']).isNotEmpty
+        ? str(catalogQr['bankBin'])
+        : '970422';
+    final bankName = str(catalogQr['bankName']).isNotEmpty
+        ? str(catalogQr['bankName'])
+        : 'MBBank (Quân Đội)';
+    final accountNo = str(catalogQr['accountNo']).isNotEmpty
+        ? str(catalogQr['accountNo'])
+        : '0099999999678';
+    final accountName = str(catalogQr['accountName']).isNotEmpty
+        ? str(catalogQr['accountName'])
+        : 'KONNI MART CAM RANH';
+    final prefix = str(catalogQr['transferPrefix']).isNotEmpty
+        ? str(catalogQr['transferPrefix'])
+        : 'KONNI';
+    final transferContent = str(_order['paymentCode']).isNotEmpty
+        ? str(_order['paymentCode'])
+        : '$prefix${_id.replaceAll(RegExp(r'[^A-Za-z0-9]'), '').toUpperCase()}';
+    final qrUrl = 'https://qr.sepay.vn/img'
+        '?acc=${Uri.encodeQueryComponent(accountNo)}'
+        '&bank=${Uri.encodeQueryComponent(bankBin)}'
+        '&amount=$_amount'
+        '&des=${Uri.encodeQueryComponent(transferContent)}'
+        '&template=compact';
+
+    return Scaffold(
+      backgroundColor: const Color(0xfff4f2f3),
+      appBar: AppBar(
+        backgroundColor: Colors.white,
+        surfaceTintColor: Colors.transparent,
+        title: Text(
+          _isMoMo ? 'Thanh toán Ví MoMo' : 'Thanh toán chuyển khoản',
+          style: const TextStyle(
+              fontSize: 16.5,
+              fontWeight: FontWeight.w700,
+              color: Color(0xff231c1e)),
+        ),
+        bottom: const PreferredSize(
+          preferredSize: Size.fromHeight(1),
+          child: Divider(height: 1, color: Color(0xffece7e9)),
+        ),
+      ),
+      body: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 640),
+          child: ListView(
+            padding: const EdgeInsets.only(bottom: 28),
+            children: [
+              // Top countdown bar like Shopee
+              Container(
+                color: const Color(0xfffff6f8),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                child: Row(
+                  children: [
+                    const Icon(Icons.timer_outlined, size: 18, color: brand),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'Vui lòng thanh toán trong $_countdownText để giữ hàng',
+                        style: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          color: Color(0xff231c1e),
+                        ),
+                      ),
+                    ),
+                    Text(
+                      _countdownText,
+                      style: const TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w800,
+                        color: brand,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 8),
+              if (_isMoMo)
+                _MoMoPaymentCard(
+                  orderId: _id,
+                  amount: _amount,
+                  shop: widget.shop,
+                  onCheckPaid: () => _checkStatus(silent: false),
+                )
+              else
+                Material(
+                  color: Colors.white,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 18, 16, 18),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        const Text(
+                          'Quét mã QR bằng ứng dụng ngân hàng',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w700,
+                            color: Color(0xff231c1e),
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        const Text(
+                          'Tự động điền số tiền & nội dung · Tự xác nhận sau 5–15 giây',
+                          textAlign: TextAlign.center,
+                          style:
+                              TextStyle(fontSize: 12, color: Color(0xff756b6e)),
+                        ),
+                        const SizedBox(height: 14),
+                        Center(
+                          child: Container(
+                            width: 236,
+                            height: 236,
+                            padding: const EdgeInsets.all(10),
+                            decoration: BoxDecoration(
+                              color: Colors.white,
+                              borderRadius: BorderRadius.circular(14),
+                              border:
+                                  Border.all(color: const Color(0xffe4dde0)),
+                            ),
+                            child:
+                                ProductImage(src: qrUrl, fit: BoxFit.contain),
+                          ),
+                        ),
+                        const SizedBox(height: 16),
+                        _copyRow('Số tiền cần thanh toán', vnd(_amount),
+                            '$_amount',
+                            highlight: true),
+                        const Divider(height: 16, color: Color(0xffece7e9)),
+                        _copyRow('Ngân hàng', bankName, bankName),
+                        const Divider(height: 16, color: Color(0xffece7e9)),
+                        _copyRow('Số tài khoản', accountNo, accountNo),
+                        const Divider(height: 16, color: Color(0xffece7e9)),
+                        _copyRow('Chủ tài khoản', accountName, accountName),
+                        const Divider(height: 16, color: Color(0xffece7e9)),
+                        _copyRow('Nội dung chuyển khoản', transferContent,
+                            transferContent,
+                            highlight: true),
+                        const SizedBox(height: 10),
+                        Container(
+                          padding: const EdgeInsets.all(10),
+                          decoration: BoxDecoration(
+                            color: const Color(0xfffff8eb),
+                            borderRadius: BorderRadius.circular(8),
+                            border:
+                                Border.all(color: const Color(0xfffde68a)),
+                          ),
+                          child: const Text(
+                            'Lưu ý: Giữ nguyên nội dung chuyển khoản để SePay tự động xác nhận đơn hàng ngay lập tức.',
+                            style: TextStyle(
+                                fontSize: 12, color: Color(0xff92400e)),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              const SizedBox(height: 12),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    FilledButton(
+                      onPressed:
+                          _checking ? null : () => _checkStatus(silent: false),
+                      style: FilledButton.styleFrom(
+                        backgroundColor: brand,
+                        foregroundColor: Colors.white,
+                        minimumSize: const Size(double.infinity, 48),
+                        elevation: 0,
+                        shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(10)),
+                      ),
+                      child: Text(
+                        _checking
+                            ? 'Đang kiểm tra giao dịch...'
+                            : 'Tôi đã thanh toán — Kiểm tra ngay',
+                        style: const TextStyle(
+                            fontSize: 14.5, fontWeight: FontWeight.w700),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    OutlinedButton(
+                      onPressed: () {
+                        Navigator.of(context).pushReplacement<void, void>(
+                          MaterialPageRoute(
+                            builder: (_) => OrderDetailPage(
+                              shop: widget.shop,
+                              id: _id,
+                              initial: _order,
+                            ),
+                          ),
+                        );
+                      },
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: const Color(0xff231c1e),
+                        side: const BorderSide(color: Color(0xffe4dde0)),
+                        minimumSize: const Size(double.infinity, 44),
+                        shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(10)),
+                      ),
+                      child: const Text('Thanh toán sau (Xem đơn hàng)'),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _copyRow(String label, String value, String copyValue,
+      {bool highlight = false}) {
+    return Row(
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(label,
+                  style: const TextStyle(
+                      fontSize: 12, color: Color(0xff756b6e))),
+              const SizedBox(height: 2),
+              Text(
+                value,
+                style: TextStyle(
+                  fontSize: highlight ? 15.5 : 14,
+                  fontWeight: highlight ? FontWeight.w800 : FontWeight.w600,
+                  color: highlight ? brand : const Color(0xff231c1e),
+                ),
+              ),
+            ],
+          ),
+        ),
+        TextButton(
+          onPressed: () {
+            Clipboard.setData(ClipboardData(text: copyValue));
+            showAppToast(
+              context,
+              message: 'Đã sao chép $label: $copyValue',
+              icon: Icons.copy_rounded,
+            );
+          },
+          style: TextButton.styleFrom(
+            foregroundColor: brand,
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            minimumSize: const Size(0, 32),
+          ),
+          child: const Text('Sao chép',
+              style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700)),
+        ),
+      ],
+    );
+  }
+}
