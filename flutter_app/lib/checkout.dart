@@ -531,6 +531,15 @@ class _CheckoutPageState extends State<CheckoutPage> {
         throw const ApiError('Chưa xác nhận được giá và tồn mới. Hãy tải lại.',
             code: 'CATALOG_STALE');
       if (!validAddress) return;
+      final options = _areaOptions;
+      final nationwideOption = options
+          .where((opt) {
+            final norm = normalizeAddressWords(opt.$2);
+            return norm.contains('toan quoc') ||
+                norm.contains('chuyen phat nhanh');
+          })
+          .firstOrNull;
+      var usingNationwide = false;
       if (_nationalMode && _administrative != null) {
         final province =
             normalizeAddressWords(str(_administrative!['provinceName']))
@@ -541,32 +550,47 @@ class _CheckoutPageState extends State<CheckoutPage> {
               <String>[]
         ].any((text) => (' ' + normalizeAddressWords(text) + ' ')
             .contains(' ' + province + ' '));
-        if (!configured)
-          throw const ApiError(
-              'Cửa hàng chưa xác nhận giao đến tỉnh/thành này. Bạn có thể lưu địa chỉ hoặc liên hệ cửa hàng.',
-              code: 'ADDRESS_OUT_OF_ZONE');
+        if (!configured) {
+          if (nationwideOption != null) {
+            usingNationwide = true;
+            if (area != nationwideOption.$1) {
+              setState(() => area = nationwideOption.$1);
+            }
+          } else {
+            throw const ApiError(
+                'Cửa hàng chưa xác nhận giao đến tỉnh/thành này. Bạn có thể lưu địa chỉ hoặc liên hệ cửa hàng.',
+                code: 'ADDRESS_OUT_OF_ZONE');
+          }
+        }
       }
       final deliveryVersion = shop.catalog?.delivery['contractVersion'];
       if (deliveryVersion != null && !scheduled) {
         throw const ApiError('Hãy cập nhật ứng dụng để đặt giao hàng.');
       }
-      final options = _areaOptions;
       if (scheduled && options.isEmpty) return;
       if (options.isNotEmpty && area == null) {
         final matching = _matchingAreas;
         if (matching.length != 1) {
-          if (matching.isEmpty &&
+          if (matching.isEmpty && nationwideOption != null) {
+            usingNationwide = true;
+            setState(() => area = nationwideOption.$1);
+          } else if (matching.isEmpty &&
               shop.catalog?.deliveryZones.isNotEmpty == true) {
             throw const ApiError(
               'Chưa tìm được khu vực giao cho địa chỉ này. Kiểm tra tên phường hoặc chọn khu vực giao.',
               code: 'ADDRESS_OUT_OF_ZONE',
             );
+          } else {
+            return;
           }
-          return;
+        } else {
+          setState(() => area = matching.single.$1);
         }
-        setState(() => area = matching.single.$1);
       }
+      final selectedIsNationwide = usingNationwide ||
+          (nationwideOption != null && area == nationwideOption.$1);
       if (!scheduled &&
+          !selectedIsNationwide &&
           shop.catalog?.matchesDeliveryArea(deliveryAddress, zone) == false) {
         throw const ApiError(
           'Địa chỉ chưa khớp khu vực giao đã chọn. Sửa địa chỉ hoặc chọn lại khu vực giao.',
