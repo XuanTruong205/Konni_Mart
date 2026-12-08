@@ -6,7 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'api.dart';
-import 'catalog.dart' show ProductImage;
+import 'catalog.dart' show ProductImage, ProductPage;
 import 'purchase_ui.dart';
 import 'shop.dart';
 import 'order_history_ui.dart';
@@ -1013,7 +1013,6 @@ class _OrderDetailPageState extends State<OrderDetailPage>
     final agreed = object(amounts['agreed']);
     final fulfilled = object(amounts['fulfilled']);
     final settlement = object(amounts['settlement']);
-    final theme = Theme.of(context);
     final showActual = fulfilled['payableVnd'] != null &&
         fulfillment != 'unassigned' &&
         orderState != 'cancelled';
@@ -1024,145 +1023,292 @@ class _OrderDetailPageState extends State<OrderDetailPage>
             .contains(proposal['status']));
     final tickets = rows(support?['tickets']);
     final returns = rows(support?['returns']);
+    const bgBand = Color(0xfff4f2f3);
+    const hairline = Color(0xffece7e9);
+    const charcoal = Color(0xff231c1e);
+    const subText = Color(0xff756b6e);
+    final supportPhone = widget.shop.catalog?.supportPhone ?? '0906 50 01 04';
+
     return Scaffold(
-      appBar: AppBar(title: const Text('Chi tiết đơn hàng')),
+      backgroundColor: bgBand,
+      appBar: AppBar(
+        title: const Text('Chi tiết đơn hàng',
+            style: TextStyle(fontSize: 16.5, fontWeight: FontWeight.w700)),
+        backgroundColor: Colors.white,
+        surfaceTintColor: Colors.transparent,
+        bottom: const PreferredSize(
+          preferredSize: Size.fromHeight(1),
+          child: Divider(height: 1, color: hairline),
+        ),
+      ),
       body: Center(
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 600),
+          constraints: const BoxConstraints(maxWidth: 640),
           child: RefreshIndicator(
+            color: brand,
             onRefresh: _reload,
             child: ListView(
               physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+              padding: const EdgeInsets.only(bottom: 28),
               children: [
                 if (loading)
-                  const LinearProgressIndicator(value: 0.5, minHeight: 2),
+                  const LinearProgressIndicator(
+                      value: 0.5,
+                      minHeight: 2,
+                      color: brand,
+                      backgroundColor: blush),
                 if (error != null) ...[
-                  PurchasePanel(
-                      child: ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: Text(error!),
-                    trailing: TextButton(
-                        onPressed: _reload, child: const Text('Thử lại')),
-                  )),
-                  const SizedBox(height: 12),
+                  Container(
+                    color: Colors.white,
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                    child: Row(
+                      children: [
+                        Expanded(
+                            child: Text(error!,
+                                style: const TextStyle(
+                                    fontSize: 13.5, color: brand))),
+                        TextButton(
+                            onPressed: _reload, child: const Text('Thử lại')),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 8),
                 ],
                 if (data != null) ...[
                   _tracking(data),
-                  const SizedBox(height: 12),
                   for (final proposal in pendingConfirmations) ...[
+                    const SizedBox(height: 8),
                     _confirmation(proposal),
-                    const SizedBox(height: 12),
                   ],
-                  PurchasePanel(
-                      child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Text('Thanh toán', style: theme.textTheme.titleMedium),
-                      const SizedBox(height: 8),
-                      if (agreed['payableVnd'] != null)
-                        _OrderAmount(
-                            'Tổng lúc đặt', integer(agreed['payableVnd'])),
-                      if (showActual)
-                        _OrderAmount(
-                          done ||
-                                  ['packed', 'out_for_delivery']
-                                      .contains(fulfillment)
-                              ? 'Tổng theo hàng thực giao'
-                              : 'Tổng sau điều chỉnh',
-                          integer(fulfilled['payableVnd']),
-                        ),
-                      if (settlement['collectMoreDueVnd'] != null &&
-                          !done &&
-                          orderState != 'cancelled')
-                        _OrderAmount('COD còn phải trả',
-                            integer(settlement['collectMoreDueVnd']),
-                            highlight: true),
-                      if (integer(settlement['refundDueVnd']) > 0)
-                        _OrderAmount('Số tiền chờ hoàn',
-                            integer(settlement['refundDueVnd']),
-                            highlight: true),
-                      if (agreed.isEmpty)
-                        _OrderAmount('Tổng tiền', orderAmount(data),
-                            highlight: true),
-                      if (statuses['payment'] != null)
-                        Text(statusLabel(statuses['payment']),
-                            style: theme.textTheme.bodySmall),
-                      if (settlement.isNotEmpty) ...[
-                        const Divider(height: 16),
-                        _OrderAmount('Đã thu', integer(settlement['paidVnd'])),
-                        if (integer(settlement['refundedVnd']) > 0)
-                          _OrderAmount(
-                              'Đã hoàn', integer(settlement['refundedVnd'])),
-                      ],
-                    ],
-                  )),
                   if (confirmedRecipient.isNotEmpty) ...[
-                    const SizedBox(height: 12),
-                    PurchasePanel(
-                        child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Text('Thông tin nhận hàng',
-                            style: theme.textTheme.titleMedium),
-                        const SizedBox(height: 8),
-                        Text([
-                          confirmedRecipient['name'],
-                          confirmedRecipient['phone']
-                        ]
-                            .map(str)
-                            .where((text) => text.isNotEmpty)
-                            .join(' · ')),
-                        if (str(confirmedRecipient['address']).isNotEmpty)
-                          Text(str(confirmedRecipient['address'])),
-                      ],
-                    )),
+                    const SizedBox(height: 8),
+                    Container(
+                      color: Colors.white,
+                      padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          const Text('Thông tin nhận hàng',
+                              style: TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w700,
+                                  color: subText)),
+                          const SizedBox(height: 8),
+                          Text(
+                            [
+                              confirmedRecipient['name'],
+                              confirmedRecipient['phone']
+                            ]
+                                .map(str)
+                                .where((text) => text.isNotEmpty)
+                                .join(' · '),
+                            style: const TextStyle(
+                                fontSize: 14.5,
+                                fontWeight: FontWeight.w600,
+                                color: charcoal),
+                          ),
+                          if (str(confirmedRecipient['address']).isNotEmpty) ...[
+                            const SizedBox(height: 3),
+                            Text(
+                              str(confirmedRecipient['address']),
+                              style: const TextStyle(
+                                  fontSize: 13, height: 1.4, color: subText),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
                   ],
                   if (lines.isNotEmpty) ...[
-                    const SizedBox(height: 12),
-                    PurchasePanel(
-                        child: Column(
+                    const SizedBox(height: 8),
+                    Material(
+                      color: Colors.white,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
+                            child: Text(
+                              'Món trong đơn (${lines.length})',
+                              style: const TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w700,
+                                  color: subText),
+                            ),
+                          ),
+                          for (var i = 0; i < lines.length; i++) ...[
+                            if (i > 0)
+                              const Divider(
+                                  height: 1,
+                                  indent: 16,
+                                  endIndent: 16,
+                                  color: hairline),
+                            Padding(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 16, vertical: 12),
+                              child: _orderLine(lines[i],
+                                  done: done, showActual: showActual),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 8),
+                  Container(
+                    color: Colors.white,
+                    padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+                    child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Text('Món trong đơn',
-                            style: theme.textTheme.titleMedium),
-                        for (final line in lines) ...[
-                          const Divider(height: 20),
-                          _orderLine(line, done: done, showActual: showActual),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            const Text('Thanh toán',
+                                style: TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w700,
+                                    color: subText)),
+                            if (statuses['payment'] != null)
+                              Text(
+                                statusLabel(statuses['payment']),
+                                style: const TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                    color: subText),
+                              ),
+                          ],
+                        ),
+                        const SizedBox(height: 10),
+                        if (agreed['payableVnd'] != null)
+                          _OrderAmount(
+                              'Tổng lúc đặt', integer(agreed['payableVnd'])),
+                        if (showActual)
+                          _OrderAmount(
+                            done ||
+                                    ['packed', 'out_for_delivery']
+                                        .contains(fulfillment)
+                                ? 'Tổng theo hàng thực giao'
+                                : 'Tổng sau điều chỉnh',
+                            integer(fulfilled['payableVnd']),
+                          ),
+                        if (settlement.isNotEmpty) ...[
+                          _OrderAmount('Đã thu', integer(settlement['paidVnd'])),
+                          if (integer(settlement['refundedVnd']) > 0)
+                            _OrderAmount(
+                                'Đã hoàn', integer(settlement['refundedVnd'])),
                         ],
+                        if (settlement['collectMoreDueVnd'] != null &&
+                            !done &&
+                            orderState != 'cancelled') ...[
+                          const Divider(height: 18, color: hairline),
+                          _OrderAmount('COD còn phải trả',
+                              integer(settlement['collectMoreDueVnd']),
+                              highlight: true),
+                        ],
+                        if (integer(settlement['refundDueVnd']) > 0) ...[
+                          const Divider(height: 18, color: hairline),
+                          _OrderAmount('Số tiền chờ hoàn',
+                              integer(settlement['refundDueVnd']),
+                              highlight: true),
+                        ],
+                        if (agreed.isEmpty)
+                          _OrderAmount('Tổng tiền', orderAmount(data),
+                              highlight: true),
                       ],
-                    )),
-                  ],
+                    ),
+                  ),
                   if (supportError != null ||
                       tickets.isNotEmpty ||
                       returns.isNotEmpty) ...[
-                    const SizedBox(height: 12),
-                    PurchasePanel(
+                    const SizedBox(height: 8),
+                    Material(
+                      color: Colors.white,
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
                         child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Text('Hỗ trợ và đổi trả',
-                            style: theme.textTheme.titleMedium),
-                        if (supportError != null) Text(supportError!),
-                        for (final ticket in tickets)
-                          ListTile(
-                            contentPadding: EdgeInsets.zero,
-                            title: Text(str(ticket['subject'] ?? ticket['id'])),
-                            subtitle: Text(statusLabel(ticket['status'])),
-                          ),
-                        for (final returned in returns)
-                          ListTile(
-                            contentPadding: EdgeInsets.zero,
-                            title: Text('Đổi trả ${str(returned['id'])}'),
-                            subtitle: Text(switch (returned['status']) {
-                              'approved' => 'Đã duyệt hoàn',
-                              'completed' || 'refunded' => 'Đã hoàn tiền',
-                              _ => statusLabel(returned['status']),
-                            }),
-                          ),
-                      ],
-                    )),
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            const Text('Hỗ trợ và đổi trả',
+                                style: TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w700,
+                                    color: subText)),
+                            if (supportError != null)
+                              Padding(
+                                padding: const EdgeInsets.only(top: 6),
+                                child: Text(supportError!,
+                                    style: const TextStyle(fontSize: 13)),
+                              ),
+                            for (final ticket in tickets)
+                              ListTile(
+                                dense: true,
+                                contentPadding: EdgeInsets.zero,
+                                title: Text(
+                                    str(ticket['subject'] ?? ticket['id']),
+                                    style: const TextStyle(
+                                        fontSize: 13.5,
+                                        fontWeight: FontWeight.w500)),
+                                subtitle: Text(statusLabel(ticket['status']),
+                                    style: const TextStyle(
+                                        fontSize: 12, color: subText)),
+                              ),
+                            for (final returned in returns)
+                              ListTile(
+                                dense: true,
+                                contentPadding: EdgeInsets.zero,
+                                title: Text('Đổi trả ${str(returned['id'])}',
+                                    style: const TextStyle(
+                                        fontSize: 13.5,
+                                        fontWeight: FontWeight.w500)),
+                                subtitle: Text(
+                                  switch (returned['status']) {
+                                    'approved' => 'Đã duyệt hoàn',
+                                    'completed' || 'refunded' => 'Đã hoàn tiền',
+                                    _ => statusLabel(returned['status']),
+                                  },
+                                  style: const TextStyle(
+                                      fontSize: 12, color: subText),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ),
                   ],
+                  const SizedBox(height: 8),
+                  Material(
+                    color: Colors.white,
+                    child: ListTile(
+                      dense: true,
+                      contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 16, vertical: 2),
+                      leading: const Icon(Icons.phone_outlined,
+                          size: 20, color: charcoal),
+                      title: Text('Hotline cửa hàng · $supportPhone',
+                          style: const TextStyle(
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w500,
+                              color: charcoal)),
+                      trailing: const Text('Sao chép',
+                          style: TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w600,
+                              color: brand)),
+                      onTap: () async {
+                        await Clipboard.setData(
+                            ClipboardData(text: supportPhone));
+                        if (context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                                content:
+                                    Text('Đã sao chép Hotline $supportPhone')),
+                          );
+                        }
+                      },
+                    ),
+                  ),
                 ],
               ],
             ),
@@ -1171,43 +1317,105 @@ class _OrderDetailPageState extends State<OrderDetailPage>
       ),
       bottomNavigationBar: data == null
           ? null
-          : PurchaseBar(
-              child: Wrap(spacing: 8, runSpacing: 4, children: [
-                if (canConfirmReceipt)
-                  FilledButton(
-                    onPressed: busy ? null : _confirmReceipt,
-                    child: const Text('Đã nhận hàng'),
+          : Container(
+              decoration: const BoxDecoration(
+                color: Colors.white,
+                border: Border(top: BorderSide(color: hairline)),
+              ),
+              child: SafeArea(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+                  child: Wrap(
+                    alignment: WrapAlignment.end,
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      OutlinedButton(
+                        onPressed: busy
+                            ? null
+                            : () async {
+                                final message = await _ask(
+                                    'Liên hệ hỗ trợ', 'Nội dung cần hỗ trợ',
+                                    minLength: 5);
+                                if (message != null && mounted) {
+                                  await _post('tickets', {
+                                    'category': 'other',
+                                    'subject': 'Hỗ trợ đơn ${widget.id}',
+                                    'description': message,
+                                  });
+                                }
+                              },
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: charcoal,
+                          side: const BorderSide(color: Color(0xffe0d9dc)),
+                          minimumSize: const Size(0, 42),
+                          padding: const EdgeInsets.symmetric(horizontal: 14),
+                          shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(10)),
+                        ),
+                        child: const Text('Cần hỗ trợ',
+                            style: TextStyle(
+                                fontSize: 13, fontWeight: FontWeight.w600)),
+                      ),
+                      if (canCancel)
+                        OutlinedButton(
+                          onPressed: busy ? null : _cancelOrder,
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: charcoal,
+                            side: const BorderSide(color: Color(0xffe0d9dc)),
+                            minimumSize: const Size(0, 42),
+                            padding: const EdgeInsets.symmetric(horizontal: 14),
+                            shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(10)),
+                          ),
+                          child: Text(
+                            immediateCancel ? 'Hủy đơn' : 'Yêu cầu hủy',
+                            style: const TextStyle(
+                                fontSize: 13, fontWeight: FontWeight.w600),
+                          ),
+                        ),
+                      if (canConfirmReceipt)
+                        FilledButton(
+                          onPressed: busy ? null : _confirmReceipt,
+                          style: FilledButton.styleFrom(
+                            elevation: 0,
+                            backgroundColor: brand,
+                            foregroundColor: Colors.white,
+                            minimumSize: const Size(0, 42),
+                            padding: const EdgeInsets.symmetric(horizontal: 16),
+                            shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(10)),
+                          ),
+                          child: const Text('Đã nhận hàng',
+                              style: TextStyle(
+                                  fontSize: 13, fontWeight: FontWeight.w600)),
+                        ),
+                      FilledButton(
+                        onPressed: busy ? null : _rebuy,
+                        style: FilledButton.styleFrom(
+                          elevation: 0,
+                          backgroundColor: (done || orderState == 'cancelled')
+                              ? brand
+                              : const Color(0xfffff2f5),
+                          foregroundColor: (done || orderState == 'cancelled')
+                              ? Colors.white
+                              : brand,
+                          side: (done || orderState == 'cancelled')
+                              ? BorderSide.none
+                              : const BorderSide(color: Color(0xfff0ccd5)),
+                          minimumSize: const Size(0, 42),
+                          padding: const EdgeInsets.symmetric(horizontal: 16),
+                          shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(10)),
+                        ),
+                        child: const Text('Mua lại',
+                            style: TextStyle(
+                                fontSize: 13, fontWeight: FontWeight.w600)),
+                      ),
+                    ],
                   ),
-                if (canCancel)
-                  OutlinedButton(
-                    onPressed: busy ? null : _cancelOrder,
-                    child: Text(immediateCancel ? 'Hủy đơn' : 'Yêu cầu hủy'),
-                  ),
-                if (done || orderState == 'cancelled')
-                  FilledButton.tonal(
-                      onPressed: busy ? null : _rebuy,
-                      child: const Text('Mua lại'))
-                else
-                  TextButton(
-                      onPressed: busy ? null : _rebuy,
-                      child: const Text('Mua lại')),
-                TextButton(
-                  onPressed: busy
-                      ? null
-                      : () async {
-                          final message = await _ask(
-                              'Liên hệ hỗ trợ', 'Nội dung cần hỗ trợ',
-                              minLength: 5);
-                          if (message != null && mounted)
-                            await _post('tickets', {
-                              'category': 'other',
-                              'subject': 'Hỗ trợ đơn ${widget.id}',
-                              'description': message,
-                            });
-                        },
-                  child: const Text('Cần hỗ trợ'),
                 ),
-              ]),
+              ),
             ),
     );
   }
@@ -1227,38 +1435,73 @@ class _OrderDetailPageState extends State<OrderDetailPage>
         'Thực cân ${integer(details['actualGrams'])} g',
       if (details['resolution'] == 'removed') 'Đã bỏ phần thiếu',
     ].where((text) => text.isNotEmpty).join(' · ');
+    final productId = str(line['productId']);
+    final matchedProduct =
+        productId.isEmpty ? null : widget.shop.product(productId);
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Row(children: [
-        _OrderThumbnail(line),
-        const SizedBox(width: 10),
-        Expanded(
-          child:
-              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(_lineName(line),
-                style: Theme.of(context).textTheme.titleSmall),
-            if (subtitle.isNotEmpty)
-              Text(subtitle, style: Theme.of(context).textTheme.bodySmall),
+      InkWell(
+        onTap: matchedProduct == null
+            ? null
+            : () => Navigator.push<void>(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => ProductPage(
+                      shop: widget.shop,
+                      product: matchedProduct,
+                    ),
+                  ),
+                ),
+        child: Row(children: [
+          _OrderThumbnail(line),
+          const SizedBox(width: 12),
+          Expanded(
+            child:
+                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(
+                _lineName(line),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    color: Color(0xff231c1e)),
+              ),
+              if (subtitle.isNotEmpty) ...[
+                const SizedBox(height: 3),
+                Text(subtitle,
+                    style: const TextStyle(
+                        fontSize: 12.5, color: Color(0xff756b6e))),
+              ],
+            ]),
+          ),
+          if (total is num) ...[
+            const SizedBox(width: 10),
+            Text(
+              vnd(total.toInt()),
+              style: const TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w700,
+                  color: Color(0xff231c1e)),
+            ),
+          ],
+        ]),
+      ),
+      if (done)
+        Padding(
+          padding: const EdgeInsets.only(top: 6),
+          child: Wrap(spacing: 8, children: [
+            if (str(line['lineId'] ?? line['id']).isNotEmpty &&
+                integer(details['qty'] ?? line['quantity']) >
+                    integer(object(line['refund'])['refundedQty']))
+              TextButton(
+                  onPressed: busy ? null : () => _return(line),
+                  child: const Text('Đổi trả / hoàn tiền')),
+            if (productId.isNotEmpty)
+              TextButton(
+                  onPressed: busy ? null : () => _review(line),
+                  child: const Text('Đánh giá')),
           ]),
         ),
-        if (total is num) ...[
-          const SizedBox(width: 8),
-          Text(vnd(total.toInt()),
-              style: Theme.of(context).textTheme.titleSmall),
-        ],
-      ]),
-      if (done)
-        Wrap(spacing: 8, children: [
-          if (str(line['lineId'] ?? line['id']).isNotEmpty &&
-              integer(details['qty'] ?? line['quantity']) >
-                  integer(object(line['refund'])['refundedQty']))
-            TextButton(
-                onPressed: busy ? null : () => _return(line),
-                child: const Text('Đổi trả / hoàn tiền')),
-          if (str(line['productId']).isNotEmpty)
-            TextButton(
-                onPressed: busy ? null : () => _review(line),
-                child: const Text('Đánh giá')),
-        ]),
     ]);
   }
 
@@ -1269,89 +1512,202 @@ class _OrderDetailPageState extends State<OrderDetailPage>
     final pickup = data['fulfillmentMethod'] == 'counter_pickup';
     final events = rows(data['history']);
     final shipment = rows(data['shipments']).firstOrNull;
-    return PurchasePanel(
-      color: purchaseTint,
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Row(children: [
-          Expanded(
-            child:
-                Text(widget.id, style: Theme.of(context).textTheme.labelLarge),
-          ),
-          IconButton(
-            tooltip: 'Sao chép mã đơn',
-            onPressed: () => copyOrderCode(context, widget.id),
-            icon: const Icon(Icons.copy_outlined, size: 18),
-          ),
-        ]),
-        Text(orderStatus(data),
-            style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                  fontWeight: FontWeight.w800,
-                )),
-        const SizedBox(height: 4),
-        Text([
-          pickup ? 'Nhận tại quầy' : 'Giao tận nơi',
-          if (orderWindow(data).isNotEmpty) orderWindow(data),
-        ].join(' · ')),
-        if (status == 'cancel_requested')
-          const Padding(
-            padding: EdgeInsets.only(top: 6),
-            child: Text('Cửa hàng đang xem xét yêu cầu hủy của bạn.'),
-          ),
-        if (fulfillment == 'delivery_failed')
-          const Padding(
-            padding: EdgeInsets.only(top: 6),
-            child:
-                Text('Liên hệ hỗ trợ để cập nhật địa chỉ hoặc hẹn giao lại.'),
-          ),
-        if (status != 'cancelled') ...[
-          const Divider(height: 26),
-          OrderTrackingTimeline(order: data)
-        ],
-        if (shipment != null &&
-            (str(shipment['carrier']).isNotEmpty ||
-                str(shipment['trackingCode']).isNotEmpty)) ...[
-          const Divider(height: 24),
-          if (str(shipment['carrier']).isNotEmpty)
-            Text(str(shipment['carrier'])),
-          if (str(shipment['trackingCode']).isNotEmpty)
-            Row(children: [
-              Expanded(child: Text('Mã vận đơn · ${shipment['trackingCode']}')),
-              IconButton(
-                  tooltip: 'Sao chép mã vận đơn',
-                  icon: const Icon(Icons.copy_outlined),
-                  onPressed: () async {
-                    await Clipboard.setData(
-                        ClipboardData(text: str(shipment['trackingCode'])));
-                    if (mounted)
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(content: Text('Đã sao chép mã vận đơn')),
-                      );
-                  }),
-            ]),
-        ],
-        if (events.isNotEmpty)
-          ExpansionTile(
-            title: const Text('Lịch sử xử lý'),
-            tilePadding: EdgeInsets.zero,
-            children: [
-              for (final event in events.reversed)
-                ListTile(
-                  dense: true,
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(statusLabel(event['status'] == 'confirmed' &&
-                          !['', 'unassigned']
-                              .contains(str(event['fulfillment']))
-                      ? event['fulfillment']
-                      : event['status'])),
-                  subtitle: Text([
-                    if (orderDate(event['at']).isNotEmpty)
-                      orderDate(event['at']),
-                    if (str(event['reason']).isNotEmpty) str(event['reason']),
-                  ].join(' · ')),
+    const stepLabels = ['Đặt hàng', 'Xác nhận', 'Chuẩn bị', 'Vận chuyển', 'Hoàn tất'];
+    final activeStep = switch (status) {
+      'completed' => 4,
+      'confirmed' => switch (fulfillment) {
+          'delivered' => 4,
+          'out_for_delivery' || 'delivery_failed' => 3,
+          'picking' || 'packed' => 2,
+          _ => 1,
+        },
+      _ => 0,
+    };
+
+    return Material(
+      color: Colors.white,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            Expanded(
+              child: Text(
+                widget.id,
+                style: const TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w600,
+                    color: Color(0xff756b6e)),
+              ),
+            ),
+            InkWell(
+              onTap: () => copyOrderCode(context, widget.id),
+              borderRadius: BorderRadius.circular(6),
+              child: const Padding(
+                padding: EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.copy_outlined,
+                        size: 14, color: Color(0xff756b6e)),
+                    SizedBox(width: 4),
+                    Text('Sao chép',
+                        style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: Color(0xff756b6e))),
+                  ],
                 ),
+              ),
+            ),
+          ]),
+          const SizedBox(height: 6),
+          Text(
+            orderStatus(data),
+            style: const TextStyle(
+              fontSize: 19,
+              fontWeight: FontWeight.w700,
+              letterSpacing: -0.2,
+              color: Color(0xff231c1e),
+            ),
+          ),
+          const SizedBox(height: 3),
+          Text(
+            [
+              pickup ? 'Nhận tại quầy' : 'Giao tận nơi',
+              if (orderWindow(data).isNotEmpty) orderWindow(data),
+            ].join(' · '),
+            style: const TextStyle(fontSize: 13, color: Color(0xff756b6e)),
+          ),
+          if (status == 'cancel_requested')
+            const Padding(
+              padding: EdgeInsets.only(top: 6),
+              child: Text('Cửa hàng đang xem xét yêu cầu hủy của bạn.',
+                  style: TextStyle(fontSize: 13, color: brand)),
+            ),
+          if (fulfillment == 'delivery_failed')
+            const Padding(
+              padding: EdgeInsets.only(top: 6),
+              child: Text(
+                  'Liên hệ hỗ trợ để cập nhật địa chỉ hoặc hẹn giao lại.',
+                  style: TextStyle(fontSize: 13, color: brand)),
+            ),
+          if (status != 'cancelled') ...[
+            const SizedBox(height: 16),
+            Row(
+              children: [
+                for (var i = 0; i < stepLabels.length; i++) ...[
+                  if (i > 0)
+                    Expanded(
+                      child: Container(
+                        height: 2,
+                        color: i <= activeStep
+                            ? brand
+                            : const Color(0xffeae4e6),
+                      ),
+                    ),
+                  Container(
+                    width: i == activeStep ? 12 : 8,
+                    height: i == activeStep ? 12 : 8,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: i <= activeStep ? brand : const Color(0xffddd6d9),
+                      border: i == activeStep
+                          ? Border.all(
+                              color: brand.withValues(alpha: .28), width: 3)
+                          : null,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+            const SizedBox(height: 6),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  stepLabels[activeStep],
+                  style: const TextStyle(
+                      fontSize: 12, fontWeight: FontWeight.w600, color: brand),
+                ),
+                Text(
+                  'Bước ${activeStep + 1}/5',
+                  style:
+                      const TextStyle(fontSize: 11.5, color: Color(0xff756b6e)),
+                ),
+              ],
+            ),
+          ],
+          if (shipment != null &&
+              (str(shipment['carrier']).isNotEmpty ||
+                  str(shipment['trackingCode']).isNotEmpty)) ...[
+            const Divider(height: 20, color: Color(0xffece7e9)),
+            if (str(shipment['carrier']).isNotEmpty)
+              Text(str(shipment['carrier']),
+                  style: const TextStyle(
+                      fontSize: 13, fontWeight: FontWeight.w600)),
+            if (str(shipment['trackingCode']).isNotEmpty)
+              Row(children: [
+                Expanded(
+                    child: Text('Mã vận đơn · ${shipment['trackingCode']}',
+                        style: const TextStyle(
+                            fontSize: 13, color: Color(0xff756b6e)))),
+                IconButton(
+                    tooltip: 'Sao chép mã vận đơn',
+                    icon: const Icon(Icons.copy_outlined, size: 18),
+                    onPressed: () async {
+                      await Clipboard.setData(
+                          ClipboardData(text: str(shipment['trackingCode'])));
+                      if (mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(content: Text('Đã sao chép mã vận đơn')),
+                        );
+                      }
+                    }),
+              ]),
+          ],
+          const Divider(height: 18, color: Color(0xffece7e9)),
+          ExpansionTile(
+            shape: const Border(),
+            title: const Text('Lịch sử xử lý',
+                style: TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w600,
+                    color: Color(0xff231c1e))),
+            tilePadding: EdgeInsets.zero,
+            childrenPadding: const EdgeInsets.only(bottom: 10),
+            children: [
+              if (status != 'cancelled') OrderTrackingTimeline(order: data),
+              if (events.isNotEmpty) ...[
+                const Divider(height: 16, color: Color(0xffece7e9)),
+                for (final event in events.reversed)
+                  ListTile(
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(
+                      statusLabel(event['status'] == 'confirmed' &&
+                              !['', 'unassigned']
+                                  .contains(str(event['fulfillment']))
+                          ? event['fulfillment']
+                          : event['status']),
+                      style: const TextStyle(
+                          fontSize: 13, fontWeight: FontWeight.w500),
+                    ),
+                    subtitle: Text(
+                      [
+                        if (orderDate(event['at']).isNotEmpty)
+                          orderDate(event['at']),
+                        if (str(event['reason']).isNotEmpty)
+                          str(event['reason']),
+                      ].join(' · '),
+                      style: const TextStyle(
+                          fontSize: 12, color: Color(0xff756b6e)),
+                    ),
+                  ),
+              ],
             ],
           ),
-      ]),
+        ]),
+      ),
     );
   }
 
