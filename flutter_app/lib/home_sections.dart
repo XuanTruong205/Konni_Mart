@@ -35,10 +35,29 @@ class HomeBannerCarousel extends StatefulWidget {
 
 class _HomeBannerCarouselState extends State<HomeBannerCarousel> {
   final _controller = PageController();
+  Timer? _autoTimer;
   int _page = 0;
+
+  void _syncAutoPlay(int count) {
+    _autoTimer?.cancel();
+    _autoTimer = null;
+    if (count <= 1 || !mounted || MediaQuery.disableAnimationsOf(context)) {
+      return;
+    }
+    _autoTimer = Timer.periodic(const Duration(milliseconds: 4500), (_) {
+      if (!mounted || !_controller.hasClients) return;
+      final next = (_page + 1) % count;
+      _controller.animateToPage(
+        next,
+        duration: const Duration(milliseconds: 360),
+        curve: Curves.easeOutCubic,
+      );
+    });
+  }
 
   @override
   void dispose() {
+    _autoTimer?.cancel();
     _controller.dispose();
     super.dispose();
   }
@@ -65,255 +84,230 @@ class _HomeBannerCarouselState extends State<HomeBannerCarousel> {
             }
           ];
     final activeIndex = _page.clamp(0, slides.length - 1);
-    final baseHeight = scale > 1.35 ? 326.0 : 178.0;
+    if (slides.length > 1 && _autoTimer == null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _syncAutoPlay(slides.length);
+      });
+    } else if (slides.length <= 1 && _autoTimer != null) {
+      _autoTimer?.cancel();
+      _autoTimer = null;
+    }
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        if (banners.isNotEmpty && widget.heroTitle.isNotEmpty) ...[
-          Text(
-            widget.heroTitle,
-            key: const Key('home-hero-title'),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              fontSize: 14,
-              height: 1.25,
-              color: inkDark,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-          const SizedBox(height: 8),
-        ],
-        DecoratedBox(
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(20),
-            boxShadow: konniCardShadow,
-          ),
-          child: SizedBox(
-            height: baseHeight,
-            child: PageView.builder(
+    final width = MediaQuery.sizeOf(context).width;
+    final baseHeight = scale > 1.35
+        ? 248.0
+        : width >= 620
+            ? 236.0
+            : 186.0;
+
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(14),
+      child: SizedBox(
+        height: baseHeight,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            PageView.builder(
               controller: _controller,
               itemCount: slides.length,
-              onPageChanged: (value) => setState(() => _page = value),
+              onPageChanged: (value) {
+                setState(() => _page = value);
+                _syncAutoPlay(slides.length);
+              },
               itemBuilder: (context, index) {
                 final banner = slides[index];
                 final title = str(banner['title']).trim().isNotEmpty
                     ? str(banner['title']).trim()
-                    : 'Hàng Nhật cho gia đình';
+                    : 'Hàng Nhật nội địa cho gia đình';
                 final subtitle = str(banner['subtitle']).trim().isNotEmpty
                     ? str(banner['subtitle']).trim()
                     : banners.isEmpty
                         ? widget.heroSubtitle
-                        : 'Sản phẩm nội địa Nhật chuẩn chất lượng';
+                        : '';
                 final ctaText = str(banner['ctaText']).trim().isNotEmpty
                     ? str(banner['ctaText']).trim()
-                    : 'Khám phá sản phẩm';
-                final isCompactViewport = MediaQuery.sizeOf(context).width < 620;
+                    : 'Khám phá ngay';
+                final hideText = banner['hideText'] == true;
+                final isCompactViewport = width < 620;
                 final mobileImg = str(banner['mobileImage']).trim();
                 final desktopImg = str(banner['image']).trim();
                 final image = isCompactViewport && mobileImg.isNotEmpty
                     ? mobileImg
                     : desktopImg;
                 final attachHeroKey =
-                    banners.isEmpty && index == 0 && widget.heroTitle.isNotEmpty;
+                    index == 0 && (banners.isEmpty || widget.heroTitle.isNotEmpty);
 
                 return Material(
-                  color: Colors.transparent,
-                  borderRadius: BorderRadius.circular(20),
-                  clipBehavior: Clip.antiAlias,
+                  color: const Color(0xff231c1e),
                   child: InkWell(
                     onTap: () => banners.isNotEmpty
                         ? widget.onOpenBanner(banner)
                         : widget.onBrowseAll?.call(),
-                    child: Container(
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(20),
-                        border: Border.all(color: sakuraBorder),
-                        gradient: const LinearGradient(
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
-                          colors: [
-                            Color(0xffffe6ec),
-                            Color(0xfffff3f5),
-                            Color(0xfffff9fa),
-                          ],
-                        ),
-                      ),
-                      child: Stack(
-                        children: [
-                          Positioned(
-                            right: -24,
-                            top: -24,
-                            child: Container(
-                              width: 112,
-                              height: 112,
-                              decoration: BoxDecoration(
-                                shape: BoxShape.circle,
-                                color: brand.withValues(alpha: .06),
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        if (image.isNotEmpty)
+                          ProductImage(src: image, fit: BoxFit.cover)
+                        else
+                          const DecoratedBox(
+                            decoration: BoxDecoration(
+                              gradient: LinearGradient(
+                                begin: Alignment.topLeft,
+                                end: Alignment.bottomRight,
+                                colors: [
+                                  Color(0xff2c1f24),
+                                  Color(0xff5e1828),
+                                  brand,
+                                ],
                               ),
                             ),
                           ),
-                          Row(
-                            children: [
-                              Expanded(
-                                flex: 6,
-                                child: Padding(
-                                  padding:
-                                      const EdgeInsets.fromLTRB(16, 14, 10, 14),
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    mainAxisAlignment:
-                                        MainAxisAlignment.spaceBetween,
+                        if (!hideText) ...[
+                          const DecoratedBox(
+                            decoration: BoxDecoration(
+                              gradient: LinearGradient(
+                                begin: Alignment.topCenter,
+                                end: Alignment.bottomCenter,
+                                stops: [0.0, 0.38, 1.0],
+                                colors: [
+                                  Color(0x00000000),
+                                  Color(0x1f140f11),
+                                  Color(0xd1140f11),
+                                ],
+                              ),
+                            ),
+                          ),
+                          Padding(
+                            padding: EdgeInsets.fromLTRB(
+                              16,
+                              14,
+                              slides.length > 1 ? 82 : 16,
+                              14,
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisAlignment: MainAxisAlignment.end,
+                              children: [
+                                Text(
+                                  title,
+                                  key: attachHeroKey
+                                      ? const Key('home-hero-title')
+                                      : null,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 17.5,
+                                    height: 1.2,
+                                    letterSpacing: -0.2,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                                if (subtitle.isNotEmpty) ...[
+                                  const SizedBox(height: 3),
+                                  Text(
+                                    subtitle,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      color: Colors.white70,
+                                      fontSize: 12,
+                                      height: 1.3,
+                                    ),
+                                  ),
+                                ],
+                                const SizedBox(height: 9),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 11, vertical: 5.5),
+                                  decoration: BoxDecoration(
+                                    color: Colors.white,
+                                    borderRadius: BorderRadius.circular(99),
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
                                     children: [
-                                      Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          Container(
-                                            padding: const EdgeInsets.symmetric(
-                                                horizontal: 9, vertical: 3),
-                                            decoration: BoxDecoration(
-                                              color: Colors.white
-                                                  .withValues(alpha: .9),
-                                              borderRadius:
-                                                  BorderRadius.circular(20),
-                                              border: Border.all(
-                                                  color: sakuraBorder),
-                                            ),
-                                            child: const Text(
-                                              'KONNI MART',
-                                              style: TextStyle(
-                                                color: brand,
-                                                fontSize: 10,
-                                                fontWeight: FontWeight.w800,
-                                                letterSpacing: 0.5,
-                                              ),
-                                            ),
+                                      Flexible(
+                                        child: Text(
+                                          ctaText,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(
+                                            color: Color(0xff231c1e),
+                                            fontSize: 11.5,
+                                            fontWeight: FontWeight.w700,
                                           ),
-                                          const SizedBox(height: 8),
-                                          Text(
-                                            title,
-                                            key: attachHeroKey
-                                                ? const Key('home-hero-title')
-                                                : null,
-                                            maxLines: 2,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: const TextStyle(
-                                              color: inkDark,
-                                              fontSize: 17,
-                                              height: 1.22,
-                                              fontWeight: FontWeight.w800,
-                                            ),
-                                          ),
-                                          if (subtitle.isNotEmpty) ...[
-                                            const SizedBox(height: 4),
-                                            Text(
-                                              subtitle,
-                                              maxLines: 2,
-                                              overflow: TextOverflow.ellipsis,
-                                              style: const TextStyle(
-                                                color: inkMuted,
-                                                fontSize: 12,
-                                                height: 1.3,
-                                              ),
-                                            ),
-                                          ],
-                                        ],
+                                        ),
                                       ),
-                                      Container(
-                                        padding: const EdgeInsets.symmetric(
-                                            horizontal: 12, vertical: 7),
-                                        decoration: BoxDecoration(
-                                          color: brand,
-                                          borderRadius:
-                                              BorderRadius.circular(20),
-                                        ),
-                                        child: Row(
-                                          mainAxisSize: MainAxisSize.min,
-                                          children: [
-                                            Flexible(
-                                              child: Text(
-                                                ctaText,
-                                                maxLines: 1,
-                                                overflow: TextOverflow.ellipsis,
-                                                style: const TextStyle(
-                                                  color: Colors.white,
-                                                  fontSize: 11.5,
-                                                  fontWeight: FontWeight.w700,
-                                                ),
-                                              ),
-                                            ),
-                                            const SizedBox(width: 4),
-                                            const Icon(
-                                                Icons.arrow_forward_rounded,
-                                                size: 13,
-                                                color: Colors.white),
-                                          ],
-                                        ),
+                                      const SizedBox(width: 4),
+                                      const Icon(
+                                        Icons.arrow_forward_rounded,
+                                        size: 13,
+                                        color: brand,
                                       ),
                                     ],
                                   ),
                                 ),
-                              ),
-                              if (image.isNotEmpty)
-                                Expanded(
-                                  flex: 4,
-                                  child: Padding(
-                                    padding:
-                                        const EdgeInsets.fromLTRB(0, 10, 12, 10),
-                                    child: ClipRRect(
-                                      borderRadius: BorderRadius.circular(14),
-                                      child: SizedBox.expand(
-                                        child: ProductImage(
-                                          src: image,
-                                          fit: BoxFit.cover,
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                            ],
+                              ],
+                            ),
                           ),
                         ],
-                      ),
+                      ],
                     ),
                   ),
                 );
               },
             ),
-          ),
-        ),
-        if (slides.length > 1) ...[
-          const SizedBox(height: 8),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              for (var i = 0; i < slides.length; i++)
-                GestureDetector(
-                  onTap: () => _controller.animateToPage(
-                    i,
-                    duration: const Duration(milliseconds: 260),
-                    curve: Curves.easeOutCubic,
+            if (slides.length > 1)
+              Positioned(
+                right: 12,
+                bottom: 12,
+                child: Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: Colors.black45,
+                    borderRadius: BorderRadius.circular(99),
                   ),
-                  child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 220),
-                    margin: const EdgeInsets.symmetric(horizontal: 3),
-                    width: i == activeIndex ? 18 : 6,
-                    height: 6,
-                    decoration: BoxDecoration(
-                      color: i == activeIndex
-                          ? brand
-                          : sakuraBorder,
-                      borderRadius: BorderRadius.circular(6),
-                    ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      for (var i = 0; i < slides.length; i++)
+                        GestureDetector(
+                          onTap: () => _controller.animateToPage(
+                            i,
+                            duration: const Duration(milliseconds: 260),
+                            curve: Curves.easeOutCubic,
+                          ),
+                          child: AnimatedContainer(
+                            duration: const Duration(milliseconds: 220),
+                            margin: const EdgeInsets.symmetric(horizontal: 2),
+                            width: i == activeIndex ? 14 : 5,
+                            height: 5,
+                            decoration: BoxDecoration(
+                              color: i == activeIndex
+                                  ? Colors.white
+                                  : Colors.white38,
+                              borderRadius: BorderRadius.circular(99),
+                            ),
+                          ),
+                        ),
+                      const SizedBox(width: 6),
+                      Text(
+                        '${activeIndex + 1}/${slides.length}',
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-            ],
-          ),
-        ],
-      ],
+              ),
+          ],
+        ),
+      ),
     );
   }
 }
