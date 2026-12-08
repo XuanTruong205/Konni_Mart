@@ -593,52 +593,7 @@ class _AddressBookPageState extends State<AddressBookPage> {
             surfaceTintColor: Colors.transparent,
           ),
           body: !signedIn
-              ? Center(
-                  child: Padding(
-                    padding: const EdgeInsets.all(24),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Container(
-                          width: 64,
-                          height: 64,
-                          decoration: const BoxDecoration(
-                            color: Color(0xfffdecef),
-                            shape: BoxShape.circle,
-                          ),
-                          child: const Icon(Icons.location_on_outlined,
-                              size: 32, color: brand),
-                        ),
-                        const SizedBox(height: 14),
-                        const Text(
-                          'Đăng nhập để lưu sổ địa chỉ',
-                          style: TextStyle(
-                              fontSize: 17,
-                              fontWeight: FontWeight.w800,
-                              color: inkDark),
-                        ),
-                        const SizedBox(height: 6),
-                        const Text(
-                          'Lưu sẵn địa chỉ nhà riêng, công ty để đặt hàng nhanh hơn trên mọi thiết bị.',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(fontSize: 13.5, color: inkMuted),
-                        ),
-                        const SizedBox(height: 16),
-                        FilledButton(
-                          onPressed: () async {
-                            final ok =
-                                await showPhoneAuthSheet(context, widget.shop);
-                            if (ok) await _load();
-                          },
-                          style: FilledButton.styleFrom(
-                              backgroundColor: brand,
-                              foregroundColor: Colors.white),
-                          child: const Text('Đăng nhập bằng SĐT'),
-                        ),
-                      ],
-                    ),
-                  ),
-                )
+              ? _guestAddressView(context)
               : RefreshIndicator(
                   color: brand,
                   onRefresh: _load,
@@ -717,6 +672,187 @@ class _AddressBookPageState extends State<AddressBookPage> {
               : null,
         );
       },
+    );
+  }
+
+  Widget _guestAddressView(BuildContext context) {
+    final zones = (widget.shop.catalog?.deliveryZones ?? const <Json>[])
+        .where((z) => z['active'] != false)
+        .toList();
+    final currentZone = widget.shop.deliveryPreference;
+    final currentId = str(currentZone?['id']);
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 28),
+      children: [
+        Container(
+          padding: const EdgeInsets.all(18),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: const Color(0xfff2dce1)),
+            boxShadow: const [
+              BoxShadow(
+                color: Color(0x0a2b151a),
+                blurRadius: 12,
+                offset: Offset(0, 4),
+              ),
+            ],
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    width: 44,
+                    height: 44,
+                    decoration: const BoxDecoration(
+                      color: Color(0xfffdecef),
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Icon(Icons.location_on_outlined,
+                        size: 24, color: brand),
+                  ),
+                  const SizedBox(width: 12),
+                  const Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Đăng nhập để lưu sổ địa chỉ',
+                          style: TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w800,
+                              color: inkDark),
+                        ),
+                        SizedBox(height: 2),
+                        Text(
+                          'Lưu sẵn Nhà riêng, Công ty & tự điền khi thanh toán trên mọi thiết bị.',
+                          style: TextStyle(fontSize: 12.5, color: inkMuted),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 14),
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton(
+                  onPressed: () async {
+                    final ok = await showPhoneAuthSheet(context, widget.shop);
+                    if (ok) await _load();
+                  },
+                  style: FilledButton.styleFrom(
+                    backgroundColor: brand,
+                    foregroundColor: Colors.white,
+                    minimumSize: const Size(0, 44),
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12)),
+                  ),
+                  child: const Text('Đăng nhập bằng SĐT',
+                      style: TextStyle(fontWeight: FontWeight.w700)),
+                ),
+              ),
+            ],
+          ),
+        ),
+        if (zones.isNotEmpty) ...[
+          const SizedBox(height: 18),
+          const Text(
+            'Khu vực giao hàng Konni Mart Cam Ranh',
+            style: TextStyle(
+                fontSize: 15, fontWeight: FontWeight.w800, color: inkDark),
+          ),
+          const SizedBox(height: 4),
+          const Text(
+            'Chạm vào phường / xã để đặt làm khu vực giao hàng tạm thời.',
+            style: TextStyle(fontSize: 12.5, color: inkMuted),
+          ),
+          const SizedBox(height: 10),
+          Material(
+            color: Colors.white,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
+              side: const BorderSide(color: Color(0xfff1e8ea)),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: Column(
+              children: [
+                for (var i = 0; i < zones.length; i++) ...[
+                  if (i > 0)
+                    const Divider(
+                        height: 1,
+                        indent: 16,
+                        endIndent: 16,
+                        color: Color(0xfff3ecef)),
+                  _zoneTile(context, zones[i], str(zones[i]['id']) == currentId),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _zoneTile(BuildContext context, Json zone, bool selected) {
+    final fee = zone['fee_vnd'] is num
+        ? (zone['fee_vnd'] as num).toInt()
+        : (zone['base_fee_vnd'] is num
+            ? (zone['base_fee_vnd'] as num).toInt()
+            : null);
+    final freeAt = zone['free_shipping_threshold_vnd'] is num
+        ? (zone['free_shipping_threshold_vnd'] as num).toInt()
+        : (zone['free_ship_threshold_vnd'] is num
+            ? (zone['free_ship_threshold_vnd'] as num).toInt()
+            : null);
+    final eta = str(zone['eta_text']);
+    final parts = <String>[
+      if (fee != null) fee == 0 ? 'Miễn phí giao' : 'Phí giao ${vnd(fee)}',
+      if (freeAt != null && freeAt > 0) 'Freeship từ ${vnd(freeAt)}',
+      if (eta.isNotEmpty) eta,
+    ];
+    return ListTile(
+      onTap: () async {
+        await widget.shop.selectDeliveryArea(zone);
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+                content:
+                    Text('Đã chọn khu vực giao hàng: ${str(zone['name'])}')),
+          );
+        }
+      },
+      leading: Icon(
+        selected ? Icons.check_circle_rounded : Icons.location_on_outlined,
+        color: selected ? brand : inkMuted,
+        size: 21,
+      ),
+      title: Text(
+        str(zone['name']),
+        style: TextStyle(
+          fontSize: 14,
+          fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
+          color: selected ? brand : inkDark,
+        ),
+      ),
+      subtitle: parts.isNotEmpty
+          ? Text(parts.join(' · '),
+              style: const TextStyle(fontSize: 12, color: inkMuted))
+          : null,
+      trailing: selected
+          ? Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+              decoration: BoxDecoration(
+                color: const Color(0xfffdecef),
+                borderRadius: BorderRadius.circular(99),
+              ),
+              child: const Text('Đang chọn',
+                  style: TextStyle(
+                      fontSize: 11, fontWeight: FontWeight.w700, color: brand)),
+            )
+          : null,
     );
   }
 
@@ -1125,48 +1261,7 @@ class LoyaltyPage extends StatelessWidget {
             surfaceTintColor: Colors.transparent,
           ),
           body: !signedIn
-              ? Center(
-                  child: Padding(
-                    padding: const EdgeInsets.all(24),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Container(
-                          width: 68,
-                          height: 68,
-                          decoration: const BoxDecoration(
-                            color: Color(0xfffdecef),
-                            shape: BoxShape.circle,
-                          ),
-                          child: const Icon(Icons.stars_rounded,
-                              size: 36, color: brand),
-                        ),
-                        const SizedBox(height: 14),
-                        const Text(
-                          'Tham gia Konni Member',
-                          style: TextStyle(
-                              fontSize: 18,
-                              fontWeight: FontWeight.w800,
-                              color: inkDark),
-                        ),
-                        const SizedBox(height: 6),
-                        const Text(
-                          'Đăng nhập bằng số điện thoại để nhận ngay +50 điểm chào mừng và tích điểm cho mọi đơn hàng tại Konni Mart.',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(fontSize: 13.5, color: inkMuted),
-                        ),
-                        const SizedBox(height: 18),
-                        FilledButton(
-                          onPressed: () => showPhoneAuthSheet(context, shop),
-                          style: FilledButton.styleFrom(
-                              backgroundColor: brand,
-                              foregroundColor: Colors.white),
-                          child: const Text('Đăng nhập nhận +50 điểm'),
-                        ),
-                      ],
-                    ),
-                  ),
-                )
+              ? _guestLoyaltyView(context)
               : RefreshIndicator(
                   color: brand,
                   onRefresh: () => shop.refreshMember(),
@@ -1312,11 +1407,187 @@ class LoyaltyPage extends StatelessWidget {
                             ],
                           ),
                         ),
+                      const SizedBox(height: 18),
+                      _tiersInfoCard(),
                     ],
                   ),
                 ),
         );
       },
+    );
+  }
+
+  Widget _guestLoyaltyView(BuildContext context) {
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 28),
+      children: [
+        Container(
+          padding: const EdgeInsets.all(18),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(20),
+            gradient: const LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [Color(0xffc8102e), Color(0xff8e0b22)],
+            ),
+            boxShadow: const [
+              BoxShadow(
+                color: Color(0x24c8102e),
+                blurRadius: 14,
+                offset: Offset(0, 5),
+              ),
+            ],
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: .18),
+                  borderRadius: BorderRadius.circular(99),
+                ),
+                child: const Text(
+                  'KONNI MEMBER · QUÀ THÀNH VIÊN MỚI',
+                  style: TextStyle(
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w700,
+                    color: Colors.white,
+                    letterSpacing: 0.4,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+              const Text(
+                'Nhận ngay +50 điểm chào mừng',
+                style: TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.w800,
+                  color: Colors.white,
+                ),
+              ),
+              const SizedBox(height: 4),
+              const Text(
+                '1 điểm = 1.000 ₫ · Trừ trực tiếp khi thanh toán đơn hàng nội địa Nhật & Mẹ Bé.',
+                style: TextStyle(
+                    fontSize: 12.5, height: 1.4, color: Color(0xffffe2e8)),
+              ),
+              const SizedBox(height: 14),
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton(
+                  onPressed: () => showPhoneAuthSheet(context, shop),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: Colors.white,
+                    foregroundColor: brand,
+                    minimumSize: const Size(0, 44),
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12)),
+                  ),
+                  child: const Text('Đăng nhập nhận +50 điểm',
+                      style: TextStyle(fontWeight: FontWeight.w800)),
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 16),
+        _tiersInfoCard(),
+        const SizedBox(height: 16),
+        Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: const Color(0xfff1e8ea)),
+          ),
+          child: const Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Cách tích & đổi điểm',
+                style: TextStyle(
+                    fontSize: 15, fontWeight: FontWeight.w800, color: inkDark),
+              ),
+              SizedBox(height: 10),
+              _LoyaltyStepRow('1', 'Đăng nhập SĐT',
+                  'Xác thực 1 lần để nhận ngay +50 điểm chào mừng.'),
+              SizedBox(height: 8),
+              _LoyaltyStepRow('2', 'Tích điểm tự động',
+                  'Cộng điểm sau mỗi đơn hoàn tất theo hệ số hạng thành viên.'),
+              SizedBox(height: 8),
+              _LoyaltyStepRow('3', 'Đổi điểm giảm tiền',
+                  'Quy đổi 1 điểm = 1.000 ₫ ngay tại màn hình thanh toán.'),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _tiersInfoCard() {
+    const tiers = [
+      ('Thành viên', 'Từ 0 ₫', '×1.0 điểm', Color(0xfffdecef), brand),
+      ('Hạng Bạc', 'Từ 2.000.000 ₫', '×1.2 điểm', Color(0xfff1f3f6), Color(0xff526071)),
+      ('Hạng Vàng', 'Từ 5.000.000 ₫', '×1.5 điểm', Color(0xfffff6e0), Color(0xffa66f00)),
+      ('Kim Cương', 'Từ 15.000.000 ₫', '×2.0 điểm', Color(0xffedf4ff), Color(0xff1c57b8)),
+    ];
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: const Color(0xfff1e8ea)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            '4 hạng thành viên Konni Mart',
+            style: TextStyle(
+                fontSize: 15, fontWeight: FontWeight.w800, color: inkDark),
+          ),
+          const SizedBox(height: 10),
+          for (var i = 0; i < tiers.length; i++) ...[
+            if (i > 0) const Divider(height: 14, color: Color(0xfff4ecee)),
+            Row(
+              children: [
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: tiers[i].$4,
+                    borderRadius: BorderRadius.circular(99),
+                  ),
+                  child: Text(
+                    tiers[i].$1,
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: tiers[i].$5,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    tiers[i].$2,
+                    style: const TextStyle(fontSize: 12.5, color: inkMuted),
+                  ),
+                ),
+                Text(
+                  tiers[i].$3,
+                  style: const TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w700,
+                      color: inkDark),
+                ),
+              ],
+            ),
+          ],
+        ],
+      ),
     );
   }
 
@@ -1359,6 +1630,52 @@ class LoyaltyPage extends StatelessWidget {
       ),
     );
   }
+}
+
+class _LoyaltyStepRow extends StatelessWidget {
+  const _LoyaltyStepRow(this.step, this.title, this.desc);
+  final String step;
+  final String title;
+  final String desc;
+
+  @override
+  Widget build(BuildContext context) => Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            width: 24,
+            height: 24,
+            decoration: const BoxDecoration(
+              color: Color(0xfffdecef),
+              shape: BoxShape.circle,
+            ),
+            child: Center(
+              child: Text(
+                step,
+                style: const TextStyle(
+                    fontSize: 12, fontWeight: FontWeight.w800, color: brand),
+              ),
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title,
+                    style: const TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w700,
+                        color: inkDark)),
+                const SizedBox(height: 1),
+                Text(desc,
+                    style: const TextStyle(
+                        fontSize: 12.5, height: 1.35, color: inkMuted)),
+              ],
+            ),
+          ),
+        ],
+      );
 }
 
 class PromotionsPage extends StatelessWidget {

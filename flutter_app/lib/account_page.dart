@@ -36,63 +36,16 @@ class _AccountPageState extends State<AccountPage> {
   }
 
   Future<void> _lookup(BuildContext context) async {
-    String id = '', phone = '';
-    final data = await showDialog<Json>(
-        context: context,
-        builder: (context) => StatefulBuilder(
-            builder: (context, update) => AlertDialog(
-                  title: const Text('Tra cứu đơn hàng'),
-                  scrollable: true,
-                  content: Column(mainAxisSize: MainAxisSize.min, children: [
-                    const Text(
-                        'Tra cứu đơn bằng mã đơn KM... và số điện thoại người nhận. Nếu cần hỗ trợ thêm, liên hệ trực tiếp cửa hàng.'),
-                    const SizedBox(height: 14),
-                    TextField(
-                        decoration:
-                            const InputDecoration(labelText: 'Mã đơn hàng'),
-                        onChanged: (value) =>
-                            update(() => id = value.trim().toUpperCase())),
-                    const SizedBox(height: 12),
-                    TextField(
-                        decoration: const InputDecoration(
-                            labelText: 'Số điện thoại người nhận'),
-                        keyboardType: TextInputType.phone,
-                        onChanged: (value) =>
-                            update(() => phone = value.trim())),
-                  ]),
-                  actions: [
-                    TextButton(
-                        onPressed: () => Navigator.pop(context),
-                        child: const Text('Đóng')),
-                    FilledButton(
-                        onPressed: !RegExp(r'^KM\d{6}-\d+$').hasMatch(id) ||
-                                phone.isEmpty
-                            ? null
-                            : () => Navigator.pop(context,
-                                {'orderId': id, 'recipientPhone': phone}),
-                        child: const Text('Tra cứu')),
-                  ],
-                )));
-    if (data == null || !context.mounted) return;
-    try {
-      final response = object(await shop.api
-          .request('/orders/lookup-verify', body: data, buyer: true));
-      final order = object(response['order'] ?? response);
-      if (!context.mounted) return;
-      if (orderId(order).isEmpty) {
-        throw const ApiError('Chưa xác minh được đơn hàng.');
-      }
-      await Navigator.push<void>(
-          context,
-          MaterialPageRoute(
-              builder: (_) => OrderDetailPage(
-                  shop: shop, id: orderId(order), initial: order)));
-    } catch (error) {
-      if (context.mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(error.toString())));
-      }
-    }
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (context) => _OrderLookupSheet(shop: shop),
+    );
   }
 
   Future<void> _chooseDeliveryArea(BuildContext context) async {
@@ -915,6 +868,238 @@ class _AccountPageState extends State<AccountPage> {
           );
         },
       );
+}
+
+class _OrderLookupSheet extends StatefulWidget {
+  const _OrderLookupSheet({required this.shop});
+  final Shop shop;
+
+  @override
+  State<_OrderLookupSheet> createState() => _OrderLookupSheetState();
+}
+
+class _OrderLookupSheetState extends State<_OrderLookupSheet> {
+  final _idCtrl = TextEditingController();
+  final _phoneCtrl = TextEditingController();
+  bool _busy = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _idCtrl.dispose();
+    _phoneCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    final id = _idCtrl.text.trim().toUpperCase();
+    final phone = _phoneCtrl.text.trim();
+    if (!RegExp(r'^KM\d{6}-\d+$').hasMatch(id)) {
+      setState(() => _error = 'Nhập đúng định dạng mã đơn (VD: KM261208-0001).');
+      return;
+    }
+    if (phone.length < 10) {
+      setState(() => _error = 'Vui lòng nhập số điện thoại người nhận (10 số).');
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final response = object(await widget.shop.api.request(
+        '/orders/lookup-verify',
+        body: {'orderId': id, 'recipientPhone': phone},
+        buyer: true,
+      ));
+      final order = object(response['order'] ?? response);
+      if (!mounted) return;
+      if (orderId(order).isEmpty) {
+        throw const ApiError('Chưa xác minh được đơn hàng.');
+      }
+      Navigator.pop(context);
+      await Navigator.push<void>(
+        context,
+        MaterialPageRoute(
+          builder: (_) => OrderDetailPage(
+            shop: widget.shop,
+            id: orderId(order),
+            initial: order,
+          ),
+        ),
+      );
+    } on ApiError catch (err) {
+      if (mounted) setState(() => _error = err.message);
+    } catch (_) {
+      if (mounted) {
+        setState(() => _error = 'Chưa tra cứu được đơn hàng. Hãy thử lại.');
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
+    final recent = widget.shop.recentOrders.take(3).toList();
+    return SafeArea(
+      child: SingleChildScrollView(
+        padding: EdgeInsets.fromLTRB(20, 4, 20, 20 + bottomInset),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Container(
+                  width: 40,
+                  height: 40,
+                  decoration: const BoxDecoration(
+                    color: Color(0xfffdecef),
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Icon(Icons.manage_search_rounded,
+                      color: brand, size: 22),
+                ),
+                const SizedBox(width: 12),
+                const Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Tra cứu đơn hàng',
+                        style: TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.w800,
+                            color: inkDark),
+                      ),
+                      SizedBox(height: 2),
+                      Text(
+                        'Nhập mã đơn KM... và SĐT người nhận để xem trạng thái',
+                        style: TextStyle(fontSize: 12.5, color: inkMuted),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            if (recent.isNotEmpty) ...[
+              const SizedBox(height: 14),
+              const Text(
+                'Đơn gần đây trên thiết bị',
+                style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                    color: inkMuted),
+              ),
+              const SizedBox(height: 6),
+              Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                children: [
+                  for (final ord in recent)
+                    ActionChip(
+                      backgroundColor: const Color(0xfffff2f5),
+                      side: const BorderSide(color: Color(0xfff2dce1)),
+                      label: Text(
+                        orderId(ord),
+                        style: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color: brand),
+                      ),
+                      onPressed: () {
+                        Navigator.pop(context);
+                        Navigator.push<void>(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => OrderDetailPage(
+                              shop: widget.shop,
+                              id: orderId(ord),
+                              initial: ord,
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                ],
+              ),
+            ],
+            const SizedBox(height: 14),
+            TextField(
+              controller: _idCtrl,
+              textCapitalization: TextCapitalization.characters,
+              decoration: InputDecoration(
+                labelText: 'Mã đơn hàng',
+                hintText: 'VD: KM261208-0001',
+                filled: true,
+                fillColor: const Color(0xfffaf5f7),
+                prefixIcon:
+                    const Icon(Icons.receipt_long_outlined, color: brand),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(14),
+                  borderSide: const BorderSide(color: Color(0xfff1dce1)),
+                ),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(14),
+                  borderSide: const BorderSide(color: Color(0xfff1dce1)),
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _phoneCtrl,
+              keyboardType: TextInputType.phone,
+              decoration: InputDecoration(
+                labelText: 'Số điện thoại người nhận',
+                hintText: 'VD: 0906500104',
+                filled: true,
+                fillColor: const Color(0xfffaf5f7),
+                prefixIcon:
+                    const Icon(Icons.phone_iphone_rounded, color: brand),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(14),
+                  borderSide: const BorderSide(color: Color(0xfff1dce1)),
+                ),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(14),
+                  borderSide: const BorderSide(color: Color(0xfff1dce1)),
+                ),
+              ),
+            ),
+            if (_error != null) ...[
+              const SizedBox(height: 10),
+              Text(_error!,
+                  style: const TextStyle(
+                      fontSize: 13, color: brand, fontWeight: FontWeight.w600)),
+            ],
+            const SizedBox(height: 16),
+            FilledButton(
+              onPressed: _busy ? null : _submit,
+              style: FilledButton.styleFrom(
+                backgroundColor: brand,
+                foregroundColor: Colors.white,
+                minimumSize: const Size(double.infinity, 48),
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14)),
+              ),
+              child: _busy
+                  ? const SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(
+                          strokeWidth: 2, color: Colors.white),
+                    )
+                  : const Text('Tra cứu đơn hàng',
+                      style:
+                          TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 class PolicyPage extends StatelessWidget {
