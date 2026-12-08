@@ -67,6 +67,7 @@ class StoreApi {
   final FlutterSecureStorage storage;
   String get _sessionKey => 'konni.buyer.session.${Uri.parse(base).authority}';
   String? _token;
+  String? get currentSessionFingerprint => _token == null ? null : sha256.convert(utf8.encode(_token!)).toString();
   Future<void>? _bootstrap;
 
   Future<dynamic> request(
@@ -265,7 +266,7 @@ class StoreApi {
   Future<List<Json>> orders() async {
     final result = await request('/orders', buyer: true);
     return rows(result is List ? result : object(result)['orders'])
-        .where((order) => !str(order['id']).startsWith('LOCAL-'))
+        .where((order) => orderId(order).isNotEmpty && !orderId(order).startsWith('LOCAL-'))
         .toList();
   }
 

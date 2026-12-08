@@ -189,7 +189,7 @@ class _StoreShellState extends State<StoreShell> {
 
           return Scaffold(
             backgroundColor: index == 1 ? const Color(0xfffaf7f8) : null,
-            appBar: AppBar(
+            appBar: index==3 ? null : AppBar(
               toolbarHeight: index == 2 ? 64 : 56,
               leading: index == 1
                   ? IconButton(
@@ -280,7 +280,7 @@ class _StoreShellState extends State<StoreShell> {
               ],
             ),
             body: SafeArea(
-                top: false,
+                top: index==3,
                 child: AnimatedSwitcher(
                   duration: const Duration(milliseconds: 180),
                   child: KeyedSubtree(
@@ -298,7 +298,7 @@ class _StoreShellState extends State<StoreShell> {
                               child: ConstrainedBox(
                                 constraints:
                                     const BoxConstraints(maxWidth: 600),
-                                child: OrdersPage(shop: shop),
+                                child: OrdersPage(shop: shop,browse:()=>browse()),
                               ),
                             ),
                       _ => AccountPage(shop: shop),
@@ -318,7 +318,7 @@ class _StoreShellState extends State<StoreShell> {
                 ],
               ),
               child: NavigationBarTheme(
-                  data: index == 2
+                  data: index == 2 || index==3
                       ? Theme.of(context).navigationBarTheme.copyWith(
                           iconTheme: WidgetStateProperty.resolveWith((states) =>
                               IconThemeData(
@@ -338,7 +338,7 @@ class _StoreShellState extends State<StoreShell> {
                                       : inkMuted)))
                       : Theme.of(context).navigationBarTheme,
                   child: NavigationBar(
-                    height: index == 2 ? 76 : 66,
+                    height: index == 2 || index==3 ? 76 : 66,
                     selectedIndex: index,
                     onDestinationSelected: (value) =>
                         setState(() => index = value),
@@ -365,7 +365,7 @@ class _StoreShellState extends State<StoreShell> {
                           label: 'Giỏ hàng'),
                       const NavigationDestination(
                           icon: Icon(Icons.receipt_long_outlined),
-                          selectedIcon: Icon(Icons.receipt_long_rounded),
+                          selectedIcon: Icon(Icons.receipt_long_outlined),
                           label: 'Đơn hàng'),
                       const NavigationDestination(
                           icon: Icon(Icons.person_outline),

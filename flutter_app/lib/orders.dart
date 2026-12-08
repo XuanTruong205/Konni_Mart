@@ -9,6 +9,7 @@ import 'api.dart';
 import 'catalog.dart' show ProductImage;
 import 'purchase_ui.dart';
 import 'shop.dart';
+import 'order_history_ui.dart';
 
 String orderStatus(Json order) {
   final statuses = object(order['statuses']);
@@ -266,217 +267,282 @@ String orderWindow(Json order) {
   return '${vnStart.day}/${vnStart.month} · ${hour(vnStart)} – ${hour(vnEnd)}';
 }
 
-enum _OrderFilter {
-  all('Tất cả'),
-  pending('Chờ xác nhận'),
-  preparing('Đang xử lý'),
-  shipping('Giao nhận'),
-  done('Đã giao'),
-  support('Hủy và hỗ trợ');
-
-  const _OrderFilter(this.label);
-  final String label;
-
-  bool matches(Json order) {
-    final states = object(order['statuses']);
-    final status = str(states['order'] ?? order['status']);
-    final fulfillment = str(states['fulfillment']);
-    return switch (this) {
-      all => true,
-      pending => status == 'pending',
-      preparing => status == 'confirmed' &&
-          ['', 'unassigned', 'picking', 'awaiting_customer', 'packed']
-              .contains(fulfillment),
-      shipping => ['out_for_delivery', 'shipping', 'delivery_failed']
-              .contains(fulfillment) &&
-          status != 'cancelled',
-      done => status == 'completed' || fulfillment == 'delivered',
-      support => ['cancelled', 'cancel_requested'].contains(status) ||
-          (states['aftersales'] != null && states['aftersales'] != 'none') ||
-          rows(order['tickets']).isNotEmpty ||
-          rows(order['returns']).isNotEmpty,
-    };
-  }
-}
-
 class OrdersPage extends StatefulWidget {
-  const OrdersPage({super.key, required this.shop});
+  const OrdersPage({super.key, required this.shop, this.browse});
   final Shop shop;
+  final VoidCallback? browse;
   @override
   State<OrdersPage> createState() => _OrdersPageState();
 }
 
 class _OrdersPageState extends State<OrdersPage> {
   late Future<List<Json>> orders;
-  String latestOrder = '';
-  _OrderFilter filter = _OrderFilter.all;
-
+  Future<List<Json>>? _inflight;
+  int _generation = 0, _visibleCount = 20;
+  String? _owner, _opening;
+  String latestOrder = '', query = '';
+  final search = TextEditingController();
+  Timer? _searchTimer;
+  OrderGroup filter = OrderGroup.all;
   @override
   void initState() {
     super.initState();
-    orders = widget.shop.api.orders();
+    orders = _request();
     latestOrder = orderId(widget.shop.lastOrder ?? {});
     widget.shop.addListener(_onShopChange);
   }
 
+  Future<List<Json>> _request() => _inflight ??= _fetch();
+  Future<List<Json>> _fetch() async {
+    final generation = ++_generation;
+    try {
+      await widget.shop.api.prepareSession();
+      final owner = widget.shop.api.currentSessionFingerprint;
+      _owner = owner;
+      final result = await widget.shop.api.orders();
+      if (generation != _generation ||
+          owner != widget.shop.api.currentSessionFingerprint)
+        throw const ApiError(
+            'Phiên mua hàng đã thay đổi. Hãy tải lại đơn hàng.',
+            code: 'SESSION_CHANGED');
+      return result;
+    } finally {
+      if (generation == _generation) _inflight = null;
+    }
+  }
+
   void _onShopChange() {
-    final current = orderId(widget.shop.lastOrder ?? {});
-    if (current.isEmpty || current == latestOrder) return;
-    latestOrder = current;
-    unawaited(_reload());
+    if (!mounted) return;
+    if (_owner != null && _owner != widget.shop.api.currentSessionFingerprint) {
+      _generation++;
+      _inflight = null;
+      setState(() {
+        orders = _request();
+      });
+      return;
+    }
+    final latest = orderId(widget.shop.lastOrder ?? {});
+    if (latest.isNotEmpty && latest != latestOrder) {
+      latestOrder = latest;
+      unawaited(_reload());
+    }
+  }
+
+  Future<void> _reload() async {
+    if (!mounted) return;
+    final next = _request();
+    setState(() {
+      orders = next;
+    });
+    try {
+      await next;
+    } catch (_) {}
   }
 
   @override
   void dispose() {
+    _generation++;
     widget.shop.removeListener(_onShopChange);
+    search.dispose();
+    _searchTimer?.cancel();
     super.dispose();
   }
 
-  Future<void> _reload() async {
-    final result = widget.shop.api.orders();
-    setState(() => orders = result);
+  void _clear() {
+    _searchTimer?.cancel();
+    search.clear();
+    setState(() {
+      query = '';
+      filter = OrderGroup.all;
+      _visibleCount = 20;
+    });
+  }
+
+  Future<void> _open(Json order, {String? action}) async {
+    if (_opening != null) return;
+    final id = orderId(order);
+    if (id.isEmpty || id.startsWith('LOCAL-')) return;
+    setState(() => _opening = id);
     try {
-      await result;
-    } catch (_) {/* Displayed by FutureBuilder. */}
+      await Navigator.of(context).push<void>(MaterialPageRoute(
+          builder: (_) => OrderDetailPage(
+              shop: widget.shop,
+              id: id,
+              initial: order,
+              initialAction: action)));
+    } finally {
+      if (mounted) {
+        setState(() => _opening = null);
+        await _reload();
+      }
+    }
+  }
+
+  void _browse() {
+    final callback = widget.browse;
+    if (callback != null)
+      callback();
+    else
+      Navigator.of(context).popUntil((r) => r.isFirst);
   }
 
   @override
-  Widget build(BuildContext context) => FutureBuilder(
-        future: orders,
-        builder: (context, snapshot) {
-          final all = snapshot.data ?? const <Json>[];
-          final visible = all.where(filter.matches);
-          return Column(children: [
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-              child: Row(children: [
-                for (final option in _OrderFilter.values)
-                  Padding(
-                    padding: const EdgeInsets.only(right: 8),
-                    child: ChoiceChip(
-                      label: Text(option.label),
-                      selected: filter == option,
-                      showCheckmark: false,
-                      onSelected: (_) => setState(() => filter = option),
-                    ),
-                  ),
-              ]),
-            ),
-            if (snapshot.connectionState == ConnectionState.waiting)
-              const LinearProgressIndicator(minHeight: 2),
-            Expanded(
-                child: RefreshIndicator(
-              onRefresh: _reload,
-              child: ListView(
-                physics: const AlwaysScrollableScrollPhysics(),
-                padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
-                children: [
-                  PendingOrderCard(shop: widget.shop),
-                  if (snapshot.hasError)
-                    PurchaseEmpty(
-                      'Chưa tải được đơn hàng.',
-                      icon: Icons.cloud_off_outlined,
-                      message: snapshot.error.toString(),
-                      action: OutlinedButton(
-                          onPressed: _reload,
-                          child: const Text('Tải lại đơn hàng')),
-                    )
-                  else if (snapshot.hasData) ...[
-                    if (visible.isEmpty)
-                      PurchaseEmpty(
-                        all.isEmpty
-                            ? 'Bạn chưa có đơn hàng trong phiên này.'
-                            : 'Không có đơn trong nhóm này.',
-                        icon: Icons.receipt_long_outlined,
-                        action: filter == _OrderFilter.all
-                            ? null
-                            : TextButton(
-                                onPressed: () =>
-                                    setState(() => filter = _OrderFilter.all),
-                                child: const Text('Xem tất cả đơn'),
-                              ),
-                      ),
-                    for (final order in visible) _orderCard(context, order),
-                  ],
-                ],
-              ),
-            )),
-          ]);
-        },
-      );
-  Widget _orderCard(BuildContext context, Json order) {
-    final theme = Theme.of(context);
-    final id = orderId(order);
-    final items = rows(order['lines'] ?? order['items']);
-    final first = items.firstOrNull;
-    final created = orderDate(order['createdAt']);
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: PurchasePanel(
-        padding: EdgeInsets.zero,
-        child: InkWell(
-          onTap: () async {
-            await Navigator.push<void>(
-              context,
-              MaterialPageRoute(
-                  builder: (_) => OrderDetailPage(
-                      shop: widget.shop, id: id, initial: order)),
-            );
-            if (mounted) await _reload();
-          },
-          child: Padding(
-            padding: const EdgeInsets.all(14),
-            child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Row(children: [
-                    Expanded(
-                        child: Text(id,
-                            style: theme.textTheme.titleSmall
-                                ?.copyWith(fontWeight: FontWeight.w800))),
-                    Flexible(
-                        child: Text(orderStatus(order),
-                            textAlign: TextAlign.right,
-                            style: theme.textTheme.labelLarge
-                                ?.copyWith(color: brand))),
-                  ]),
-                  if (created.isNotEmpty)
-                    Text(created, style: theme.textTheme.bodySmall),
-                  if (first != null) ...[
-                    const SizedBox(height: 10),
-                    Row(children: [
-                      _OrderThumbnail(first),
-                      const SizedBox(width: 10),
-                      Expanded(
-                          child: Text(
-                              [
-                                str(first['name'] ?? first['productName']),
-                                if (items.length > 1)
-                                  '+${items.length - 1} món',
-                              ].where((text) => text.isNotEmpty).join(' · '),
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis)),
-                    ]),
-                  ],
-                  const Divider(height: 20),
-                  Row(children: [
-                    Expanded(
-                        child: Text(vnd(orderAmount(order)),
-                            style: theme.textTheme.titleSmall
-                                ?.copyWith(fontWeight: FontWeight.w800))),
-                    Text('Xem chi tiết',
-                        style:
-                            theme.textTheme.labelLarge?.copyWith(color: brand)),
-                    const SizedBox(width: 4),
-                    const Icon(Icons.chevron_right, color: brand, size: 18),
-                  ]),
-                ]),
-          ),
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => ColoredBox(
+      color: const Color(0xfffffcfc),
+      child: FutureBuilder<List<Json>>(
+          future: orders,
+          builder: (context, snapshot) {
+            final sameOwner = _owner == null ||
+                _owner == widget.shop.api.currentSessionFingerprint;
+            final loading =
+                snapshot.connectionState != ConnectionState.done || !sameOwner;
+            final all =
+                sameOwner ? (snapshot.data ?? const <Json>[]) : const <Json>[];
+            final visible = all
+                .where((o) =>
+                    filter.matches(o) &&
+                    orderId(o).toUpperCase().contains(query))
+                .toList();
+            final failed = snapshot.hasError && !loading;
+            return Column(children: [
+              OrderHistoryHeader(shop: widget.shop),
+              SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                  child: Row(children: [
+                    for (final option in OrderGroup.values)
+                      Padding(
+                          padding: const EdgeInsets.only(right: 8),
+                          child: ChoiceChip(
+                              label: Text(option.label),
+                              labelStyle: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: filter == option
+                                      ? FontWeight.w600
+                                      : FontWeight.w400,
+                                  color: filter == option ? brand : inkMuted),
+                              selected: filter == option,
+                              showCheckmark: false,
+                              selectedColor: blush,
+                              backgroundColor: Colors.white,
+                              side: BorderSide(
+                                  color: filter == option
+                                      ? Colors.transparent
+                                      : const Color(0xfff3e7ea)),
+                              shape: const StadiumBorder(),
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 10, vertical: 7),
+                              onSelected: (_) => setState(() {
+                                    filter = option;
+                                    _visibleCount = 20;
+                                  })))
+                  ])),
+              Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+                  child: TextField(
+                      controller: search,
+                      onChanged: (v) {
+                        _searchTimer?.cancel();
+                        _searchTimer =
+                            Timer(const Duration(milliseconds: 180), () {
+                          if (mounted)
+                            setState(() {
+                              query = v.trim().toUpperCase();
+                              _visibleCount = 20;
+                            });
+                        });
+                      },
+                      decoration: InputDecoration(
+                          hintText: 'Tìm mã đơn hàng',
+                          hintStyle:
+                              const TextStyle(fontSize: 13, color: inkMuted),
+                          prefixIconConstraints:
+                              const BoxConstraints(minWidth: 36, minHeight: 34),
+                          prefixIcon: const Icon(Icons.search_rounded,
+                              size: 20, color: inkMuted),
+                          suffixIcon: search.text.isEmpty
+                              ? null
+                              : IconButton(
+                                  tooltip: 'Xóa tìm kiếm',
+                                  onPressed: _clear,
+                                  icon: const Icon(Icons.close, size: 18)),
+                          filled: true,
+                          fillColor: Colors.white,
+                          isDense: true,
+                          contentPadding: const EdgeInsets.symmetric(
+                              vertical: 12, horizontal: 12),
+                          enabledBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(12),
+                              borderSide:
+                                  const BorderSide(color: sakuraBorder)),
+                          border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(12))))),
+              Expanded(
+                  child: RefreshIndicator(
+                      onRefresh: _reload,
+                      child: ListView(
+                          physics: const AlwaysScrollableScrollPhysics(),
+                          padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
+                          children: [
+                            PendingOrderCard(shop: widget.shop),
+                            if (loading) ...[
+                              const OrderHistorySkeleton(),
+                              const OrderHistorySkeleton()
+                            ] else if (failed)
+                              PurchaseEmpty('Chưa tải được đơn hàng.',
+                                  icon: Icons.cloud_off_outlined,
+                                  message: snapshot.error is ApiError
+                                      ? (snapshot.error as ApiError).message
+                                      : 'Kết nối chưa ổn định. Vui lòng thử lại.',
+                                  action: OutlinedButton(
+                                      onPressed: _reload,
+                                      child: const Text('Tải lại đơn hàng')))
+                            else if (visible.isEmpty)
+                              OrderHistoryEmpty(
+                                  isFiltered: filter != OrderGroup.all,
+                                  isSearch: query.isNotEmpty,
+                                  onAction: filter != OrderGroup.all ||
+                                          query.isNotEmpty
+                                      ? _clear
+                                      : _browse)
+                            else ...[
+                              for (final order in visible.take(_visibleCount))
+                                OrderHistoryCard(
+                                    key: ValueKey(orderId(order)),
+                                    order: order,
+                                    shop: widget.shop,
+                                    busy: _opening != null,
+                                    onDetail: () => _open(order),
+                                    onCancel: orderGroup(order) ==
+                                                OrderGroup.pending &&
+                                            orderCanCancel(order)
+                                        ? () => _open(order, action: 'cancel')
+                                        : null,
+                                    onTrack:
+                                        orderGroup(order) == OrderGroup.shipping
+                                            ? () => _open(order)
+                                            : null,
+                                    onRebuy: [
+                                              OrderGroup.delivered,
+                                              OrderGroup.cancelled
+                                            ].contains(orderGroup(order)) &&
+                                            !widget.shop.checkoutLocked
+                                        ? () => _open(order, action: 'rebuy')
+                                        : null,
+                                    onReview: orderGroup(order) ==
+                                            OrderGroup.delivered
+                                        ? () => _open(order, action: 'review')
+                                        : null),
+                              if (visible.length > _visibleCount)
+                                TextButton(
+                                    onPressed: () =>
+                                        setState(() => _visibleCount += 20),
+                                    child: const Text('Xem thêm đơn')),
+                            ],
+                            OrderSupportFooter(shop: widget.shop),
+                          ]))),
+            ]);
+          }));
 }
 
 class _OrderThumbnail extends StatelessWidget {
@@ -502,10 +568,15 @@ String orderDate(Object? value) {
 
 class OrderDetailPage extends StatefulWidget {
   const OrderDetailPage(
-      {super.key, required this.shop, required this.id, this.initial});
+      {super.key,
+      required this.shop,
+      required this.id,
+      this.initial,
+      this.initialAction});
   final Shop shop;
   final String id;
   final Json? initial;
+  final String? initialAction;
   @override
   State<OrderDetailPage> createState() => _OrderDetailPageState();
 }
@@ -528,9 +599,58 @@ class _OrderDetailPageState extends State<OrderDetailPage>
     super.initState();
     order = widget.initial;
     WidgetsBinding.instance.addObserver(this);
-    _reload();
+    unawaited(_initialize());
     _poll =
         Timer.periodic(const Duration(seconds: 20), (_) => _refreshVisible());
+  }
+
+  Future<void> _initialize() async {
+    await _reload();
+    if (!mounted || error != null || order == null) return;
+    switch (widget.initialAction) {
+      case 'cancel':
+        await _cancelOrder();
+      case 'rebuy':
+        if (orderIsClosed(order!)) await _rebuy();
+      case 'review':
+        if (orderIsClosed(order!) &&
+            object(order!['statuses'])['order'] != 'cancelled')
+          await _startReview();
+    }
+  }
+
+  Future<void> _cancelOrder() async {
+    if (busy || order == null || !orderCanCancel(order!)) return;
+    final fulfillment = str(object(order!['statuses'])['fulfillment']);
+    final immediate = fulfillment.isEmpty || fulfillment == 'unassigned';
+    final reason =
+        await _ask(immediate ? 'Hủy đơn hàng' : 'Yêu cầu hủy đơn', 'Lý do hủy');
+    if (reason != null && mounted) await _post('cancel', {'reason': reason});
+  }
+
+  Future<void> _startReview() async {
+    final lines = rows(order?['lines'] ?? order?['items'])
+        .where((l) => str(l['productId']).isNotEmpty)
+        .toList();
+    if (lines.isEmpty) return;
+    final selected = lines.length == 1
+        ? lines.single
+        : await showModalBottomSheet<Json>(
+            context: context,
+            builder: (c) => SafeArea(
+                    child: ListView(shrinkWrap: true, children: [
+                  const Padding(
+                      padding: EdgeInsets.all(16),
+                      child: Text('Chọn sản phẩm để đánh giá',
+                          style: TextStyle(
+                              fontSize: 18, fontWeight: FontWeight.w700))),
+                  for (final line in lines)
+                    ListTile(
+                        title: Text(_lineName(line)),
+                        trailing: const Icon(Icons.chevron_right),
+                        onTap: () => Navigator.pop(c, line))
+                ])));
+    if (selected != null && mounted) await _review(selected);
   }
 
   void _refreshVisible() {
@@ -885,10 +1005,7 @@ class _OrderDetailPageState extends State<OrderDetailPage>
     final done = orderState == 'completed' || fulfillment == 'delivered';
     final canConfirmReceipt =
         orderState == 'confirmed' && fulfillment == 'delivered';
-    final canCancel = ['pending', 'confirmed'].contains(orderState) &&
-        !done &&
-        fulfillment != 'out_for_delivery' &&
-        fulfillment != 'shipping';
+    final canCancel = orderCanCancel(data ?? {});
     final immediateCancel = fulfillment == 'unassigned' || fulfillment.isEmpty;
     final lines = rows(data?['lines'] ?? data?['items']);
     final confirmedRecipient = object(data?['recipient'] ?? data?['customer']);
@@ -918,8 +1035,8 @@ class _OrderDetailPageState extends State<OrderDetailPage>
               physics: const AlwaysScrollableScrollPhysics(),
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
               children: [
-                if (loading || busy)
-                  const LinearProgressIndicator(minHeight: 2),
+                if (loading)
+                  const LinearProgressIndicator(value: 0.5, minHeight: 2),
                 if (error != null) ...[
                   PurchasePanel(
                       child: ListTile(
@@ -1063,17 +1180,7 @@ class _OrderDetailPageState extends State<OrderDetailPage>
                   ),
                 if (canCancel)
                   OutlinedButton(
-                    onPressed: busy
-                        ? null
-                        : () async {
-                            final reason = await _ask(
-                                immediateCancel
-                                    ? 'Hủy đơn hàng'
-                                    : 'Yêu cầu hủy đơn',
-                                'Lý do hủy');
-                            if (reason != null && mounted)
-                              await _post('cancel', {'reason': reason});
-                          },
+                    onPressed: busy ? null : _cancelOrder,
                     child: Text(immediateCancel ? 'Hủy đơn' : 'Yêu cầu hủy'),
                   ),
                 if (done || orderState == 'cancelled')
@@ -1159,30 +1266,9 @@ class _OrderDetailPageState extends State<OrderDetailPage>
     final states = object(data['statuses']);
     final status = str(states['order'] ?? data['status']);
     final fulfillment = str(states['fulfillment']);
-    final shade = Theme.of(context).colorScheme;
     final pickup = data['fulfillmentMethod'] == 'counter_pickup';
     final events = rows(data['history']);
     final shipment = rows(data['shipments']).firstOrNull;
-    final stage = status == 'completed'
-        ? 4
-        : switch (fulfillment) {
-            'delivered' => 3,
-            'shipping' ||
-            'out_for_delivery' ||
-            'delivery_failed' ||
-            'returned_to_branch' =>
-              2,
-            'packed' => pickup ? 2 : 1,
-            'picking' || 'awaiting_customer' => 1,
-            _ => status == 'confirmed' ? 1 : 0,
-          };
-    final labels = [
-      'Đơn đã được gửi',
-      'Cửa hàng tiếp nhận và chuẩn bị',
-      pickup ? 'Sẵn sàng tại quầy' : 'Bàn giao và giao hàng',
-      pickup ? 'Đã giao tại quầy' : 'Giao hàng thành công',
-      'Hoàn tất đơn',
-    ];
     return PurchasePanel(
       color: purchaseTint,
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -1219,31 +1305,7 @@ class _OrderDetailPageState extends State<OrderDetailPage>
           ),
         if (status != 'cancelled') ...[
           const Divider(height: 26),
-          for (var index = 0; index < labels.length; index++)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 5),
-              child: Row(children: [
-                Icon(
-                    index < stage || (status == 'completed' && index == stage)
-                        ? Icons.check_circle
-                        : index == stage
-                            ? Icons.radio_button_checked
-                            : Icons.radio_button_unchecked,
-                    size: 18,
-                    color: index <= stage ? brand : shade.outline),
-                const SizedBox(width: 10),
-                Expanded(
-                    child: Text(labels[index],
-                        style: TextStyle(
-                          fontWeight: index == stage
-                              ? FontWeight.w800
-                              : FontWeight.normal,
-                          color: index <= stage
-                              ? shade.onSurface
-                              : shade.onSurfaceVariant,
-                        ))),
-              ]),
-            ),
+          OrderTrackingTimeline(order: data)
         ],
         if (shipment != null &&
             (str(shipment['carrier']).isNotEmpty ||
