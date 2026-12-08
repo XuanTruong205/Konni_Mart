@@ -194,6 +194,8 @@ class _CheckoutPageState extends State<CheckoutPage> {
       _enteredAddress.length <= 300;
 
   bool _autoAppliedPromo = false;
+  String _paymentMethod = 'cod';
+  String _addressLabel = 'Nhà riêng';
 
   @override
   void initState() {
@@ -665,7 +667,7 @@ class _CheckoutPageState extends State<CheckoutPage> {
       payload = {
         ...body,
         'expectedFingerprint': fingerprint,
-        'paymentMethod': 'cod',
+        'paymentMethod': _paymentMethod,
       };
     });
   }
@@ -904,6 +906,7 @@ class _CheckoutPageState extends State<CheckoutPage> {
                           trailing: Text('${quantities.length} món',
                               style: const TextStyle(
                                   fontSize: 12.5, color: Color(0xff756b6e)))),
+                      _section('Phương thức thanh toán', _paymentMethods()),
                     ],
                   ],
                 ),
@@ -1157,10 +1160,66 @@ class _CheckoutPageState extends State<CheckoutPage> {
             const SizedBox(height: 18),
             const Text('Địa chỉ giao hàng',
                 style: TextStyle(
-                    fontSize: 13, fontWeight: FontWeight.w700, color: inkDark)),
-            const SizedBox(height: 5),
-            const Text('Chọn tỉnh/thành, phường/xã rồi nhập số nhà, tên đường.',
+                    fontSize: 13.5, fontWeight: FontWeight.w700, color: inkDark)),
+            const SizedBox(height: 4),
+            const Text('Chọn Tỉnh/Thành phố, Phường/Xã toàn quốc hoặc khu vực giao nhanh Cam Ranh.',
                 style: TextStyle(fontSize: 12, height: 1.4, color: inkMuted)),
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Expanded(
+                  child: ChoiceChip(
+                    label: const SizedBox(
+                      width: double.infinity,
+                      child: Text('Toàn quốc (Tỉnh/Xã)',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(fontSize: 12)),
+                    ),
+                    selected: _nationalMode,
+                    selectedColor: const Color(0xfffff0f3),
+                    onSelected: !_editable
+                        ? null
+                        : (_) => _inputsChanged(
+                              addressChanged: true,
+                              change: () {
+                                _nationalMode = true;
+                                _manualArea = false;
+                              },
+                            ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: ChoiceChip(
+                    label: const SizedBox(
+                      width: double.infinity,
+                      child: Text('Giao nhanh Cam Ranh',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(fontSize: 12)),
+                    ),
+                    selected: !_nationalMode,
+                    selectedColor: const Color(0xfffff0f3),
+                    onSelected: !_editable
+                        ? null
+                        : (_) {
+                            final full = _enteredAddress;
+                            _inputsChanged(
+                              addressChanged: true,
+                              change: () {
+                                _nationalMode = false;
+                                _administrative = null;
+                                _manualArea = false;
+                                if (address.text.trim().isEmpty &&
+                                    full.isNotEmpty) {
+                                  address.text = full;
+                                }
+                              },
+                            );
+                          },
+                  ),
+                ),
+              ],
+            ),
             const SizedBox(height: 10),
             if (_nationalMode) ...[
               VietnamAddressFields(
@@ -1173,33 +1232,7 @@ class _CheckoutPageState extends State<CheckoutPage> {
                         change: () => _administrative = value);
                   }),
               const SizedBox(height: 10),
-              TextButton(
-                  onPressed: !_editable
-                      ? null
-                      : () {
-                          final full = _enteredAddress;
-                          _inputsChanged(
-                              addressChanged: true,
-                              change: () {
-                                _nationalMode = false;
-                                _administrative = null;
-                                _manualArea = false;
-                                address.text = full;
-                              });
-                        },
-                  child: const Text('Nhập địa chỉ đầy đủ / địa chỉ cũ')),
             ] else ...[
-              TextButton(
-                  onPressed: !_editable
-                      ? null
-                      : () => _inputsChanged(
-                          addressChanged: true,
-                          change: () {
-                            _nationalMode = true;
-                            _manualArea = false;
-                            _administrative = null;
-                          }),
-                  child: const Text('Chọn tỉnh/thành và phường/xã')),
               if (_areaOptions.isNotEmpty) ...[
                 DropdownButtonFormField<String>(
                     key:
@@ -1233,6 +1266,21 @@ class _CheckoutPageState extends State<CheckoutPage> {
                 const SizedBox(height: 12),
               ],
             ],
+            Wrap(
+              spacing: 8,
+              children: [
+                for (final tag in const ['Nhà riêng', 'Văn phòng'])
+                  ChoiceChip(
+                    label: Text(tag, style: const TextStyle(fontSize: 12)),
+                    selected: _addressLabel == tag,
+                    selectedColor: const Color(0xfffff0f3),
+                    onSelected: !_editable
+                        ? null
+                        : (_) => setState(() => _addressLabel = tag),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 10),
             TextFormField(
                 controller: address,
                 enabled: _editable,
@@ -1430,6 +1478,108 @@ class _CheckoutPageState extends State<CheckoutPage> {
     });
     final revision = _revision;
     unawaited(_run(() => _loadSlots(offset, revision), revision: revision));
+  }
+
+  Widget _paymentMethods() {
+    const options = [
+      (
+        'cod',
+        'Thanh toán khi nhận hàng (COD)',
+        'Kiểm tra hàng trước khi trả tiền mặt',
+        Icons.payments_outlined,
+      ),
+      (
+        'vietqr_sepay',
+        'Chuyển khoản VietQR 1 chạm',
+        'Tự điền số tiền & mã đơn, xác nhận nhanh',
+        Icons.qr_code_2_rounded,
+      ),
+      (
+        'momo',
+        'Ví điện tử MoMo',
+        'Thanh toán nhanh qua ứng dụng MoMo',
+        Icons.account_balance_wallet_outlined,
+      ),
+      (
+        'zalopay',
+        'Ví ZaloPay / Thẻ ngân hàng',
+        'Thanh toán qua ZaloPay hoặc thẻ nội địa',
+        Icons.credit_card_outlined,
+      ),
+    ];
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (var i = 0; i < options.length; i++) ...[
+          if (i > 0) const Divider(height: 1, color: Color(0xffece7e9)),
+          InkWell(
+            onTap: !_editable
+                ? null
+                : () {
+                    setState(() {
+                      _paymentMethod = options[i].$1;
+                      if (payload != null) {
+                        payload = {
+                          ...payload!,
+                          'paymentMethod': _paymentMethod,
+                        };
+                      }
+                    });
+                  },
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 10),
+              child: Row(
+                children: [
+                  Icon(
+                    options[i].$4,
+                    size: 20,
+                    color: _paymentMethod == options[i].$1
+                        ? brand
+                        : const Color(0xff524649),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          options[i].$2,
+                          style: TextStyle(
+                            fontSize: 13.5,
+                            fontWeight: _paymentMethod == options[i].$1
+                                ? FontWeight.w700
+                                : FontWeight.w500,
+                            color: const Color(0xff231c1e),
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          options[i].$3,
+                          style: const TextStyle(
+                            fontSize: 11.5,
+                            color: Color(0xff756b6e),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Icon(
+                    _paymentMethod == options[i].$1
+                        ? Icons.radio_button_checked_rounded
+                        : Icons.radio_button_off_rounded,
+                    size: 20,
+                    color: _paymentMethod == options[i].$1
+                        ? brand
+                        : const Color(0xffbdb3b6),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ],
+    );
   }
 
   Widget _summary() {

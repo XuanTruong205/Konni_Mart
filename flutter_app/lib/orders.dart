@@ -120,8 +120,9 @@ class OrderReceiptPage extends StatelessWidget {
     final amount = agreed is num ? agreed.toInt() : orderAmount(order);
     final lines = rows(order['lines'] ?? order['items']);
     final paymentMethod = str(order['paymentMethod']).toLowerCase();
-    final isBankTransfer =
-        paymentMethod == 'bank_transfer' || paymentMethod == 'vietqr';
+    final isBankTransfer = paymentMethod == 'bank_transfer' ||
+        paymentMethod == 'vietqr' ||
+        paymentMethod == 'vietqr_sepay';
     final supportPhone = shop.catalog?.supportPhone ?? '0906 50 01 04';
     const bgBand = Color(0xfff4f2f3);
     const hairline = Color(0xffece7e9);
@@ -1765,8 +1766,9 @@ class _OrderDetailPageState extends State<OrderDetailPage>
     final fulfillment = str(states['fulfillment']);
     final paymentStatus = str(states['payment']).toLowerCase();
     final paymentMethod = str(data['paymentMethod']).toLowerCase();
-    final isBankTransfer =
-        paymentMethod == 'bank_transfer' || paymentMethod == 'vietqr';
+    final isBankTransfer = paymentMethod == 'bank_transfer' ||
+        paymentMethod == 'vietqr' ||
+        paymentMethod == 'vietqr_sepay';
     final payableAmount = orderAmount(data);
     final pickup = data['fulfillmentMethod'] == 'counter_pickup';
     final events = rows(data['history']);
