@@ -5,7 +5,7 @@ import 'package:flutter/material.dart';
 
 import 'api.dart';
 import 'cart.dart';
-import 'catalog.dart' show ProductGrid, ProductSearch;
+import 'catalog.dart' show FavoritesPage, ProductGrid, ProductSearch;
 import 'checkout.dart';
 import 'orders.dart' show PendingOrderCard;
 import 'product_detail_sections.dart';
@@ -294,30 +294,76 @@ class _ProductPageState extends State<ProductPage> {
 
         return Scaffold(
           key: Key('detail-sku-${item.id}'),
-          backgroundColor: cream,
+          backgroundColor: Colors.white,
           appBar: AppBar(
-            backgroundColor: cream,
+            backgroundColor: Colors.transparent,
             surfaceTintColor: Colors.transparent,
-            toolbarHeight: 54,
-            bottom: const PreferredSize(
-              preferredSize: Size.fromHeight(1),
-              child: Divider(height: 1, color: sakuraBorder),
-            ),
-            title: const Text(
-              'Chi tiết sản phẩm',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 16.5,
-                fontWeight: FontWeight.w800,
-                color: inkDark,
+            toolbarHeight: 52,
+            titleSpacing: 0,
+            flexibleSpace: const DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [Color(0xffffe9ef), Color(0xfffff7f9)],
+                ),
               ),
+            ),
+            title: Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(1.5),
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    border: Border.all(color: sakuraBorder),
+                    color: Colors.white,
+                  ),
+                  child: ClipOval(
+                    child: Image.asset(
+                      'assets/konni-mart-logo.jpg',
+                      width: 28,
+                      height: 28,
+                      fit: BoxFit.cover,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Flexible(
+                  child: Text(
+                    shop.catalog?.storeName ?? 'KONNI MART',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 16.5,
+                      letterSpacing: 0.2,
+                      fontWeight: FontWeight.w800,
+                      color: brand,
+                    ),
+                  ),
+                ),
+              ],
             ),
             actions: [
               IconButton(
                 tooltip: 'Tìm kiếm sản phẩm',
                 onPressed: busy || navigating ? null : _openSearch,
-                icon: const Icon(Icons.search_rounded, size: 23, color: inkDark),
+                icon: const Icon(Icons.search_rounded, size: 22, color: inkDark),
+              ),
+              IconButton(
+                tooltip: 'Danh sách yêu thích',
+                onPressed: busy || navigating
+                    ? null
+                    : () => Navigator.of(context).push<void>(
+                          MaterialPageRoute(
+                              builder: (_) => FavoritesPage(shop: shop)),
+                        ),
+                icon: Badge(
+                  backgroundColor: brand,
+                  isLabelVisible: shop.favorites.isNotEmpty,
+                  label: Text('${shop.favorites.length}'),
+                  child: const Icon(Icons.favorite_border,
+                      size: 22, color: inkDark),
+                ),
               ),
               IconButton(
                 tooltip: 'Mở giỏ hàng',
@@ -326,10 +372,11 @@ class _ProductPageState extends State<ProductPage> {
                   backgroundColor: brand,
                   isLabelVisible: shop.count > 0,
                   label: Text('${shop.count}'),
-                  child: const Icon(Icons.shopping_basket_outlined,
-                      size: 23, color: inkDark),
+                  child: const Icon(Icons.shopping_cart_outlined,
+                      size: 22, color: inkDark),
                 ),
               ),
+              const SizedBox(width: 4),
             ],
           ),
           body: Center(
@@ -375,197 +422,175 @@ class _ProductPageState extends State<ProductPage> {
                       ),
                     ),
                     Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
-                      child: PurchasePanel(
-                        padding: const EdgeInsets.all(16),
-                        elevationShadow: true,
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            if (item.brand.isNotEmpty ||
-                                item.skuCode.isNotEmpty) ...[
-                              Wrap(
-                                spacing: 8,
-                                runSpacing: 6,
-                                crossAxisAlignment: WrapCrossAlignment.center,
-                                children: [
-                                  if (item.brand.isNotEmpty)
-                                    DecoratedBox(
-                                      decoration: BoxDecoration(
-                                        color: blush,
-                                        borderRadius: BorderRadius.circular(6),
-                                      ),
-                                      child: Padding(
-                                        padding: const EdgeInsets.symmetric(
-                                            horizontal: 8, vertical: 3),
-                                        child: Text(
-                                          item.brand.toUpperCase(),
-                                          style: const TextStyle(
-                                            fontSize: 11,
-                                            letterSpacing: 0.6,
-                                            fontWeight: FontWeight.w800,
-                                            color: brand,
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                  if (item.skuCode.isNotEmpty)
-                                    Text(
-                                      'Mã SP: ${item.skuCode}',
-                                      style: const TextStyle(
-                                        fontSize: 11.5,
-                                        color: inkMuted,
-                                        fontWeight: FontWeight.w500,
-                                      ),
-                                    ),
-                                ],
-                              ),
-                              const SizedBox(height: 8),
-                            ],
-                            Text(
-                              item.name,
-                              style: const TextStyle(
-                                fontSize: 21,
-                                height: 1.28,
-                                fontWeight: FontWeight.w800,
-                                color: inkDark,
-                              ),
-                            ),
-                            if (item.ratingCount > 0 ||
-                                item.displayUnit.isNotEmpty ||
-                                item.origin.isNotEmpty) ...[
-                              const SizedBox(height: 8),
-                              Wrap(
-                                spacing: 10,
-                                runSpacing: 6,
-                                crossAxisAlignment: WrapCrossAlignment.center,
-                                children: [
-                                  if (item.ratingCount > 0)
-                                    Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        const Icon(Icons.star_rounded,
-                                            size: 16, color: goldStar),
-                                        const SizedBox(width: 3),
-                                        Flexible(
-                                          child: Text(
-                                            '${item.ratingAvg.toStringAsFixed(1)} (${item.ratingCount} đánh giá)',
-                                            style: const TextStyle(
-                                              fontSize: 13,
-                                              fontWeight: FontWeight.w700,
-                                              color: inkDark,
-                                            ),
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  if (item.displayUnit.isNotEmpty ||
-                                      item.origin.isNotEmpty)
-                                    Text(
-                                      [item.displayUnit, item.origin]
-                                          .where((s) => s.isNotEmpty)
-                                          .join(' · '),
-                                      style: const TextStyle(
-                                          fontSize: 13.5, color: inkMuted),
-                                    ),
-                                ],
-                              ),
-                            ],
-                            const SizedBox(height: 12),
+                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          if (item.brand.isNotEmpty ||
+                              item.skuCode.isNotEmpty) ...[
                             Wrap(
-                              spacing: 10,
-                              runSpacing: 6,
+                              spacing: 8,
+                              runSpacing: 4,
                               crossAxisAlignment: WrapCrossAlignment.center,
                               children: [
-                                Text(
-                                  vnd(item.price),
-                                  style: const TextStyle(
-                                    fontSize: 26,
-                                    fontWeight: FontWeight.w800,
-                                    color: brand,
-                                  ),
-                                ),
-                                if (discount)
-                                  Text(
-                                    vnd(item.originalPrice),
-                                    style: const TextStyle(
-                                      fontSize: 14,
-                                      color: inkMuted,
-                                      decoration: TextDecoration.lineThrough,
-                                    ),
-                                  ),
-                                if (discount && discountPct > 0)
+                                if (item.brand.isNotEmpty)
                                   DecoratedBox(
                                     decoration: BoxDecoration(
-                                      color: blush,
-                                      borderRadius: BorderRadius.circular(8),
-                                      border: Border.all(color: sakuraBorder),
+                                      color: const Color(0xfffdecef),
+                                      borderRadius: BorderRadius.circular(5),
                                     ),
                                     child: Padding(
                                       padding: const EdgeInsets.symmetric(
-                                          horizontal: 8, vertical: 4),
+                                          horizontal: 7, vertical: 2.5),
                                       child: Text(
-                                        'Giảm $discountPct%',
+                                        item.brand.toUpperCase(),
                                         style: const TextStyle(
-                                          fontSize: 12,
-                                          color: brand,
+                                          fontSize: 10.5,
+                                          letterSpacing: 0.5,
                                           fontWeight: FontWeight.w700,
+                                          color: brand,
                                         ),
                                       ),
+                                    ),
+                                  ),
+                                if (item.skuCode.isNotEmpty)
+                                  Text(
+                                    'Mã SP: ${item.skuCode}',
+                                    style: const TextStyle(
+                                      fontSize: 11,
+                                      color: Color(0xff9a8f92),
+                                      fontWeight: FontWeight.w400,
                                     ),
                                   ),
                               ],
                             ),
-                            const SizedBox(height: 10),
-                            _stockBadge(item),
-                            ProductVariantCards(
-                              item: item,
-                              options: variantOptions,
-                              checkoutLocked: shop.checkoutLocked,
-                              onCompare: () => Navigator.of(context).push<void>(
-                                MaterialPageRoute(
-                                  builder: (_) => VariantComparison(
-                                    shop: shop,
-                                    groupId: item.groupId,
-                                    currentId: item.id,
+                            const SizedBox(height: 6),
+                          ],
+                          Text(
+                            item.name,
+                            style: const TextStyle(
+                              fontSize: 19.5,
+                              height: 1.28,
+                              letterSpacing: -0.2,
+                              fontWeight: FontWeight.w700,
+                              color: Color(0xff1e1618),
+                            ),
+                          ),
+                          if (item.ratingCount > 0) ...[
+                            const SizedBox(height: 6),
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(Icons.star_rounded,
+                                    size: 15.5, color: goldStar),
+                                const SizedBox(width: 4),
+                                Flexible(
+                                  child: Text(
+                                    '${item.ratingAvg.toStringAsFixed(1)} (${item.ratingCount} đánh giá)',
+                                    style: const TextStyle(
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w600,
+                                      color: Color(0xff524649),
+                                    ),
                                   ),
                                 ),
+                              ],
+                            ),
+                          ],
+                          const SizedBox(height: 10),
+                          Wrap(
+                            spacing: 10,
+                            runSpacing: 6,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              Text(
+                                vnd(item.price),
+                                style: const TextStyle(
+                                  fontSize: 25,
+                                  letterSpacing: -0.3,
+                                  fontWeight: FontWeight.w800,
+                                  color: brand,
+                                ),
                               ),
-                              onSelectVariant: (option) => Navigator.of(context)
-                                  .pushReplacement<void, void>(
-                                MaterialPageRoute(
-                                  builder: (_) =>
-                                      ProductPage(shop: shop, product: option),
+                              if (discount)
+                                Text(
+                                  vnd(item.originalPrice),
+                                  style: const TextStyle(
+                                    fontSize: 14,
+                                    color: Color(0xff8c8285),
+                                    decoration: TextDecoration.lineThrough,
+                                  ),
+                                ),
+                              if (discount && discountPct > 0)
+                                DecoratedBox(
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xfffdecef),
+                                    borderRadius: BorderRadius.circular(8),
+                                  ),
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 9, vertical: 4),
+                                    child: Text(
+                                      'Giảm $discountPct%',
+                                      style: const TextStyle(
+                                        fontSize: 12,
+                                        color: brand,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          ),
+                          const SizedBox(height: 8),
+                          _stockBadge(item),
+                          const SizedBox(height: 12),
+                          const Divider(height: 1, color: Color(0xfff3ecef)),
+                          ProductVariantCards(
+                            item: item,
+                            options: variantOptions,
+                            checkoutLocked: shop.checkoutLocked,
+                            onCompare: () => Navigator.of(context).push<void>(
+                              MaterialPageRoute(
+                                builder: (_) => VariantComparison(
+                                  shop: shop,
+                                  groupId: item.groupId,
+                                  currentId: item.id,
                                 ),
                               ),
                             ),
-                            const SizedBox(height: 16),
-                            const Divider(height: 1, color: sakuraBorder),
-                            const SizedBox(height: 14),
-                            _quantityPicker(locked, item),
-                            if (count > 0)
-                              Padding(
-                                padding: const EdgeInsets.only(top: 8),
-                                child: Text(
-                                  'Đã có $count sản phẩm trong giỏ',
-                                  style: const TextStyle(
-                                      fontSize: 13, color: inkMuted),
+                            onSelectVariant: (option) => Navigator.of(context)
+                                .pushReplacement<void, void>(
+                              MaterialPageRoute(
+                                builder: (_) =>
+                                    ProductPage(shop: shop, product: option),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 14),
+                          _quantityPicker(locked, item),
+                          if (count > 0)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 6),
+                              child: Text(
+                                'Đã có $count sản phẩm trong giỏ',
+                                style: const TextStyle(
+                                    fontSize: 12.5, color: inkMuted),
+                              ),
+                            ),
+                          if (addReason != null && reason == null)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 6),
+                              child: Text(
+                                addReason,
+                                style: const TextStyle(
+                                  fontSize: 12.5,
+                                  color: brand,
+                                  fontWeight: FontWeight.w600,
                                 ),
                               ),
-                            if (addReason != null && reason == null)
-                              Padding(
-                                padding: const EdgeInsets.only(top: 8),
-                                child: Text(
-                                  addReason,
-                                  style: const TextStyle(
-                                    fontSize: 13,
-                                    color: brand,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                              ),
-                          ],
-                        ),
+                            ),
+                        ],
                       ),
                     ),
                     const ProductTrustStrip(),
@@ -619,139 +644,173 @@ class _ProductPageState extends State<ProductPage> {
             ),
           ),
           bottomNavigationBar: PurchaseBar(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (reason != null || feedback != null) _feedback(reason),
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: Wrap(
-                    alignment: WrapAlignment.spaceBetween,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    spacing: 8,
-                    runSpacing: 3,
-                    children: [
-                      const Text(
-                        'Tổng cộng:',
-                        style: TextStyle(
-                            fontSize: 13.5,
-                            fontWeight: FontWeight.w600,
-                            color: inkMuted),
-                      ),
-                      Text(
-                        vnd(subtotal),
-                        style: const TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.w800,
-                          color: brand,
-                        ),
-                      ),
-                    ],
+            child: LayoutBuilder(builder: (context, constraints) {
+              final textScale = MediaQuery.textScalerOf(context).scale(14) / 14;
+              final compactRow = constraints.maxWidth >= 340 && textScale <= 1.3;
+              final addBtn = OutlinedButton(
+                key: const Key('detail-add'),
+                style: OutlinedButton.styleFrom(
+                  minimumSize: const Size(0, 46),
+                  visualDensity: VisualDensity.standard,
+                  padding: EdgeInsets.symmetric(
+                      horizontal: compactRow ? 8 : 10, vertical: 10),
+                  backgroundColor: const Color(0xfffff6f8),
+                  foregroundColor: brand,
+                  side: const BorderSide(color: Color(0xffe4bcc5)),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
                   ),
+                  textStyle: Theme.of(context).textTheme.labelLarge!.copyWith(
+                        fontSize: compactRow ? 13 : 14,
+                        fontWeight: FontWeight.w700,
+                      ),
                 ),
-                IntrinsicHeight(
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Expanded(
-                        child: OutlinedButton(
-                          key: const Key('detail-add'),
-                          style: OutlinedButton.styleFrom(
-                            minimumSize: const Size(0, 48),
-                            visualDensity: VisualDensity.standard,
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 10, vertical: 12),
-                            backgroundColor: sakuraLight,
-                            foregroundColor: brand,
-                            side: const BorderSide(color: Color(0xffe4bcc5)),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(14),
-                            ),
-                            textStyle: Theme.of(context)
-                                .textTheme
-                                .labelLarge!
-                                .copyWith(
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                          ),
-                          onPressed: locked || addReason != null
-                              ? null
-                              : () => _purchase(buyNow: false),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              if (MediaQuery.textScalerOf(context).scale(14) <=
-                                  21) ...[
-                                Icon(
-                                  busy
-                                      ? Icons.hourglass_top_rounded
-                                      : Icons.add_shopping_cart_rounded,
-                                  size: 17,
-                                ),
-                                const SizedBox(width: 6),
-                              ],
-                              Flexible(
-                                child: Text(
-                                  busy ? 'Đang kiểm tra…' : 'Thêm vào giỏ',
-                                  textAlign: TextAlign.center,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
+                onPressed: locked || addReason != null
+                    ? null
+                    : () => _purchase(buyNow: false),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    if (textScale <= 1.5) ...[
+                      Icon(
+                        busy
+                            ? Icons.hourglass_top_rounded
+                            : Icons.shopping_cart_outlined,
+                        size: 16,
                       ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: FilledButton(
-                          key: const Key('detail-buy'),
-                          style: FilledButton.styleFrom(
-                            minimumSize: const Size(0, 48),
-                            visualDensity: VisualDensity.standard,
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 10, vertical: 12),
-                            backgroundColor: brand,
-                            foregroundColor: Colors.white,
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(14),
-                            ),
-                            textStyle: Theme.of(context)
-                                .textTheme
-                                .labelLarge!
-                                .copyWith(
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                          ),
-                          onPressed: locked || reason != null
-                              ? null
-                              : () => _purchase(buyNow: true),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              if (MediaQuery.textScalerOf(context).scale(14) <=
-                                  21) ...[
-                                const Icon(Icons.flash_on_rounded, size: 17),
-                                const SizedBox(width: 4),
-                              ],
-                              const Flexible(
-                                child: Text(
-                                  'Mua ngay',
-                                  textAlign: TextAlign.center,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
+                      const SizedBox(width: 5),
                     ],
-                  ),
+                    Flexible(
+                      child: Text(
+                        busy ? 'Đang kiểm tra…' : 'Thêm vào giỏ',
+                        maxLines: compactRow ? 1 : 2,
+                        overflow: TextOverflow.ellipsis,
+                        textAlign: TextAlign.center,
+                      ),
+                    ),
+                  ],
                 ),
-              ],
-            ),
+              );
+              final buyBtn = FilledButton(
+                key: const Key('detail-buy'),
+                style: FilledButton.styleFrom(
+                  elevation: 0,
+                  minimumSize: const Size(0, 46),
+                  visualDensity: VisualDensity.standard,
+                  padding: EdgeInsets.symmetric(
+                      horizontal: compactRow ? 8 : 10, vertical: 10),
+                  backgroundColor: brand,
+                  foregroundColor: Colors.white,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  textStyle: Theme.of(context).textTheme.labelLarge!.copyWith(
+                        fontSize: compactRow ? 13 : 14,
+                        fontWeight: FontWeight.w700,
+                      ),
+                ),
+                onPressed: locked || reason != null
+                    ? null
+                    : () => _purchase(buyNow: true),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    if (textScale <= 1.5) ...[
+                      const Icon(Icons.flash_on_rounded, size: 16),
+                      const SizedBox(width: 4),
+                    ],
+                    Flexible(
+                      child: Text(
+                        'Mua ngay',
+                        maxLines: compactRow ? 1 : 2,
+                        overflow: TextOverflow.ellipsis,
+                        textAlign: TextAlign.center,
+                      ),
+                    ),
+                  ],
+                ),
+              );
+
+              return Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (reason != null || feedback != null) _feedback(reason),
+                  if (compactRow)
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      children: [
+                        Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              'Tổng cộng:',
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w500,
+                                color: Color(0xff7d7376),
+                              ),
+                            ),
+                            Text(
+                              vnd(subtotal),
+                              style: const TextStyle(
+                                fontSize: 17,
+                                fontWeight: FontWeight.w800,
+                                color: brand,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(flex: 11, child: addBtn),
+                        const SizedBox(width: 8),
+                        Expanded(flex: 10, child: buyBtn),
+                      ],
+                    )
+                  else ...[
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: Wrap(
+                        alignment: WrapAlignment.spaceBetween,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        spacing: 8,
+                        runSpacing: 3,
+                        children: [
+                          const Text(
+                            'Tổng cộng:',
+                            style: TextStyle(
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w600,
+                                color: inkMuted),
+                          ),
+                          Text(
+                            vnd(subtotal),
+                            style: const TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.w800,
+                              color: brand,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    IntrinsicHeight(
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Expanded(child: addBtn),
+                          const SizedBox(width: 10),
+                          Expanded(child: buyBtn),
+                        ],
+                      ),
+                    ),
+                  ],
+                ],
+              );
+            }),
           ),
         );
       });
@@ -764,38 +823,26 @@ class _ProductPageState extends State<ProductPage> {
         : outOfStock
             ? 'Hết hàng'
             : 'Còn hàng';
-    final color = unavailable || outOfStock ? brand : const Color(0xff2e7d32);
-    return Wrap(
-      spacing: 8,
-      runSpacing: 6,
-      crossAxisAlignment: WrapCrossAlignment.center,
+    final color = unavailable || outOfStock ? brand : const Color(0xff249e6b);
+    return Row(
+      mainAxisSize: MainAxisSize.min,
       children: [
-        Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              unavailable || outOfStock
-                  ? Icons.error_outline_rounded
-                  : Icons.check_circle_rounded,
-              size: 16,
-              color: color,
-            ),
-            const SizedBox(width: 5),
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 13.5,
-                fontWeight: FontWeight.w700,
-                color: color,
-              ),
-            ),
-          ],
+        Icon(
+          unavailable || outOfStock
+              ? Icons.error_outline_rounded
+              : Icons.check_circle_rounded,
+          size: 15,
+          color: color,
         ),
-        if (!unavailable && !outOfStock)
-          Text(
-            '(Còn ${item.stock} sản phẩm)',
-            style: const TextStyle(fontSize: 12.5, color: inkMuted),
+        const SizedBox(width: 5),
+        Text(
+          label,
+          style: TextStyle(
+            fontSize: 13,
+            fontWeight: FontWeight.w600,
+            color: color,
           ),
+        ),
       ],
     );
   }
@@ -919,14 +966,13 @@ class _ProductPageState extends State<ProductPage> {
   Widget _quantityPicker(bool locked, Product item) {
     final picker = DecoratedBox(
       decoration: BoxDecoration(
-        color: sakuraLight,
+        color: const Color(0xfff6f3f4),
         borderRadius: BorderRadius.circular(99),
-        border: Border.all(color: sakuraBorder),
       ),
       child: Row(mainAxisSize: MainAxisSize.min, children: [
         IconButton(
           tooltip: 'Giảm số lượng chọn',
-          constraints: const BoxConstraints.tightFor(width: 44, height: 40),
+          constraints: const BoxConstraints.tightFor(width: 38, height: 36),
           padding: EdgeInsets.zero,
           onPressed: !locked && quantity > 1
               ? () => setState(() {
@@ -934,7 +980,7 @@ class _ProductPageState extends State<ProductPage> {
                     feedback = null;
                   })
               : null,
-          icon: const Icon(Icons.remove_rounded, size: 18),
+          icon: const Icon(Icons.remove_rounded, size: 17),
         ),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 10),
@@ -945,16 +991,16 @@ class _ProductPageState extends State<ProductPage> {
             child: Text(
               '$quantity',
               style: const TextStyle(
-                fontSize: 16,
+                fontSize: 15,
                 fontWeight: FontWeight.w700,
-                color: inkDark,
+                color: Color(0xff1e1618),
               ),
             ),
           ),
         ),
         IconButton(
           tooltip: 'Tăng số lượng chọn',
-          constraints: const BoxConstraints.tightFor(width: 44, height: 40),
+          constraints: const BoxConstraints.tightFor(width: 38, height: 36),
           padding: EdgeInsets.zero,
           onPressed: !locked && quantity < item.stock
               ? () => setState(() {
@@ -962,7 +1008,7 @@ class _ProductPageState extends State<ProductPage> {
                     feedback = null;
                   })
               : null,
-          icon: const Icon(Icons.add_rounded, size: 18),
+          icon: const Icon(Icons.add_rounded, size: 17),
         ),
       ]),
     );
@@ -971,7 +1017,9 @@ class _ProductPageState extends State<ProductPage> {
         ? Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             const Text('Số lượng',
                 style: TextStyle(
-                    fontSize: 15, fontWeight: FontWeight.w700, color: inkDark)),
+                    fontSize: 14.5,
+                    fontWeight: FontWeight.w700,
+                    color: Color(0xff1e1618))),
             const SizedBox(height: 10),
             picker,
           ])
@@ -979,9 +1027,9 @@ class _ProductPageState extends State<ProductPage> {
             const Flexible(
               child: Text('Số lượng',
                   style: TextStyle(
-                      fontSize: 15,
+                      fontSize: 14.5,
                       fontWeight: FontWeight.w700,
-                      color: inkDark)),
+                      color: Color(0xff1e1618))),
             ),
             const SizedBox(width: 10),
             picker,

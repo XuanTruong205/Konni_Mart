@@ -45,127 +45,123 @@ class ProductDetailGallery extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
-          child: LayoutBuilder(builder: (context, constraints) {
-            final largeText = MediaQuery.textScalerOf(context).scale(14) > 21;
-            final maxFraction = largeText ? .26 : .42;
-            final boxHeight = math
-                .min(constraints.maxWidth,
-                    MediaQuery.sizeOf(context).height * maxFraction)
-                .clamp(140.0, largeText ? 230.0 : 400.0);
-            return DecoratedBox(
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(20),
-                boxShadow: konniCardShadow,
-              ),
-              child: Material(
-                color: Colors.white,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(20),
-                  side: const BorderSide(color: sakuraBorder),
-                ),
-                clipBehavior: Clip.antiAlias,
-                child: Stack(
-                  children: [
-                    InkWell(
-                      key: const Key('detail-image'),
-                      onTap: onOpenZoom,
-                      child: Semantics(
-                        label: 'Phóng to ảnh ${item.name}',
-                        button: true,
-                        child: SizedBox(
-                          height: boxHeight,
-                          width: double.infinity,
-                          child: ColoredBox(
-                            color: const Color(0xfffffafb),
-                            child: PageView.builder(
-                              controller: pageController,
-                              itemCount: total,
-                              onPageChanged: onPageChanged,
-                              itemBuilder: (context, index) => Padding(
-                                padding: const EdgeInsets.all(10),
-                                child: ProductImage(
-                                  key: Key('detail-gallery-$index'),
-                                  src: images.isEmpty ? '' : images[index],
-                                  fit: BoxFit.contain,
-                                ),
-                              ),
-                            ),
+        LayoutBuilder(builder: (context, constraints) {
+          final largeText = MediaQuery.textScalerOf(context).scale(14) > 21;
+          final maxFraction = largeText ? .25 : .36;
+          final boxHeight = math
+              .min(constraints.maxWidth * 0.86,
+                  MediaQuery.sizeOf(context).height * maxFraction)
+              .clamp(140.0, largeText ? 220.0 : 340.0);
+          return Stack(
+            children: [
+              InkWell(
+                key: const Key('detail-image'),
+                onTap: onOpenZoom,
+                child: Semantics(
+                  label: 'Phóng to ảnh ${item.name}',
+                  button: true,
+                  child: SizedBox(
+                    height: boxHeight,
+                    width: double.infinity,
+                    child: ColoredBox(
+                      color: const Color(0xfff5f5f7),
+                      child: PageView.builder(
+                        controller: pageController,
+                        itemCount: total,
+                        onPageChanged: onPageChanged,
+                        itemBuilder: (context, index) => Padding(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 16, vertical: 10),
+                          child: ProductImage(
+                            key: Key('detail-gallery-$index'),
+                            src: images.isEmpty ? '' : images[index],
+                            fit: BoxFit.contain,
                           ),
                         ),
                       ),
                     ),
-                    Positioned(
-                      top: 10,
-                      right: 10,
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: Colors.white.withValues(alpha: .94),
-                          border: Border.all(color: sakuraBorder),
-                          boxShadow: const [
-                            BoxShadow(
-                              color: Color(0x14000000),
-                              blurRadius: 8,
-                              offset: Offset(0, 2),
-                            ),
-                          ],
+                  ),
+                ),
+              ),
+              Positioned(
+                top: 12,
+                right: 12,
+                child: SizedBox(
+                  width: 34,
+                  height: 34,
+                  child: DecoratedBox(
+                    decoration: const BoxDecoration(
+                      shape: BoxShape.circle,
+                      boxShadow: [
+                        BoxShadow(
+                          color: Color(0x16000000),
+                          blurRadius: 8,
+                          offset: Offset(0, 2),
                         ),
-                        child: IconButton(
-                          constraints: const BoxConstraints.tightFor(
-                              width: 40, height: 40),
+                      ],
+                    ),
+                    child: Material(
+                      color: Colors.white,
+                      shape: const CircleBorder(),
+                      clipBehavior: Clip.antiAlias,
+                      child: IconButton(
+                        style: IconButton.styleFrom(
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          minimumSize: Size.zero,
+                          fixedSize: const Size(34, 34),
                           padding: EdgeInsets.zero,
-                          tooltip: isFavorite ? 'Bỏ yêu thích' : 'Yêu thích',
-                          onPressed: onToggleFavorite,
-                          icon: Icon(
-                            isFavorite ? Icons.favorite : Icons.favorite_border,
-                            size: 21,
-                            color: isFavorite ? brand : inkMuted,
-                          ),
+                        ),
+                        tooltip: isFavorite ? 'Bỏ yêu thích' : 'Yêu thích',
+                        onPressed: onToggleFavorite,
+                        icon: Icon(
+                          isFavorite
+                              ? Icons.favorite_rounded
+                              : Icons.favorite_border_rounded,
+                          size: 18,
+                          color: isFavorite ? brand : const Color(0xff4a3f42),
                         ),
                       ),
                     ),
-                    if (images.length > 1)
-                      Positioned(
-                        right: 12,
-                        bottom: 12,
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            color: inkDark.withValues(alpha: .72),
-                            borderRadius: BorderRadius.circular(99),
-                          ),
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 10, vertical: 4),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                const Icon(Icons.photo_library_outlined,
-                                    color: Colors.white, size: 13),
-                                const SizedBox(width: 5),
-                                Text(
-                                  'Ảnh ${activeIndex + 1} / ${images.length}',
-                                  style: const TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 11.5,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                  ],
+                  ),
                 ),
               ),
-            );
-          }),
-        ),
+              if (images.length > 1)
+                Positioned(
+                  right: 12,
+                  bottom: 12,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: const Color(0x992c2124),
+                      borderRadius: BorderRadius.circular(99),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 10, vertical: 4),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(Icons.photo_library_outlined,
+                              color: Colors.white, size: 12.5),
+                          const SizedBox(width: 5),
+                          Text(
+                            'Ảnh ${activeIndex + 1} / ${images.length}',
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          );
+        }),
         if (images.length > 1)
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+            padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),
             child: SingleChildScrollView(
               scrollDirection: Axis.horizontal,
               child: Row(children: [
@@ -178,22 +174,23 @@ class ProductDetailGallery extends StatelessWidget {
                       selected: i == activeIndex,
                       button: true,
                       child: Material(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(12),
+                        color: const Color(0xfff5f5f7),
+                        borderRadius: BorderRadius.circular(10),
                         clipBehavior: Clip.antiAlias,
                         child: InkWell(
                           key: Key('gallery-image-$i'),
                           onTap: () => onThumbnailTap(i),
                           child: Container(
-                            width: 62,
-                            height: 62,
-                            padding: const EdgeInsets.all(4),
+                            width: 54,
+                            height: 54,
+                            padding: const EdgeInsets.all(3),
                             decoration: BoxDecoration(
-                              borderRadius: BorderRadius.circular(12),
+                              borderRadius: BorderRadius.circular(10),
                               border: Border.all(
-                                color:
-                                    i == activeIndex ? brand : sakuraBorder,
-                                width: i == activeIndex ? 2 : 1,
+                                color: i == activeIndex
+                                    ? brand
+                                    : const Color(0xffeae2e4),
+                                width: i == activeIndex ? 1.5 : 1,
                               ),
                             ),
                             child: ProductImage(
@@ -306,7 +303,7 @@ class ProductVariantCards extends StatelessWidget {
   Widget build(BuildContext context) {
     if (item.groupId.isEmpty) return const SizedBox.shrink();
     return Padding(
-      padding: const EdgeInsets.only(top: 18),
+      padding: const EdgeInsets.only(top: 14),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -316,27 +313,19 @@ class ProductVariantCards extends StatelessWidget {
             alignment: WrapAlignment.spaceBetween,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              Row(
+              const Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Container(
-                    width: 24,
-                    height: 24,
-                    decoration: BoxDecoration(
-                      color: blush,
-                      borderRadius: BorderRadius.circular(7),
-                    ),
-                    child: const Icon(Icons.layers_outlined,
-                        size: 15, color: brand),
-                  ),
-                  const SizedBox(width: 8),
-                  const Flexible(
+                  Icon(Icons.inventory_2_outlined,
+                      size: 16.5, color: Color(0xff1e1618)),
+                  SizedBox(width: 7),
+                  Flexible(
                     child: Text(
-                      'Chọn quy cách',
+                      'Chọn dung tích và quy cách',
                       style: TextStyle(
-                        fontSize: 15.5,
+                        fontSize: 14.5,
                         fontWeight: FontWeight.w700,
-                        color: inkDark,
+                        color: Color(0xff1e1618),
                       ),
                     ),
                   ),
@@ -348,14 +337,14 @@ class ProductVariantCards extends StatelessWidget {
                   style: TextButton.styleFrom(
                     foregroundColor: brand,
                     padding:
-                        const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                        const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                     minimumSize: Size.zero,
                     tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                   ),
-                  icon: const Icon(Icons.compare_arrows_rounded, size: 16),
+                  icon: const Icon(Icons.compare_arrows_rounded, size: 15),
                   label: const Text('So sánh quy cách',
                       style:
-                          TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600)),
+                          TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
                 ),
             ],
           ),
@@ -363,7 +352,7 @@ class ProductVariantCards extends StatelessWidget {
           LayoutBuilder(builder: (context, constraints) {
             final singleColumn =
                 MediaQuery.textScalerOf(context).scale(14) > 21 ||
-                    constraints.maxWidth < 340;
+                    constraints.maxWidth < 310;
             final columns = singleColumn ? 1 : 2;
             return Column(children: [
               for (var start = 0; start < options.length; start += columns)
@@ -375,7 +364,7 @@ class ProductVariantCards extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         for (var col = 0; col < columns; col++) ...[
-                          if (col > 0) const SizedBox(width: 8),
+                          if (col > 0) const SizedBox(width: 10),
                           Expanded(
                             child: start + col < options.length
                                 ? _variantCard(options[start + col])
@@ -398,107 +387,134 @@ class ProductVariantCards extends StatelessWidget {
     final incomplete = option.variantLabel.isEmpty;
     final outOfStock = option.stock <= 0;
     final disabled = selected || incomplete || checkoutLocked;
-    final title =
-        incomplete ? 'Đang cập nhật quy cách' : option.displayUnit;
-    final attrs = option.variantAttributes.values
-        .where((v) => v.trim().isNotEmpty && v.trim() != option.variantLabel)
-        .take(2)
-        .join(' · ');
+    final parts = option.variantLabel
+        .split('·')
+        .map((s) => s.trim())
+        .where((s) => s.isNotEmpty)
+        .toList();
+    final title = incomplete
+        ? 'Đang cập nhật'
+        : parts.isNotEmpty
+            ? parts.first
+            : option.displayUnit;
+    final subtitleParts = <String>[
+      if (parts.length > 1) ...parts.skip(1),
+      if (parts.length <= 1 &&
+          option.unit.trim().isNotEmpty &&
+          option.unit.trim() != title)
+        option.unit.trim(),
+      if (parts.length <= 1)
+        ...option.variantAttributes.values
+            .map((v) => v.trim())
+            .where((v) => v.isNotEmpty && v != title && v != option.unit.trim())
+            .take(1),
+    ];
+    final subtitle = subtitleParts.join(' · ');
 
     return Material(
-      color: selected ? sakuraLight : Colors.white,
+      color: selected ? const Color(0xfffff8fa) : const Color(0xfffaf8f9),
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(12),
         side: BorderSide(
-          color: selected ? brand : sakuraBorder,
-          width: selected ? 1.8 : 1,
+          color: selected ? brand : const Color(0xffeae2e4),
+          width: selected ? 1.4 : 1,
         ),
       ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         key: Key('variant-${option.id}'),
         onTap: disabled ? null : () => onSelectVariant(option),
-        child: Padding(
-          padding: const EdgeInsets.all(10),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (option.image.isNotEmpty) ...[
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(8),
-                  child: SizedBox(
-                    width: 40,
-                    height: 40,
-                    child: ProductImage(src: option.image, fit: BoxFit.contain),
-                  ),
-                ),
-                const SizedBox(width: 8),
-              ],
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
+        child: Stack(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(9, 9, 10, 9),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  if (option.image.isNotEmpty) ...[
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(7),
+                      child: SizedBox(
+                        width: 36,
+                        height: 46,
+                        child: ProductImage(
+                            src: option.image, fit: BoxFit.contain),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                  ],
+                  Expanded(
+                    child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        Expanded(
+                        Padding(
+                          padding: EdgeInsets.only(right: selected ? 18 : 0),
                           child: Text(
                             title,
-                            maxLines: 2,
+                            maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
-                              fontSize: 13,
-                              height: 1.25,
+                              fontSize: 13.5,
+                              height: 1.2,
                               fontWeight: FontWeight.w700,
                               color: outOfStock && !selected
                                   ? inkMuted
-                                  : inkDark,
+                                  : const Color(0xff1e1618),
                             ),
                           ),
                         ),
-                        if (selected) ...[
-                          const SizedBox(width: 4),
-                          const Icon(Icons.check_circle_rounded,
-                              size: 16, color: brand),
+                        if (subtitle.isNotEmpty) ...[
+                          const SizedBox(height: 2),
+                          Text(
+                            subtitle,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 11,
+                              height: 1.2,
+                              color: Color(0xff7d7376),
+                            ),
+                          ),
+                        ],
+                        const SizedBox(height: 4),
+                        Text(
+                          option.purchasable ? vnd(option.price) : 'Liên hệ',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700,
+                            color: selected ? brand : const Color(0xff1e1618),
+                          ),
+                        ),
+                        if (outOfStock) ...[
+                          const SizedBox(height: 2),
+                          const Text(
+                            'Hết hàng',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w600,
+                              color: brand,
+                            ),
+                          ),
                         ],
                       ],
                     ),
-                    if (attrs.isNotEmpty) ...[
-                      const SizedBox(height: 2),
-                      Text(
-                        attrs,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontSize: 11, color: inkMuted),
-                      ),
-                    ],
-                    const SizedBox(height: 4),
-                    Text(
-                      option.purchasable ? vnd(option.price) : 'Liên hệ',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w800,
-                        color: selected ? brand : inkDark,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      outOfStock ? 'Hết hàng' : 'Còn hàng (${option.stock})',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w600,
-                        color: outOfStock ? brand : const Color(0xff2e7d32),
-                      ),
-                    ),
-                  ],
-                ),
+                  ),
+                ],
               ),
-            ],
-          ),
+            ),
+            if (selected)
+              const Positioned(
+                top: 6,
+                right: 6,
+                child: Icon(Icons.check_circle_rounded,
+                    size: 16.5, color: brand),
+              ),
+          ],
         ),
       ),
     );
@@ -509,27 +525,26 @@ class ProductTrustStrip extends StatelessWidget {
   const ProductTrustStrip({super.key});
 
   static const _items = [
-    (Icons.verified_user_outlined, 'Cam kết hàng\nchính hãng'),
+    (Icons.verified_user_outlined, 'Cam kết\nhàng chính hãng'),
     (Icons.local_shipping_outlined, 'Giao hàng\nnhanh chóng'),
-    (Icons.support_agent_outlined, 'Hỗ trợ\ntận tâm'),
+    (Icons.support_agent_outlined, 'Hỗ trợ\n24/7'),
     (Icons.published_with_changes_outlined, 'Đổi trả\nlinh hoạt'),
   ];
 
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 12),
         decoration: BoxDecoration(
-          color: sakuraLight,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: sakuraBorder),
+          color: const Color(0xfffff2f5),
+          borderRadius: BorderRadius.circular(14),
         ),
         child: LayoutBuilder(builder: (context, constraints) {
           final twoByTwo =
               MediaQuery.textScalerOf(context).scale(14) > 18 ||
-                  constraints.maxWidth < 400;
+                  constraints.maxWidth < 300;
           if (twoByTwo) {
             return Column(
               children: [
@@ -568,25 +583,16 @@ class ProductTrustStrip extends StatelessWidget {
   Widget _badge(IconData icon, String label) => Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Container(
-            width: 34,
-            height: 34,
-            decoration: BoxDecoration(
-              color: Colors.white,
-              shape: BoxShape.circle,
-              border: Border.all(color: sakuraBorder),
-            ),
-            child: Icon(icon, size: 18, color: brand),
-          ),
-          const SizedBox(height: 6),
+          Icon(icon, size: 22, color: brand),
+          const SizedBox(height: 5),
           Text(
             label,
             textAlign: TextAlign.center,
             style: const TextStyle(
-              fontSize: 11.5,
+              fontSize: 10.5,
               height: 1.25,
-              fontWeight: FontWeight.w600,
-              color: inkDark,
+              fontWeight: FontWeight.w500,
+              color: Color(0xff3c2e32),
             ),
           ),
         ],
