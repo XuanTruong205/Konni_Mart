@@ -169,6 +169,13 @@ class _ProductPageState extends State<ProductPage> {
                 ? 'Đã thêm ${result.quantity} sản phẩm vào giỏ.'
                 : 'Đã thêm vào giỏ tạm thời. Chưa lưu được trên thiết bị.';
           });
+          if (result.persisted) {
+            showAddedToCartToast(
+              context,
+              productName: item.name,
+              addedQuantity: result.quantity,
+            );
+          }
         }
       }
     } catch (cause) {

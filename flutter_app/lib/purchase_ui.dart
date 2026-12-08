@@ -91,6 +91,146 @@ class PurchaseBar extends StatelessWidget {
   }
 }
 
+OverlayEntry? _activeCartToast;
+
+void showAddedToCartToast(
+  BuildContext context, {
+  required String productName,
+  int addedQuantity = 1,
+  int? totalInCart,
+  VoidCallback? onViewCart,
+}) {
+  final overlay = Overlay.maybeOf(context, rootOverlay: true);
+  if (overlay == null) return;
+  _activeCartToast?.remove();
+  _activeCartToast = null;
+
+  final message = totalInCart != null && totalInCart > 1
+      ? 'Đã cập nhật "$productName" ($totalInCart trong giỏ)'
+      : addedQuantity > 1
+          ? 'Đã thêm $addedQuantity × $productName vào giỏ'
+          : 'Đã thêm "$productName" vào giỏ';
+
+  late final OverlayEntry entry;
+  void dismiss() {
+    if (entry.mounted) entry.remove();
+    if (identical(_activeCartToast, entry)) _activeCartToast = null;
+  }
+
+  entry = OverlayEntry(
+    builder: (ctx) => _TopCartToast(
+      message: message,
+      onViewCart: onViewCart == null
+          ? null
+          : () {
+              dismiss();
+              onViewCart();
+            },
+      onDismiss: dismiss,
+    ),
+  );
+  _activeCartToast = entry;
+  overlay.insert(entry);
+}
+
+class _TopCartToast extends StatefulWidget {
+  const _TopCartToast({
+    required this.message,
+    required this.onDismiss,
+    this.onViewCart,
+  });
+
+  final String message;
+  final VoidCallback onDismiss;
+  final VoidCallback? onViewCart;
+
+  @override
+  State<_TopCartToast> createState() => _TopCartToastState();
+}
+
+class _TopCartToastState extends State<_TopCartToast>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 2000),
+    )
+      ..addStatusListener((status) {
+        if (status == AnimationStatus.completed) {
+          widget.onDismiss();
+        }
+      })
+      ..forward();
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final topOffset = MediaQuery.paddingOf(context).top + 60;
+    return Positioned(
+      top: topOffset,
+      left: 16,
+      right: 16,
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 460),
+          child: Material(
+            color: const Color(0xff231c1e),
+            elevation: 6,
+            borderRadius: BorderRadius.circular(12),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(Icons.check_circle_rounded,
+                      size: 18, color: Color(0xff34c784)),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      widget.message,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w500,
+                        color: Colors.white,
+                      ),
+                    ),
+                  ),
+                  if (widget.onViewCart != null) ...[
+                    const SizedBox(width: 10),
+                    GestureDetector(
+                      onTap: widget.onViewCart,
+                      child: const Text(
+                        'Xem giỏ',
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                          color: Color(0xffffa8ba),
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class PurchaseEmpty extends StatelessWidget {
   const PurchaseEmpty(this.title,
       {super.key, required this.icon, this.message, this.action});

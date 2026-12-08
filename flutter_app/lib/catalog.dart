@@ -6,6 +6,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import 'api.dart';
+import 'cart.dart' show CartRoute;
 import 'product_detail.dart' show ProductPage;
 import 'purchase_ui.dart';
 import 'shop.dart';
@@ -684,7 +685,17 @@ class QuantityControl extends StatelessWidget {
                     !product.purchasable ||
                     product.stock <= 0
                 ? null
-                : () => shop.setQuantity(product.id, 1),
+                : () {
+                    shop.setQuantity(product.id, 1);
+                    showAddedToCartToast(
+                      context,
+                      productName: product.name,
+                      onViewCart: () => Navigator.of(context).push<void>(
+                        MaterialPageRoute(
+                            builder: (_) => CartRoute(shop: shop)),
+                      ),
+                    );
+                  },
             style: FilledButton.styleFrom(
               elevation: 0,
               minimumSize: const Size(0, 44),
@@ -756,7 +767,19 @@ class QuantityControl extends StatelessWidget {
                     !product.purchasable ||
                     qty >= product.stock
                 ? null
-                : () => shop.setQuantity(product.id, qty + 1),
+                : () {
+                    final next = qty + 1;
+                    shop.setQuantity(product.id, next);
+                    showAddedToCartToast(
+                      context,
+                      productName: product.name,
+                      totalInCart: next,
+                      onViewCart: () => Navigator.of(context).push<void>(
+                        MaterialPageRoute(
+                            builder: (_) => CartRoute(shop: shop)),
+                      ),
+                    );
+                  },
             icon: const Icon(Icons.add, size: 18, color: brand),
           ),
         ]),
