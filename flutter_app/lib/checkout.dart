@@ -35,6 +35,8 @@ class _CheckoutPageState extends State<CheckoutPage> {
 
   bool remember = false;
   bool editing = true;
+  bool _manualArea = false;
+  final _recipientFormKey = GlobalKey<FormState>();
   bool busy = false;
   bool submitting = false;
   bool _initializing = true;
@@ -81,8 +83,14 @@ class _CheckoutPageState extends State<CheckoutPage> {
   bool get validName =>
       name.text.trim().length >= 2 && name.text.trim().length <= 100;
   bool get validPhone => RegExp(r'^0[35789]\d{8}$').hasMatch(number);
-  bool get validAddress =>
-      address.text.trim().length >= 10 && address.text.trim().length <= 300;
+  String get _enteredAddress {
+    final raw=address.text.trim();
+    if(!_manualArea || area==null || raw.isEmpty || zone.isEmpty)return raw;
+    final known=_areaOptions.any((option)=>shop.catalog?.matchesDeliveryArea(raw,option.$2,requireHint:true)==true);
+    if(known || normalizeAddressWords(raw).contains(normalizeAddressWords(zone)))return raw;
+    return '$raw, $zone';
+  }
+  bool get validAddress => address.text.trim().length >= (_manualArea?5:10) && _enteredAddress.length>=10 && _enteredAddress.length<=300;
 
   @override
   void initState() {
@@ -146,7 +154,7 @@ class _CheckoutPageState extends State<CheckoutPage> {
   }
 
   String get deliveryAddress =>
-      str(addressCheck?['address'] ?? address.text.trim());
+      str(addressCheck?['address'] ?? _enteredAddress);
 
   Json _recipient({required bool forOrder}) => {
         'name': name.text.trim(),
@@ -279,7 +287,7 @@ class _CheckoutPageState extends State<CheckoutPage> {
     final result = object(
         await shop.api.request('/delivery/verify-address', buyer: true, body: {
       'areaId': area,
-      'address': address.text.trim(),
+      'address': _enteredAddress,
       if (candidate != null) 'candidateId': candidate,
     }));
     if (!_current(revision)) return;
@@ -318,7 +326,7 @@ class _CheckoutPageState extends State<CheckoutPage> {
 
   List<(String, String)> get _matchingAreas {
     final options = _areaOptions;
-    final fullAddress = ' ${normalizeAddressWords(address.text)} ';
+    final fullAddress = ' ${normalizeAddressWords(_enteredAddress)} ';
     final exact = options.where((option) {
       final fullName = normalizeAddressWords(option.$2);
       return fullName.isNotEmpty && fullAddress.contains(' $fullName ');
@@ -326,7 +334,7 @@ class _CheckoutPageState extends State<CheckoutPage> {
     if (exact.isNotEmpty) return exact;
     return options
         .where((option) =>
-            shop.catalog?.matchesDeliveryArea(address.text, option.$2,
+            shop.catalog?.matchesDeliveryArea(_enteredAddress, option.$2,
                 requireHint: true) ==
             true)
         .toList();
@@ -351,7 +359,7 @@ class _CheckoutPageState extends State<CheckoutPage> {
       _clearQuote(rememberTotal: true);
       error = null;
       if (addressChanged) {
-        area = null;
+        if(!_manualArea) area = null;
         _chooseArea = false;
         _clearDelivery();
       }
@@ -700,81 +708,41 @@ class _CheckoutPageState extends State<CheckoutPage> {
     );
   }
 
-  Widget _form() => Form(
-        autovalidateMode: AutovalidateMode.onUserInteraction,
-        child: Column(children: [
-          TextFormField(
-              controller: name,
-              enabled: _editable,
-              onChanged: (_) => _inputsChanged(),
-              autofillHints: const [AutofillHints.name],
-              textCapitalization: TextCapitalization.words,
-              decoration: const InputDecoration(labelText: 'Họ và tên'),
-              validator: (_) =>
-                  validName ? null : 'Nhập họ và tên từ 2 đến 100 ký tự.'),
-          const SizedBox(height: 8),
-          TextFormField(
-              controller: phone,
-              enabled: _editable,
-              onChanged: (_) => _inputsChanged(),
-              autofillHints: const [AutofillHints.telephoneNumber],
-              keyboardType: TextInputType.phone,
-              decoration: const InputDecoration(labelText: 'Số điện thoại'),
-              validator: (_) =>
-                  validPhone ? null : 'Nhập số điện thoại Việt Nam hợp lệ.'),
-          const SizedBox(height: 8),
-          TextFormField(
-              controller: address,
-              enabled: _editable,
-              minLines: 1,
-              maxLines: 3,
-              autofillHints: const [AutofillHints.fullStreetAddress],
-              decoration: const InputDecoration(
-                  labelText: 'Địa chỉ nhận hàng',
-                  hintText: 'Số nhà, đường, phường/xã'),
-              validator: (_) =>
-                  validAddress ? null : 'Nhập địa chỉ từ 10 đến 300 ký tự.',
-              onChanged: (_) => _inputsChanged(addressChanged: true)),
-          CheckboxListTile(
-            dense: true,
-            contentPadding: EdgeInsets.zero,
-            controlAffinity: ListTileControlAffinity.leading,
-            title: const Text('Lưu cho lần sau'),
-            value: remember,
-            onChanged: busy
-                ? null
-                : (value) {
-                    if (value == true) {
-                      setState(() => remember = true);
-                    } else {
-                      unawaited(_run(() async {
-                        await shop.api.storage.delete(key: _recipientKey);
-                        if (mounted) setState(() => remember = false);
-                      }));
-                    }
-                  },
-          ),
-          Align(
-            alignment: Alignment.centerRight,
-            child: TextButton(
-              onPressed: _editable && validName && validPhone && validAddress
-                  ? () {
-                      FocusManager.instance.primaryFocus?.unfocus();
-                      setState(() => editing = false);
-                    }
-                  : null,
-              child: const Text('Xong'),
-            ),
-          ),
-        ]),
-      );
+  InputDecoration _recipientDecoration(String label,String hint,IconData icon) => InputDecoration(
+    labelText:label,hintText:hint,prefixIcon:Icon(icon,size:19,color:inkMuted),filled:true,fillColor:const Color(0xfffffbfc),
+    contentPadding:const EdgeInsets.symmetric(horizontal:13,vertical:14),
+    labelStyle:const TextStyle(fontSize:13,color:inkMuted),hintStyle:const TextStyle(fontSize:12,color:Color(0xffa99da1)),
+    enabledBorder:OutlineInputBorder(borderRadius:BorderRadius.circular(12),borderSide:const BorderSide(color:sakuraBorder)),
+    border:OutlineInputBorder(borderRadius:BorderRadius.circular(12)),errorMaxLines:2,
+  );
+  Widget _form() => AutofillGroup(child:Form(key:_recipientFormKey,
+    child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+      const Text('Thông tin người nhận',style:TextStyle(fontSize:13,fontWeight:FontWeight.w700,color:inkDark)),const SizedBox(height:10),
+      TextFormField(controller:name,enabled:_editable,autovalidateMode:AutovalidateMode.onUserInteraction,onChanged:(_)=>_inputsChanged(),autofillHints:const[AutofillHints.name],textCapitalization:TextCapitalization.words,textInputAction:TextInputAction.next,decoration:_recipientDecoration('Họ và tên','Tên người nhận hàng',Icons.person_outline),validator:(_)=>validName?null:'Nhập tên người nhận từ 2 đến 100 ký tự.'),
+      const SizedBox(height:12),
+      TextFormField(controller:phone,enabled:_editable,autovalidateMode:AutovalidateMode.onUserInteraction,onChanged:(_)=>_inputsChanged(),autofillHints:const[AutofillHints.telephoneNumber],keyboardType:TextInputType.phone,textInputAction:TextInputAction.next,decoration:_recipientDecoration('Số điện thoại','Số điện thoại liên hệ khi giao',Icons.phone_outlined),validator:(_)=>validPhone?null:'Kiểm tra lại số điện thoại Việt Nam.'),
+      const SizedBox(height:18),const Text('Địa chỉ giao hàng',style:TextStyle(fontSize:13,fontWeight:FontWeight.w700,color:inkDark)),const SizedBox(height:5),
+      const Text('Chọn khu vực, sau đó nhập số nhà và tên đường.',style:TextStyle(fontSize:12,height:1.4,color:inkMuted)),const SizedBox(height:10),
+      if(_areaOptions.isNotEmpty) ...[
+        DropdownButtonFormField<String>(key:ValueKey('recipient-area-$area-${_areaOptions.length}'),initialValue:_areaOptions.any((e)=>e.$1==area)?area:null,isExpanded:true,
+          decoration:_recipientDecoration('Khu vực nhận hàng','Chọn phường / khu vực giao',Icons.location_on_outlined),
+          items:[for(final option in _areaOptions)DropdownMenuItem(value:option.$1,child:Text(option.$2,overflow:TextOverflow.ellipsis,style:const TextStyle(fontSize:13)))],
+          onChanged:!_editable?null:(value){if(value==null)return;_inputsChanged(change:(){area=value;_manualArea=true;_chooseArea=false;_clearDelivery();});}),const SizedBox(height:12),
+      ],
+      TextFormField(controller:address,enabled:_editable,autovalidateMode:AutovalidateMode.onUserInteraction,minLines:2,maxLines:3,autofillHints:const[AutofillHints.streetAddressLine1],textCapitalization:TextCapitalization.words,textInputAction:TextInputAction.done,
+        decoration:_recipientDecoration('Địa chỉ nhận hàng',_manualArea?'Ví dụ: 35 đường 22/8, tầng 2':'Số nhà, tên đường, phường / xã',Icons.home_outlined),
+        validator:(_)=>validAddress?null:(_manualArea?'Nhập số nhà, tên đường hoặc mô tả nơi nhận rõ hơn.':'Nhập số nhà, đường và chọn khu vực nhận hàng.'),onChanged:(_)=>_inputsChanged(addressChanged:true)),
+      if(_manualArea&&address.text.trim().isNotEmpty)Padding(padding:const EdgeInsets.only(top:8),child:Text('Địa chỉ đầy đủ: $_enteredAddress',style:const TextStyle(fontSize:12,height:1.4,color:inkMuted))),
+      CheckboxListTile(dense:true,contentPadding:EdgeInsets.zero,controlAffinity:ListTileControlAffinity.leading,title:const Text('Lưu cho lần sau',style:TextStyle(fontSize:13)),subtitle:const Text('Dùng lại thông tin trên thiết bị này',style:TextStyle(fontSize:11,color:inkMuted)),value:remember,onChanged:!_editable?null:(value){if(value==true){setState(()=>remember=true);}else{unawaited(_run(()async{await shop.api.storage.delete(key:_recipientKey);if(mounted)setState(()=>remember=false);}));}}),
+      SizedBox(width:double.infinity,child:FilledButton(onPressed:!_editable?null:(){if(_recipientFormKey.currentState?.validate()!=true)return;FocusManager.instance.primaryFocus?.unfocus();setState(()=>editing=false);_queuePreparation(immediate:true);},style:FilledButton.styleFrom(backgroundColor:brand,foregroundColor:Colors.white,shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(12)),minimumSize:const Size(0,44)),child:const Text('Xong'))),
+    ])));
 
   Widget _deliveryOptions() {
     final options = _areaOptions;
     final matches = validAddress ? _matchingAreas : const <(String, String)>[];
     final visibleOptions =
         !_chooseArea && matches.length > 1 ? matches : options;
-    final showPicker = validAddress &&
+    final showPicker = !editing && validAddress &&
         ((area == null && matches.length != 1) ||
             _chooseArea ||
             (error != null && _isDeliveryIssue(error!)));
@@ -813,7 +781,7 @@ class _CheckoutPageState extends State<CheckoutPage> {
                   });
                 },
         )
-      else if (editing && validAddress && area != null && options.isNotEmpty)
+      else if (!editing && validAddress && area != null && options.isNotEmpty)
         Row(children: [
           Expanded(
               child: Text('Khu vực giao · $zone',

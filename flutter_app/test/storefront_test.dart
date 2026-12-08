@@ -286,8 +286,9 @@ void main() {
     await tester.pump(const Duration(milliseconds: 600));
     await tester.pumpAndSettle();
     expect(quotes, 1);
-    expect(find.text('Đổi khu vực'), findsOneWidget);
+    expect(find.text('Khu vực nhận hàng'), findsOneWidget);
     expect(find.text('Đặt hàng · 30.000 ₫'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('Dự kiến trả khi nhận'),180,scrollable:find.byType(Scrollable).first);
     expect(find.text('Dự kiến trả khi nhận'), findsOneWidget);
   });
 
