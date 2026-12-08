@@ -1,3 +1,5 @@
+# Bằng chứng bản 1; bản hiện tại xem evidence-v2.md
+
 # Nghiệm thu giỏ hàng theo ảnh tham chiếu — 08/12/2026
 
 ## Phạm vi đã triển khai

@@ -4,6 +4,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'api.dart';
 import 'catalog.dart';
+import 'cart_reference_ui.dart';
 import 'checkout.dart';
 import 'orders.dart';
 import 'purchase_ui.dart';
@@ -155,7 +156,7 @@ class _CartPageState extends State<CartPage> {
     }
   }
 
-  Widget panel(Widget child, {EdgeInsets padding = const EdgeInsets.all(12)}) =>
+  Widget panel(Widget child, {EdgeInsets padding = const EdgeInsets.all(10)}) =>
       Container(
           padding: padding,
           decoration: BoxDecoration(
@@ -192,7 +193,8 @@ class _CartPageState extends State<CartPage> {
             expires.isAfter(DateTime.now())
         ? quote
         : null;
-    final freeAbove = shop.deliveryPreference?['free_shipping_threshold_vnd'] ??
+    final freeAbove = shop.deliveryPreference?['free_ship_threshold_vnd'] ??
+        shop.deliveryPreference?['free_shipping_threshold_vnd'] ??
         shop.deliveryPreference?['free_above_vnd'];
     final recommendations = shop.catalog?.products
             .where((p) =>
@@ -203,7 +205,8 @@ class _CartPageState extends State<CartPage> {
 
     return Scaffold(
       backgroundColor: const Color(0xfffffcfc),
-      body: Center(
+      body: CartBackdrop(
+          child: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 600),
           child: RefreshIndicator(
@@ -220,12 +223,12 @@ class _CartPageState extends State<CartPage> {
                         children: [
                           const Text('Giỏ hàng',
                               style: TextStyle(
-                                  fontSize: 23,
+                                  fontSize: 21,
                                   fontWeight: FontWeight.w800,
                                   color: inkDark)),
                           Text('(${shop.cart.length} sản phẩm)',
                               style: const TextStyle(
-                                  fontSize: 16, color: inkMuted)),
+                                  fontSize: 15, color: inkMuted)),
                         ])),
                 PendingOrderCard(shop: shop),
                 if (shop.error != null)
@@ -270,43 +273,56 @@ class _CartPageState extends State<CartPage> {
                   ],
                 ] else ...[
                   Container(
-                      margin: const EdgeInsets.only(bottom: 14),
+                      margin: const EdgeInsets.only(bottom: 13),
                       padding: const EdgeInsets.symmetric(
-                          horizontal: 14, vertical: 12),
+                          horizontal: 13, vertical: 6),
                       decoration: BoxDecoration(
-                          color: blush,
-                          borderRadius: BorderRadius.circular(28)),
-                      child: Row(children: [
-                        const Icon(Icons.local_shipping_outlined, size: 23),
-                        const SizedBox(width: 8),
-                        Expanded(
-                            child: Text.rich(
-                                TextSpan(children: [
-                                  const TextSpan(
-                                      text: 'Miễn phí vận chuyển',
-                                      style: TextStyle(
-                                          color: brand,
-                                          fontWeight: FontWeight.w700)),
-                                  TextSpan(
-                                      text: freeAbove is int
-                                          ? ' cho đơn từ ' + vnd(freeAbove)
-                                          : ' · Xem theo khu vực giao'),
-                                ]),
-                                style: const TextStyle(fontSize: 13))),
-                        IconButton(
-                            tooltip: 'Chính sách vận chuyển',
-                            icon: const Icon(Icons.chevron_right, size: 18),
-                            onPressed: () => showModalBottomSheet<void>(
-                                context: context,
-                                builder: (c) => SafeArea(
-                                    child: Padding(
-                                        padding: const EdgeInsets.all(24),
-                                        child: Text(freeAbove is int
-                                            ? 'Miễn phí vận chuyển từ ' +
-                                                vnd(freeAbove) +
-                                                '. Phí được kiểm tra theo địa chỉ tại bước thanh toán.'
-                                            : 'Chọn địa chỉ tại bước thanh toán để xem phí và ưu đãi vận chuyển.'))))),
-                      ])),
+                          color: const Color(0xfffdecf1),
+                          borderRadius: BorderRadius.circular(24)),
+                      child: InkWell(
+                          onTap: () => showModalBottomSheet<void>(
+                              context: context,
+                              builder: (c) => SafeArea(
+                                  child: Padding(
+                                      padding: const EdgeInsets.all(24),
+                                      child: Text(freeAbove is int
+                                          ? 'Miễn phí vận chuyển cho đơn từ ' +
+                                              vnd(freeAbove) +
+                                              '. Phí được kiểm tra theo địa chỉ khi thanh toán.'
+                                          : 'Chọn địa chỉ khi thanh toán để kiểm tra phí và ưu đãi vận chuyển.')))),
+                          child: Row(children: [
+                            const Icon(Icons.local_shipping_outlined,
+                                size: 23, color: inkDark),
+                            const SizedBox(width: 8),
+                            Expanded(
+                                child: Text.rich(
+                                    TextSpan(children: [
+                                      const TextSpan(
+                                          text: 'Miễn phí vận chuyển',
+                                          style: TextStyle(
+                                              fontWeight: FontWeight.w700,
+                                              color: brand)),
+                                      TextSpan(
+                                          text: freeAbove is int
+                                              ? ' cho đơn từ '
+                                              : ' · Theo khu vực giao'),
+                                      if (freeAbove is int)
+                                        TextSpan(
+                                            text: vnd(freeAbove),
+                                            style: const TextStyle(
+                                                fontWeight: FontWeight.w700,
+                                                color: brand,
+                                                decoration:
+                                                    TextDecoration.underline))
+                                    ]),
+                                    style: const TextStyle(
+                                        fontSize: 12.2,
+                                        height: 1.3,
+                                        color: inkDark))),
+                            const SizedBox(width: 6),
+                            const Icon(Icons.chevron_right_rounded,
+                                size: 21, color: Color(0xffaaa0a4)),
+                          ]))),
                   if (!accepting || !available) ...[
                     PurchasePanel(
                       child: Text(
@@ -324,76 +340,19 @@ class _CartPageState extends State<CartPage> {
                       key: ValueKey(line.key),
                       child: panel(
                           _line(context, line, selected.contains(line.key)),
-                          padding: const EdgeInsets.fromLTRB(0, 12, 10, 8)),
+                          padding: const EdgeInsets.fromLTRB(10, 12, 12, 10)),
                     ),
                   const SizedBox(height: 4),
-                  Container(
-                      padding: const EdgeInsets.all(10),
-                      decoration: BoxDecoration(
-                          border: Border.all(color: sakuraBorder),
-                          borderRadius: BorderRadius.circular(16)),
-                      child: LayoutBuilder(
-                          builder: (c, b) => Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    const Row(children: [
-                                      Icon(Icons.sell_outlined,
-                                          color: brand, size: 20),
-                                      SizedBox(width: 8),
-                                      Text('Mã giảm giá',
-                                          style: TextStyle(
-                                              fontWeight: FontWeight.w600))
-                                    ]),
-                                    const SizedBox(height: 8),
-                                    Row(children: [
-                                      Expanded(
-                                          child: TextField(
-                                              controller: coupon,
-                                              enabled: !applying &&
-                                                  !shop.checkoutLocked,
-                                              onChanged: (_) => setState(() {
-                                                    quote = null;
-                                                    couponMessage = null;
-                                                  }),
-                                              decoration: InputDecoration(
-                                                  hintText: 'Nhập mã giảm giá',
-                                                  isDense: true,
-                                                  filled: true,
-                                                  fillColor:
-                                                      const Color(0xfffff8fa),
-                                                  enabledBorder: OutlineInputBorder(
-                                                      borderRadius:
-                                                          BorderRadius.circular(
-                                                              12),
-                                                      borderSide: const BorderSide(
-                                                          color:
-                                                              sakuraBorder))))),
-                                      const SizedBox(width: 8),
-                                      TextButton(
-                                          onPressed: applying || !enabled
-                                              ? null
-                                              : applyCoupon,
-                                          style: TextButton.styleFrom(
-                                              backgroundColor: blush,
-                                              foregroundColor: brand),
-                                          child: applying
-                                              ? const SizedBox(
-                                                  width: 18,
-                                                  height: 18,
-                                                  child:
-                                                      CircularProgressIndicator(
-                                                          strokeWidth: 2))
-                                              : const Text('Áp dụng'))
-                                    ]),
-                                    if (couponMessage != null)
-                                      Padding(
-                                          padding:
-                                              const EdgeInsets.only(top: 8),
-                                          child: Text(couponMessage!,
-                                              style: const TextStyle(
-                                                  fontSize: 12,
-                                                  color: inkMuted))),
-                                  ]))),
+                  CartVoucherField(
+                      controller: coupon,
+                      enabled: !shop.checkoutLocked,
+                      busy: applying,
+                      message: couponMessage,
+                      onChanged: (_) => setState(() {
+                            quote = null;
+                            couponMessage = null;
+                          }),
+                      onApply: enabled ? applyCoupon : null),
                   const SizedBox(height: 10),
                   panel(Column(children: [
                     _amount('Tạm tính (${selected.length} sản phẩm)',
@@ -411,7 +370,7 @@ class _CartPageState extends State<CartPage> {
                         integer(currentQuote['discount']) > 0)
                       _amount('Giảm giá',
                           '−' + vnd(integer(currentQuote['discount']))),
-                    const Divider(color: sakuraBorder, height: 24),
+                    const Divider(color: sakuraBorder, height: 14),
                     _amount(
                         currentQuote == null ? 'Tổng tạm tính' : 'Tổng cộng',
                         vnd(currentQuote == null
@@ -433,21 +392,22 @@ class _CartPageState extends State<CartPage> {
                           style: FilledButton.styleFrom(
                               backgroundColor: brand,
                               foregroundColor: Colors.white,
-                              minimumSize: const Size(0, 48),
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 12, vertical: 10),
+                              minimumSize: const Size(0, 40),
                               shape: const StadiumBorder()),
-                          child: const Padding(
-                              padding: EdgeInsets.symmetric(vertical: 8),
-                              child: Wrap(
-                                  alignment: WrapAlignment.center,
-                                  crossAxisAlignment: WrapCrossAlignment.center,
-                                  spacing: 8,
-                                  children: [
-                                    Icon(Icons.credit_card_outlined, size: 20),
-                                    Text('Tiến hành thanh toán',
-                                        style: TextStyle(
-                                            fontWeight: FontWeight.w700)),
-                                    Icon(Icons.arrow_forward, size: 20)
-                                  ])))),
+                          child: const Wrap(
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              alignment: WrapAlignment.center,
+                              spacing: 8,
+                              children: [
+                                Icon(Icons.credit_card_outlined, size: 20),
+                                Text('Tiến hành thanh toán',
+                                    style: TextStyle(
+                                        fontSize: 14,
+                                        fontWeight: FontWeight.w700)),
+                                Icon(Icons.arrow_forward, size: 21)
+                              ]))),
                   if (recommendations.isNotEmpty) ...[
                     const SizedBox(height: 18),
                     Row(children: [
@@ -463,18 +423,8 @@ class _CartPageState extends State<CartPage> {
                         child: Row(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              for (final p in recommendations)
-                                SizedBox(
-                                    width: 155,
-                                    height: 390 *
-                                        MediaQuery.textScalerOf(context)
-                                            .scale(14) /
-                                        14,
-                                    child: Padding(
-                                        padding:
-                                            const EdgeInsets.only(right: 8),
-                                        child: ProductTile(
-                                            shop: shop, product: p)))
+                              for (final product in recommendations)
+                                CartRecommendation(shop: shop, product: product)
                             ])),
                   ],
                 ],
@@ -482,20 +432,21 @@ class _CartPageState extends State<CartPage> {
             ),
           ),
         ),
-      ),
+      )),
     );
   }
 
   Widget _amount(String label, String value,
           {bool strong = false, bool green = false}) =>
       Padding(
-          padding: const EdgeInsets.symmetric(vertical: 3),
+          padding: const EdgeInsets.symmetric(vertical: 2),
           child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Expanded(
                 child: Text(label,
                     style: TextStyle(
+                        height: 1.2,
                         color: strong ? inkDark : inkMuted,
-                        fontSize: strong ? 16 : 14,
+                        fontSize: strong ? 15 : 13,
                         fontWeight:
                             strong ? FontWeight.w700 : FontWeight.w400))),
             const SizedBox(width: 10),
@@ -505,7 +456,8 @@ class _CartPageState extends State<CartPage> {
                     child: Text(value,
                         textAlign: TextAlign.right,
                         style: TextStyle(
-                            fontSize: strong ? 20 : 13,
+                            height: 1.2,
+                            fontSize: strong ? 19 : 13,
                             color: strong
                                 ? brand
                                 : green
@@ -518,7 +470,6 @@ class _CartPageState extends State<CartPage> {
   Widget _line(
       BuildContext context, MapEntry<String, int> line, bool selected) {
     final product = shop.product(line.key);
-    final theme = Theme.of(context);
     final toggle = SizedBox(
         width: 32,
         child: Checkbox(
@@ -542,109 +493,11 @@ class _CartPageState extends State<CartPage> {
       ]);
     }
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        toggle,
-        ClipRRect(
-          borderRadius: BorderRadius.circular(10),
-          child: SizedBox(
-              width: MediaQuery.sizeOf(context).width < 375 ? 82 : 100,
-              height: 106,
-              child: GestureDetector(
-                  onTap: () => pushProduct(context, shop, product),
-                  child:
-                      ProductImage(src: product.image, fit: BoxFit.contain))),
-        ),
-        const SizedBox(width: 10),
-        Expanded(
-          child:
-              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            if (product.brand.isNotEmpty)
-              Padding(
-                  padding: const EdgeInsets.only(bottom: 5),
-                  child: Text(product.brand,
-                      style: const TextStyle(
-                          fontSize: 12, fontWeight: FontWeight.w600))),
-            Text(product.name,
-                style: theme.textTheme.titleSmall
-                    ?.copyWith(fontWeight: FontWeight.w800)),
-            if (product.unit.isNotEmpty)
-              Container(
-                  margin: const EdgeInsets.symmetric(vertical: 5),
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
-                  decoration: BoxDecoration(
-                      color: purchaseTint,
-                      borderRadius: BorderRadius.circular(20)),
-                  child: Text(product.displayUnit,
-                      style: theme.textTheme.bodySmall)),
-            const SizedBox(height: 4),
-            Text(vnd(product.price),
-                style: const TextStyle(
-                    color: brand, fontSize: 18, fontWeight: FontWeight.w800)),
-            if (product.originalPrice > product.price)
-              Wrap(
-                  spacing: 8,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    Text(vnd(product.originalPrice),
-                        style: const TextStyle(
-                            color: inkMuted,
-                            fontSize: 12,
-                            decoration: TextDecoration.lineThrough)),
-                    Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 7, vertical: 3),
-                        decoration: BoxDecoration(
-                            color: blush,
-                            borderRadius: BorderRadius.circular(20)),
-                        child: Text(
-                            'Giảm ${((product.originalPrice - product.price) * 100 ~/ product.originalPrice)}%',
-                            style: const TextStyle(color: brand, fontSize: 11)))
-                  ]),
-            const SizedBox(height: 6),
-            Container(
-                decoration: BoxDecoration(
-                    color: purchaseTint,
-                    borderRadius: BorderRadius.circular(24)),
-                child: Row(mainAxisSize: MainAxisSize.min, children: [
-                  IconButton(
-                      tooltip: 'Giảm số lượng',
-                      visualDensity: VisualDensity.compact,
-                      onPressed: shop.checkoutLocked || line.value <= 1
-                          ? null
-                          : () => shop.setQuantity(line.key, line.value - 1),
-                      icon: const Icon(Icons.remove, size: 18)),
-                  Text('${line.value}',
-                      style: const TextStyle(fontWeight: FontWeight.w700)),
-                  IconButton(
-                      tooltip: 'Tăng số lượng',
-                      visualDensity: VisualDensity.compact,
-                      onPressed: shop.checkoutLocked ||
-                              !product.purchasable ||
-                              line.value >= product.stock ||
-                              line.value >= 99
-                          ? null
-                          : () => shop.setQuantity(line.key, line.value + 1),
-                      icon: const Icon(Icons.add, size: 18)),
-                ])),
-            if (line.value > product.stock)
-              Text(
-                product.stock == 0
-                    ? 'Món đã hết hàng'
-                    : 'Chỉ còn ${product.stock} phần',
-                style: TextStyle(color: theme.colorScheme.error),
-              ),
-          ]),
-        ),
-        IconButton(
-          constraints: const BoxConstraints.tightFor(width: 32, height: 40),
-          padding: EdgeInsets.zero,
-          tooltip: 'Bỏ ${product.name}',
-          icon: const Icon(Icons.delete_outline, size: 20),
-          onPressed:
-              shop.checkoutLocked ? null : () => shop.setQuantity(line.key, 0),
-        ),
-      ]),
+      CartProductCardContent(
+          shop: shop,
+          product: product,
+          quantity: line.value,
+          selected: selected),
       if (shop.cartNeedsReview(line.key))
         Padding(
             padding: const EdgeInsets.fromLTRB(12, 10, 0, 0),

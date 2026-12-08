@@ -317,41 +317,62 @@ class _StoreShellState extends State<StoreShell> {
                   ),
                 ],
               ),
-              child: NavigationBar(
-                height: index == 2 ? 76 : 66,
-                selectedIndex: index,
-                onDestinationSelected: (value) => setState(() => index = value),
-                destinations: [
-                  const NavigationDestination(
-                      icon: Icon(Icons.home_outlined),
-                      selectedIcon: Icon(Icons.home_rounded),
-                      label: 'Trang chủ'),
-                  const NavigationDestination(
-                      icon: Icon(Icons.grid_view_outlined),
-                      selectedIcon: Icon(Icons.grid_view_rounded),
-                      label: 'Danh mục'),
-                  NavigationDestination(
-                      icon: Badge(
-                          isLabelVisible: shop.count > 0,
-                          backgroundColor: brand,
-                          label: Text('${shop.count}'),
-                          child: const Icon(Icons.shopping_basket_outlined)),
-                      selectedIcon: Badge(
-                          isLabelVisible: shop.count > 0,
-                          backgroundColor: brand,
-                          label: Text('${shop.count}'),
-                          child: const Icon(Icons.shopping_basket_rounded)),
-                      label: 'Giỏ hàng'),
-                  const NavigationDestination(
-                      icon: Icon(Icons.receipt_long_outlined),
-                      selectedIcon: Icon(Icons.receipt_long_rounded),
-                      label: 'Đơn hàng'),
-                  const NavigationDestination(
-                      icon: Icon(Icons.person_outline),
-                      selectedIcon: Icon(Icons.person_rounded),
-                      label: 'Tài khoản'),
-                ],
-              ),
+              child: NavigationBarTheme(
+                  data: index == 2
+                      ? Theme.of(context).navigationBarTheme.copyWith(
+                          iconTheme: WidgetStateProperty.resolveWith((states) =>
+                              IconThemeData(
+                                  size: 27,
+                                  color: states.contains(WidgetState.selected)
+                                      ? brand
+                                      : inkMuted)),
+                          labelTextStyle: WidgetStateProperty.resolveWith(
+                              (states) => TextStyle(
+                                  fontSize: 12,
+                                  fontWeight:
+                                      states.contains(WidgetState.selected)
+                                          ? FontWeight.w600
+                                          : FontWeight.w400,
+                                  color: states.contains(WidgetState.selected)
+                                      ? brand
+                                      : inkMuted)))
+                      : Theme.of(context).navigationBarTheme,
+                  child: NavigationBar(
+                    height: index == 2 ? 76 : 66,
+                    selectedIndex: index,
+                    onDestinationSelected: (value) =>
+                        setState(() => index = value),
+                    destinations: [
+                      const NavigationDestination(
+                          icon: Icon(Icons.home_outlined),
+                          selectedIcon: Icon(Icons.home_rounded),
+                          label: 'Trang chủ'),
+                      const NavigationDestination(
+                          icon: Icon(Icons.grid_view_outlined),
+                          selectedIcon: Icon(Icons.grid_view_rounded),
+                          label: 'Danh mục'),
+                      NavigationDestination(
+                          icon: Badge(
+                              isLabelVisible: shop.count > 0,
+                              backgroundColor: brand,
+                              label: Text('${shop.count}'),
+                              child: const Icon(Icons.shopping_cart_outlined)),
+                          selectedIcon: Badge(
+                              isLabelVisible: shop.count > 0,
+                              backgroundColor: brand,
+                              label: Text('${shop.count}'),
+                              child: const Icon(Icons.shopping_cart_outlined)),
+                          label: 'Giỏ hàng'),
+                      const NavigationDestination(
+                          icon: Icon(Icons.receipt_long_outlined),
+                          selectedIcon: Icon(Icons.receipt_long_rounded),
+                          label: 'Đơn hàng'),
+                      const NavigationDestination(
+                          icon: Icon(Icons.person_outline),
+                          selectedIcon: Icon(Icons.person_rounded),
+                          label: 'Tài khoản'),
+                    ],
+                  )),
             ),
           );
         });
