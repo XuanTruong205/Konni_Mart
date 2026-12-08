@@ -256,7 +256,60 @@ class Shop extends ChangeNotifier {
 
   final Set<String> favorites = {};
   final Set<String> uncheckedCartItems = {};
+  final Set<String> readNotificationIds = {};
   String coupon = '';
+
+  List<String> currentNotificationIds() {
+    final ids = <String>[];
+    final current = catalog;
+    if (current != null && !current.acceptingOrders) {
+      ids.add('pause:${current.pauseReason}');
+    }
+    final announcement = str(current?.cms['announcement']).trim();
+    if (announcement.isNotEmpty) {
+      ids.add('announcement:${announcement.hashCode}');
+    }
+    for (final order in recentOrders) {
+      final st = str(object(order['statuses'])['order'] ?? order['status']);
+      final ful = str(object(order['statuses'])['fulfillment']);
+      if (st == 'completed' || st == 'cancelled' || ful == 'delivered') {
+        continue;
+      }
+      final id = orderId(order);
+      if (id.isNotEmpty) ids.add('order:$id:$st:$ful');
+    }
+    final ledger = rows(memberLoyalty?['ledger']).take(3);
+    for (final entry in ledger) {
+      final lid = str(entry['id']);
+      if (lid.isNotEmpty) ids.add('loyalty:$lid');
+    }
+    for (final promo in current?.promotions ?? const <Json>[]) {
+      final code = str(promo['code']);
+      if (code.isNotEmpty) ids.add('promo:$code');
+    }
+    return ids;
+  }
+
+  int get unreadNotificationCount => currentNotificationIds()
+      .where((id) => !readNotificationIds.contains(id))
+      .length;
+
+  Future<void> markNotificationRead(String id) async {
+    if (id.isEmpty || readNotificationIds.contains(id)) return;
+    readNotificationIds.add(id);
+    await _preferences?.setStringList(
+        'konni.read-notifications', readNotificationIds.toList());
+    notifyListeners();
+  }
+
+  Future<void> markAllNotificationsRead() async {
+    final all = currentNotificationIds();
+    if (all.isEmpty) return;
+    readNotificationIds.addAll(all);
+    await _preferences?.setStringList(
+        'konni.read-notifications', readNotificationIds.toList());
+    notifyListeners();
+  }
   SharedPreferences? _preferences;
   Json? pending;
   Json? checkoutDraft;
@@ -320,6 +373,8 @@ class Shop extends ChangeNotifier {
           cartBaselines[entry.key] = object(entry.value);
       }
       favorites.addAll(_preferences?.getStringList('konni.favorites') ?? []);
+      readNotificationIds.addAll(
+          _preferences?.getStringList('konni.read-notifications') ?? []);
       uncheckedCartItems.addAll(
           (_preferences?.getStringList('konni.cart-unchecked') ?? [])
               .where(cart.containsKey));
@@ -835,11 +890,13 @@ class Shop extends ChangeNotifier {
     lastOrder = null;
     cart.clear();
     favorites.clear();
+    readNotificationIds.clear();
     uncheckedCartItems.clear();
     coupon = '';
     await _saveCart();
     await _preferences?.remove('konni.must-have');
     await _preferences?.remove('konni.favorites');
+    await _preferences?.remove('konni.read-notifications');
     await _preferences?.remove('konni.coupon');
     notifyListeners();
   }

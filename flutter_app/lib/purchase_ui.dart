@@ -93,23 +93,18 @@ class PurchaseBar extends StatelessWidget {
 
 OverlayEntry? _activeCartToast;
 
-void showAddedToCartToast(
+void showAppToast(
   BuildContext context, {
-  required String productName,
-  int addedQuantity = 1,
-  int? totalInCart,
-  VoidCallback? onViewCart,
+  required String message,
+  IconData icon = Icons.check_circle_rounded,
+  Color iconColor = const Color(0xff34c784),
+  String? actionLabel,
+  VoidCallback? onAction,
 }) {
   final overlay = Overlay.maybeOf(context, rootOverlay: true);
   if (overlay == null) return;
   _activeCartToast?.remove();
   _activeCartToast = null;
-
-  final message = totalInCart != null && totalInCart > 1
-      ? 'Đã cập nhật "$productName" ($totalInCart trong giỏ)'
-      : addedQuantity > 1
-          ? 'Đã thêm $addedQuantity × $productName vào giỏ'
-          : 'Đã thêm "$productName" vào giỏ';
 
   late final OverlayEntry entry;
   void dismiss() {
@@ -120,11 +115,14 @@ void showAddedToCartToast(
   entry = OverlayEntry(
     builder: (ctx) => _TopCartToast(
       message: message,
-      onViewCart: onViewCart == null
+      icon: icon,
+      iconColor: iconColor,
+      actionLabel: actionLabel,
+      onAction: onAction == null
           ? null
           : () {
               dismiss();
-              onViewCart();
+              onAction();
             },
       onDismiss: dismiss,
     ),
@@ -133,16 +131,42 @@ void showAddedToCartToast(
   overlay.insert(entry);
 }
 
+void showAddedToCartToast(
+  BuildContext context, {
+  required String productName,
+  int addedQuantity = 1,
+  int? totalInCart,
+  VoidCallback? onViewCart,
+}) {
+  final message = totalInCart != null && totalInCart > 1
+      ? 'Đã cập nhật "$productName" ($totalInCart trong giỏ)'
+      : addedQuantity > 1
+          ? 'Đã thêm $addedQuantity × $productName vào giỏ'
+          : 'Đã thêm "$productName" vào giỏ';
+  showAppToast(
+    context,
+    message: message,
+    actionLabel: onViewCart == null ? null : 'Xem giỏ',
+    onAction: onViewCart,
+  );
+}
+
 class _TopCartToast extends StatefulWidget {
   const _TopCartToast({
     required this.message,
+    required this.icon,
+    required this.iconColor,
     required this.onDismiss,
-    this.onViewCart,
+    this.actionLabel,
+    this.onAction,
   });
 
   final String message;
+  final IconData icon;
+  final Color iconColor;
   final VoidCallback onDismiss;
-  final VoidCallback? onViewCart;
+  final String? actionLabel;
+  final VoidCallback? onAction;
 
   @override
   State<_TopCartToast> createState() => _TopCartToastState();
@@ -157,7 +181,7 @@ class _TopCartToastState extends State<_TopCartToast>
     super.initState();
     _controller = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 2000),
+      duration: const Duration(milliseconds: 2200),
     )
       ..addStatusListener((status) {
         if (status == AnimationStatus.completed) {
@@ -192,8 +216,7 @@ class _TopCartToastState extends State<_TopCartToast>
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  const Icon(Icons.check_circle_rounded,
-                      size: 18, color: Color(0xff34c784)),
+                  Icon(widget.icon, size: 18, color: widget.iconColor),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
@@ -207,13 +230,13 @@ class _TopCartToastState extends State<_TopCartToast>
                       ),
                     ),
                   ),
-                  if (widget.onViewCart != null) ...[
+                  if (widget.actionLabel != null && widget.onAction != null) ...[
                     const SizedBox(width: 10),
                     GestureDetector(
-                      onTap: widget.onViewCart,
-                      child: const Text(
-                        'Xem giỏ',
-                        style: TextStyle(
+                      onTap: widget.onAction,
+                      child: Text(
+                        widget.actionLabel!,
+                        style: const TextStyle(
                           fontSize: 13,
                           fontWeight: FontWeight.w700,
                           color: Color(0xffffa8ba),

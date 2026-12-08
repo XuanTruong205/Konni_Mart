@@ -224,10 +224,23 @@ class _ProductPageState extends State<ProductPage> {
   }
 
   Future<void> _favorite() async {
+    final wasFav = shop.favorites.contains(widget.product.id);
     final saved = await shop.toggleFavorite(widget.product.id);
-    if (!saved && mounted) {
+    if (!mounted) return;
+    if (!saved) {
       setState(() => feedback =
           'Đã thay đổi yêu thích tạm thời. Chưa lưu được trên thiết bị.');
+    } else {
+      final name = (current ?? widget.product).name;
+      showAppToast(
+        context,
+        message: wasFav
+            ? 'Đã bỏ "$name" khỏi Yêu thích'
+            : 'Đã lưu "$name" vào Yêu thích',
+        icon: wasFav ? Icons.favorite_border_rounded : Icons.favorite_rounded,
+        iconColor:
+            wasFav ? const Color(0xffb5a9ad) : const Color(0xffff6b8a),
+      );
     }
   }
 

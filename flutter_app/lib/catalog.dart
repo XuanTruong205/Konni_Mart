@@ -493,7 +493,22 @@ class ProductTile extends StatelessWidget {
                           padding: EdgeInsets.zero,
                         ),
                         tooltip: favorite ? 'Bỏ yêu thích' : 'Yêu thích',
-                        onPressed: () => shop.toggleFavorite(product.id),
+                        onPressed: () {
+                          final wasFav = favorite;
+                          shop.toggleFavorite(product.id);
+                          showAppToast(
+                            context,
+                            message: wasFav
+                                ? 'Đã bỏ "${product.name}" khỏi Yêu thích'
+                                : 'Đã lưu "${product.name}" vào Yêu thích',
+                            icon: wasFav
+                                ? Icons.favorite_border_rounded
+                                : Icons.favorite_rounded,
+                            iconColor: wasFav
+                                ? const Color(0xffb5a9ad)
+                                : const Color(0xffff6b8a),
+                          );
+                        },
                         icon: Icon(
                             favorite
                                 ? Icons.favorite_rounded

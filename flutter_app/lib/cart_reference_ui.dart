@@ -99,8 +99,20 @@ class CartProductCardContent extends StatelessWidget {
         visualDensity: VisualDensity.compact,
         icon:
             const Icon(Icons.delete_outline_rounded, size: 20, color: inkMuted),
-        onPressed:
-            shop.checkoutLocked ? null : () => shop.setQuantity(product.id, 0));
+        onPressed: shop.checkoutLocked
+            ? null
+            : () {
+                final prevQty = quantity;
+                shop.setQuantity(product.id, 0);
+                showAppToast(
+                  context,
+                  message: 'Đã bỏ "${product.name}" khỏi giỏ',
+                  icon: Icons.delete_outline_rounded,
+                  iconColor: const Color(0xffffa8ba),
+                  actionLabel: 'Hoàn tác',
+                  onAction: () => shop.setQuantity(product.id, prevQty),
+                );
+              });
     final information = Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,

@@ -179,15 +179,7 @@ class _StoreShellState extends State<StoreShell> {
             'Tài khoản'
           ][index];
           final catalog = shop.catalog;
-          final activeOrders =
-              shop.recentOrders.where((order) => !orderIsClosed(order)).length;
-          final announcementCount =
-              str(catalog?.cms['announcement']).trim().isNotEmpty ? 1 : 0;
-          final pauseCount =
-              catalog != null && !catalog.acceptingOrders ? 1 : 0;
-          final promoCount = catalog?.promotions.length ?? 0;
-          final notificationCount =
-              activeOrders + announcementCount + pauseCount + promoCount;
+          final notificationCount = shop.unreadNotificationCount;
 
           return Scaffold(
             backgroundColor:

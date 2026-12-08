@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 
 import 'api.dart';
 import 'catalog.dart';
+import 'member_screens.dart' show LoyaltyPage;
 import 'orders.dart';
 import 'purchase_ui.dart';
 import 'shop.dart';
@@ -1436,190 +1437,356 @@ class StoreInfoCard extends StatelessWidget {
 }
 
 void showHomeNotificationsSheet(BuildContext context, Shop shop) {
-  final catalog = shop.catalog;
-  final cms = catalog?.cms ?? const <String, dynamic>{};
-  final announcement = str(cms['announcement']).trim();
-  final activeOrders =
-      shop.recentOrders.where((order) => !orderIsClosed(order)).toList();
-  final promos = catalog?.promotions ?? const <Json>[];
-
   showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
-    showDragHandle: true,
+    backgroundColor: Colors.white,
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
+    ),
     builder: (context) => SafeArea(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.sizeOf(context).height * 0.82,
+        ),
         child: ListenableBuilder(
           listenable: shop,
-          builder: (context, _) => Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  const Expanded(
-                    child: Text(
-                      'Thông báo cửa hàng',
-                      style: TextStyle(
-                        fontSize: 19,
-                        color: inkDark,
-                        fontWeight: FontWeight.w800,
-                      ),
+          builder: (context, _) {
+            final catalog = shop.catalog;
+            final cms = catalog?.cms ?? const <String, dynamic>{};
+            final announcement = str(cms['announcement']).trim();
+            final activeOrders = shop.recentOrders
+                .where((order) => !orderIsClosed(order))
+                .toList();
+            final promos = catalog?.promotions ?? const <Json>[];
+            final ledger = rows(shop.memberLoyalty?['ledger']).take(3).toList();
+            final unread = shop.unreadNotificationCount;
+            final isEmpty = activeOrders.isEmpty &&
+                announcement.isEmpty &&
+                promos.isEmpty &&
+                ledger.isEmpty &&
+                (catalog?.acceptingOrders ?? true);
+
+            Widget dot(bool isUnread) => isUnread
+                ? Container(
+                    width: 7,
+                    height: 7,
+                    margin: const EdgeInsets.only(right: 6),
+                    decoration: const BoxDecoration(
+                      color: brand,
+                      shape: BoxShape.circle,
                     ),
-                  ),
-                  IconButton(
-                    tooltip: 'Đóng',
-                    onPressed: () => Navigator.pop(context),
-                    icon: const Icon(Icons.close),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 6),
-              Flexible(
-                child: SingleChildScrollView(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                  )
+                : const SizedBox.shrink();
+
+            return Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 16, 12, 10),
+                  child: Row(
                     children: [
-                      if (catalog != null && !catalog.acceptingOrders)
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 10),
-                          child: PurchasePanel(
-                            color: sakuraLight,
-                            padding: const EdgeInsets.all(12),
-                            child: Row(
-                              children: [
-                                const Icon(Icons.pause_circle_outline,
-                                    color: brand),
-                                const SizedBox(width: 10),
-                                Expanded(
-                                  child: Text(
-                                    catalog.pauseReason.isEmpty
-                                        ? 'Cửa hàng đang tạm ngưng nhận đơn mới.'
-                                        : 'Tạm ngưng nhận đơn: ${catalog.pauseReason}',
-                                    style: const TextStyle(fontSize: 13),
-                                  ),
-                                ),
-                              ],
-                            ),
+                      const Expanded(
+                        child: Text(
+                          'Thông báo cửa hàng',
+                          style: TextStyle(
+                            fontSize: 17.5,
+                            color: Color(0xff231c1e),
+                            fontWeight: FontWeight.w700,
                           ),
                         ),
-                      if (announcement.isNotEmpty)
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 10),
-                          child: PurchasePanel(
-                            color: sakuraLight,
-                            padding: const EdgeInsets.all(12),
-                            child: Row(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                const Icon(Icons.campaign_outlined,
-                                    color: brand),
-                                const SizedBox(width: 10),
-                                Expanded(
-                                  child: Text(
-                                    announcement,
-                                    style: const TextStyle(
-                                        fontSize: 13, height: 1.4),
-                                  ),
-                                ),
-                              ],
-                            ),
+                      ),
+                      if (unread > 0)
+                        TextButton(
+                          onPressed: shop.markAllNotificationsRead,
+                          style: TextButton.styleFrom(
+                            foregroundColor: brand,
+                            padding: const EdgeInsets.symmetric(horizontal: 8),
+                            minimumSize: Size.zero,
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          ),
+                          child: const Text(
+                            'Đọc tất cả',
+                            style: TextStyle(
+                                fontSize: 12.5, fontWeight: FontWeight.w600),
                           ),
                         ),
-                      for (final order in activeOrders)
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 10),
-                          child: PurchasePanel(
-                            color: Colors.white,
-                            padding: EdgeInsets.zero,
-                            child: ListTile(
-                              leading: const Icon(Icons.local_shipping_outlined,
-                                  color: brand),
-                              title: Text(orderStatus(order),
-                                  style: const TextStyle(
-                                      fontSize: 14,
-                                      fontWeight: FontWeight.w700)),
-                              subtitle: Text('Đơn ${orderId(order)}',
-                                  style: const TextStyle(fontSize: 12)),
-                              trailing: const Icon(Icons.chevron_right),
-                              onTap: () {
-                                Navigator.pop(context);
-                                Navigator.push<void>(
-                                  context,
-                                  MaterialPageRoute(
-                                    builder: (_) => OrderDetailPage(
-                                      shop: shop,
-                                      id: orderId(order),
-                                      initial: order,
-                                    ),
-                                  ),
-                                );
-                              },
-                            ),
-                          ),
-                        ),
-                      for (final promo in promos)
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 10),
-                          child: PurchasePanel(
-                            color: Colors.white,
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 12, vertical: 10),
-                            child: Row(
-                              children: [
-                                const Icon(Icons.local_offer_outlined,
-                                    color: brand, size: 20),
-                                const SizedBox(width: 10),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        str(promo['title']),
-                                        style: const TextStyle(
-                                          fontSize: 13.5,
-                                          fontWeight: FontWeight.w700,
-                                        ),
-                                      ),
-                                      Text(
-                                        'Mã ${str(promo['code'])}',
-                                        style: const TextStyle(
-                                            fontSize: 12, color: inkMuted),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                TextButton(
-                                  onPressed: shop.checkoutLocked ||
-                                          shop.coupon == str(promo['code'])
-                                      ? null
-                                      : () => shop.setCoupon(str(promo['code'])),
-                                  child: Text(shop.coupon == str(promo['code'])
-                                      ? 'Đã lưu'
-                                      : 'Lưu mã'),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      if (activeOrders.isEmpty &&
-                          announcement.isEmpty &&
-                          promos.isEmpty &&
-                          (catalog?.acceptingOrders ?? true))
-                        const PurchaseEmpty(
-                          'Chưa có thông báo mới',
-                          icon: Icons.notifications_none_rounded,
-                          message:
-                              'Đơn hàng đang xử lý và ưu đãi mới sẽ hiển thị tại đây.',
-                        ),
+                      IconButton(
+                        tooltip: 'Đóng',
+                        onPressed: () => Navigator.pop(context),
+                        icon: const Icon(Icons.close_rounded, size: 20),
+                      ),
                     ],
                   ),
                 ),
-              ),
-            ],
-          ),
+                const Divider(height: 1, color: Color(0xffece7e9)),
+                Flexible(
+                  child: isEmpty
+                      ? const Padding(
+                          padding: EdgeInsets.all(28),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(Icons.notifications_none_rounded,
+                                  size: 32, color: Color(0xff756b6e)),
+                              SizedBox(height: 10),
+                              Text(
+                                'Chưa có thông báo mới',
+                                style: TextStyle(
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w700,
+                                    color: Color(0xff231c1e)),
+                              ),
+                              SizedBox(height: 4),
+                              Text(
+                                'Đơn hàng đang xử lý, điểm thành viên và ưu đãi mới sẽ hiển thị tại đây.',
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                    fontSize: 13, color: Color(0xff756b6e)),
+                              ),
+                            ],
+                          ),
+                        )
+                      : SingleChildScrollView(
+                          padding: const EdgeInsets.only(bottom: 16),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              if (catalog != null && !catalog.acceptingOrders) ...[
+                                Builder(builder: (_) {
+                                  final nid = 'pause:${catalog.pauseReason}';
+                                  final isUnread =
+                                      !shop.readNotificationIds.contains(nid);
+                                  return ListTile(
+                                    onTap: () => shop.markNotificationRead(nid),
+                                    leading: const Icon(
+                                        Icons.pause_circle_outline,
+                                        color: brand),
+                                    title: Row(children: [
+                                      dot(isUnread),
+                                      const Expanded(
+                                        child: Text('Tạm ngưng nhận đơn',
+                                            style: TextStyle(
+                                                fontSize: 14,
+                                                fontWeight: FontWeight.w600)),
+                                      ),
+                                    ]),
+                                    subtitle: Text(
+                                      catalog.pauseReason.isEmpty
+                                          ? 'Cửa hàng đang tạm ngưng nhận đơn mới.'
+                                          : catalog.pauseReason,
+                                      style: const TextStyle(fontSize: 12.5),
+                                    ),
+                                  );
+                                }),
+                                const Divider(
+                                    height: 1,
+                                    indent: 56,
+                                    color: Color(0xffece7e9)),
+                              ],
+                              if (announcement.isNotEmpty) ...[
+                                Builder(builder: (_) {
+                                  final nid =
+                                      'announcement:${announcement.hashCode}';
+                                  final isUnread =
+                                      !shop.readNotificationIds.contains(nid);
+                                  return ListTile(
+                                    onTap: () => shop.markNotificationRead(nid),
+                                    leading: const Icon(Icons.campaign_outlined,
+                                        color: Color(0xff231c1e)),
+                                    title: Row(children: [
+                                      dot(isUnread),
+                                      const Expanded(
+                                        child: Text('Tin từ Konni Mart',
+                                            style: TextStyle(
+                                                fontSize: 14,
+                                                fontWeight: FontWeight.w600)),
+                                      ),
+                                    ]),
+                                    subtitle: Text(announcement,
+                                        style: const TextStyle(
+                                            fontSize: 12.5, height: 1.4)),
+                                  );
+                                }),
+                                const Divider(
+                                    height: 1,
+                                    indent: 56,
+                                    color: Color(0xffece7e9)),
+                              ],
+                              for (final order in activeOrders) ...[
+                                Builder(builder: (_) {
+                                  final st = str(
+                                      object(order['statuses'])['order'] ??
+                                          order['status']);
+                                  final ful = str(
+                                      object(order['statuses'])['fulfillment']);
+                                  final nid = 'order:${orderId(order)}:$st:$ful';
+                                  final isUnread =
+                                      !shop.readNotificationIds.contains(nid);
+                                  final needsConfirm =
+                                      st == 'awaiting_customer_confirmation';
+                                  return ListTile(
+                                    leading: Icon(
+                                      needsConfirm
+                                          ? Icons.warning_amber_rounded
+                                          : Icons.local_shipping_outlined,
+                                      color: needsConfirm
+                                          ? brand
+                                          : const Color(0xff231c1e),
+                                    ),
+                                    title: Row(children: [
+                                      dot(isUnread),
+                                      Expanded(
+                                        child: Text(
+                                          orderStatus(order),
+                                          style: TextStyle(
+                                            fontSize: 14,
+                                            fontWeight: FontWeight.w600,
+                                            color: needsConfirm
+                                                ? brand
+                                                : const Color(0xff231c1e),
+                                          ),
+                                        ),
+                                      ),
+                                    ]),
+                                    subtitle: Text(
+                                      'Đơn ${orderId(order)}${needsConfirm ? ' · Cần bạn xác nhận' : ''}',
+                                      style: const TextStyle(fontSize: 12),
+                                    ),
+                                    trailing: const Icon(
+                                        Icons.chevron_right_rounded,
+                                        size: 19),
+                                    onTap: () {
+                                      shop.markNotificationRead(nid);
+                                      Navigator.pop(context);
+                                      Navigator.push<void>(
+                                        context,
+                                        MaterialPageRoute(
+                                          builder: (_) => OrderDetailPage(
+                                            shop: shop,
+                                            id: orderId(order),
+                                            initial: order,
+                                          ),
+                                        ),
+                                      );
+                                    },
+                                  );
+                                }),
+                                const Divider(
+                                    height: 1,
+                                    indent: 56,
+                                    color: Color(0xffece7e9)),
+                              ],
+                              for (final entry in ledger) ...[
+                                Builder(builder: (_) {
+                                  final nid = 'loyalty:${str(entry['id'])}';
+                                  final isUnread =
+                                      !shop.readNotificationIds.contains(nid);
+                                  final delta = entry['pointsDelta'] is int
+                                      ? entry['pointsDelta'] as int
+                                      : (entry['points_delta'] is int
+                                          ? entry['points_delta'] as int
+                                          : 0);
+                                  return ListTile(
+                                    leading: const Icon(
+                                        Icons.workspace_premium_outlined,
+                                        color: brand),
+                                    title: Row(children: [
+                                      dot(isUnread),
+                                      Expanded(
+                                        child: Text(
+                                          '${delta >= 0 ? '+' : ''}$delta điểm thành viên',
+                                          style: const TextStyle(
+                                              fontSize: 14,
+                                              fontWeight: FontWeight.w600),
+                                        ),
+                                      ),
+                                    ]),
+                                    subtitle: Text(
+                                      str(entry['reason']).isEmpty
+                                          ? 'Biến động điểm Konni Member'
+                                          : str(entry['reason']),
+                                      style: const TextStyle(fontSize: 12),
+                                    ),
+                                    trailing: const Icon(
+                                        Icons.chevron_right_rounded,
+                                        size: 19),
+                                    onTap: () {
+                                      shop.markNotificationRead(nid);
+                                      Navigator.pop(context);
+                                      Navigator.push<void>(
+                                        context,
+                                        MaterialPageRoute(
+                                          builder: (_) =>
+                                              LoyaltyPage(shop: shop),
+                                        ),
+                                      );
+                                    },
+                                  );
+                                }),
+                                const Divider(
+                                    height: 1,
+                                    indent: 56,
+                                    color: Color(0xffece7e9)),
+                              ],
+                              for (final promo in promos) ...[
+                                Builder(builder: (_) {
+                                  final code = str(promo['code']);
+                                  final nid = 'promo:$code';
+                                  final isUnread =
+                                      !shop.readNotificationIds.contains(nid);
+                                  final saved = shop.coupon == code;
+                                  return ListTile(
+                                    leading: const Icon(
+                                        Icons.confirmation_number_outlined,
+                                        color: Color(0xff231c1e)),
+                                    title: Row(children: [
+                                      dot(isUnread),
+                                      Expanded(
+                                        child: Text(
+                                          str(promo['title']).isNotEmpty
+                                              ? str(promo['title'])
+                                              : str(promo['name']),
+                                          style: const TextStyle(
+                                              fontSize: 14,
+                                              fontWeight: FontWeight.w600),
+                                        ),
+                                      ),
+                                    ]),
+                                    subtitle: Text('Mã $code',
+                                        style: const TextStyle(fontSize: 12)),
+                                    trailing: TextButton(
+                                      onPressed: shop.checkoutLocked || saved
+                                          ? null
+                                          : () {
+                                              shop.markNotificationRead(nid);
+                                              shop.setCoupon(code);
+                                              showAppToast(
+                                                context,
+                                                message:
+                                                    'Đã lưu mã $code vào giỏ hàng',
+                                              );
+                                            },
+                                      style: TextButton.styleFrom(
+                                        foregroundColor: brand,
+                                      ),
+                                      child: Text(saved ? 'Đã lưu' : 'Lưu mã'),
+                                    ),
+                                  );
+                                }),
+                                const Divider(
+                                    height: 1,
+                                    indent: 56,
+                                    color: Color(0xffece7e9)),
+                              ],
+                            ],
+                          ),
+                        ),
+                ),
+              ],
+            );
+          },
         ),
       ),
     ),

@@ -196,6 +196,16 @@ class _CartPageState extends State<CartPage> {
     final freeAbove = shop.deliveryPreference?['free_ship_threshold_vnd'] ??
         shop.deliveryPreference?['free_shipping_threshold_vnd'] ??
         shop.deliveryPreference?['free_above_vnd'];
+    final freeThreshold = freeAbove is num && freeAbove > 0
+        ? freeAbove.toInt()
+        : null;
+    final freeRemaining =
+        freeThreshold == null ? null : (freeThreshold - subtotal).clamp(0, freeThreshold);
+    final freeProgress = freeThreshold == null
+        ? 0.0
+        : (subtotal / freeThreshold).clamp(0.0, 1.0);
+    final freeReached =
+        freeThreshold != null && subtotal >= freeThreshold && subtotal > 0;
     final recommendations = shop.catalog?.products
             .where((p) =>
                 p.purchasable && p.stock > 0 && !shop.cart.containsKey(p.id))
@@ -274,55 +284,114 @@ class _CartPageState extends State<CartPage> {
                 ] else ...[
                   Container(
                       margin: const EdgeInsets.only(bottom: 13),
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 13, vertical: 6),
+                      padding: const EdgeInsets.fromLTRB(13, 8, 13, 8),
                       decoration: BoxDecoration(
-                          color: const Color(0xfffdecf1),
-                          borderRadius: BorderRadius.circular(24)),
+                          color: freeReached
+                              ? const Color(0xffeaf8f1)
+                              : const Color(0xfffdecf1),
+                          borderRadius: BorderRadius.circular(16)),
                       child: InkWell(
                           onTap: () => showModalBottomSheet<void>(
                               context: context,
                               builder: (c) => SafeArea(
                                   child: Padding(
                                       padding: const EdgeInsets.all(24),
-                                      child: Text(freeAbove is int
+                                      child: Text(freeThreshold != null
                                           ? 'Miễn phí vận chuyển cho đơn từ ' +
-                                              vnd(freeAbove) +
+                                              vnd(freeThreshold) +
                                               '. Phí được kiểm tra theo địa chỉ khi thanh toán.'
                                           : 'Chọn địa chỉ khi thanh toán để kiểm tra phí và ưu đãi vận chuyển.')))),
-                          child: Row(children: [
-                            const Icon(Icons.local_shipping_outlined,
-                                size: 23, color: inkDark),
-                            const SizedBox(width: 8),
-                            Expanded(
-                                child: Text.rich(
-                                    TextSpan(children: [
-                                      const TextSpan(
-                                          text: 'Miễn phí vận chuyển',
-                                          style: TextStyle(
-                                              fontWeight: FontWeight.w700,
-                                              color: brand)),
-                                      TextSpan(
-                                          text: freeAbove is int
-                                              ? ' cho đơn từ '
-                                              : ' · Theo khu vực giao'),
-                                      if (freeAbove is int)
-                                        TextSpan(
-                                            text: vnd(freeAbove),
-                                            style: const TextStyle(
-                                                fontWeight: FontWeight.w700,
-                                                color: brand,
-                                                decoration:
-                                                    TextDecoration.underline))
-                                    ]),
-                                    style: const TextStyle(
-                                        fontSize: 12.2,
-                                        height: 1.3,
-                                        color: inkDark))),
-                            const SizedBox(width: 6),
-                            const Icon(Icons.chevron_right_rounded,
-                                size: 21, color: Color(0xffaaa0a4)),
-                          ]))),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Row(children: [
+                                Icon(
+                                    freeReached
+                                        ? Icons.check_circle_rounded
+                                        : Icons.local_shipping_outlined,
+                                    size: 21,
+                                    color: freeReached
+                                        ? const Color(0xff1f8a5b)
+                                        : inkDark),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                    child: Text.rich(
+                                        TextSpan(children: [
+                                          if (freeReached) ...[
+                                            const TextSpan(
+                                                text: 'Đã đạt ',
+                                                style: TextStyle(
+                                                    color: Color(0xff1f8a5b))),
+                                            const TextSpan(
+                                                text: 'Miễn phí vận chuyển',
+                                                style: TextStyle(
+                                                    fontWeight: FontWeight.w700,
+                                                    color: Color(0xff1f8a5b))),
+                                          ] else if (freeRemaining != null &&
+                                              freeRemaining > 0 &&
+                                              subtotal > 0) ...[
+                                            const TextSpan(text: 'Mua thêm '),
+                                            TextSpan(
+                                                text: vnd(freeRemaining),
+                                                style: const TextStyle(
+                                                    fontWeight: FontWeight.w700,
+                                                    color: brand)),
+                                            const TextSpan(
+                                                text: ' để được '),
+                                            const TextSpan(
+                                                text: 'Miễn phí vận chuyển',
+                                                style: TextStyle(
+                                                    fontWeight: FontWeight.w700,
+                                                    color: brand)),
+                                          ] else ...[
+                                            const TextSpan(
+                                                text: 'Miễn phí vận chuyển',
+                                                style: TextStyle(
+                                                    fontWeight: FontWeight.w700,
+                                                    color: brand)),
+                                            TextSpan(
+                                                text: freeThreshold != null
+                                                    ? ' cho đơn từ '
+                                                    : ' · Theo khu vực giao'),
+                                            if (freeThreshold != null)
+                                              TextSpan(
+                                                  text: vnd(freeThreshold),
+                                                  style: const TextStyle(
+                                                      fontWeight:
+                                                          FontWeight.w700,
+                                                      color: brand,
+                                                      decoration: TextDecoration
+                                                          .underline)),
+                                          ],
+                                        ]),
+                                        style: const TextStyle(
+                                            fontSize: 12.2,
+                                            height: 1.3,
+                                            color: inkDark))),
+                                const SizedBox(width: 6),
+                                const Icon(Icons.chevron_right_rounded,
+                                    size: 20, color: Color(0xffaaa0a4)),
+                              ]),
+                              if (freeThreshold != null) ...[
+                                const SizedBox(height: 6),
+                                ClipRRect(
+                                  borderRadius: BorderRadius.circular(99),
+                                  child: LinearProgressIndicator(
+                                    value: freeProgress,
+                                    minHeight: 4,
+                                    backgroundColor: freeReached
+                                        ? const Color(0xffc9ecd9)
+                                        : const Color(0xfff5d4de),
+                                    valueColor: AlwaysStoppedAnimation(
+                                      freeReached
+                                          ? const Color(0xff1f8a5b)
+                                          : brand,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ))),
                   if (!accepting || !available) ...[
                     PurchasePanel(
                       child: Text(
