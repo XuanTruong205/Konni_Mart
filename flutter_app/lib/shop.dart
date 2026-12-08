@@ -255,9 +255,73 @@ class Shop extends ChangeNotifier {
   }
 
   final Set<String> favorites = {};
+  final Set<String> outOfStockFavoriteIds = {};
+  final Set<String> backInStockFavoriteIds = {};
   final Set<String> uncheckedCartItems = {};
   final Set<String> readNotificationIds = {};
+  List<Json> notificationTickets = [];
+  List<Json> notificationReturns = [];
   String coupon = '';
+
+  List<Json> get reviewableCompletedOrders {
+    final out = <Json>[];
+    for (final order in recentOrders) {
+      if (out.length >= 3) break;
+      final st = str(object(order['statuses'])['order'] ?? order['status']);
+      final ful = str(object(order['statuses'])['fulfillment']);
+      if (st == 'completed' || ful == 'delivered') {
+        out.add(order);
+      }
+    }
+    return out;
+  }
+
+  List<Product> get backInStockFavorites => backInStockFavoriteIds
+      .map(product)
+      .whereType<Product>()
+      .where((p) => p.stock > 0 && favorites.contains(p.id))
+      .toList();
+
+  Future<void> refreshSupportNotifications() async {
+    if (restoring) return;
+    try {
+      await api.sessionFingerprint(create: false);
+      final data = await api.memberNotifications();
+      notificationTickets = rows(data['tickets']);
+      notificationReturns = rows(data['returns']);
+      notifyListeners();
+    } catch (_) {
+      // Optional enrichment: keep UI resilient if offline or session absent.
+    }
+  }
+
+  void _syncBackInStockFavorites() {
+    var changed = false;
+    for (final id in favorites) {
+      final item = product(id);
+      if (item == null) continue;
+      if (item.stock <= 0) {
+        if (outOfStockFavoriteIds.add(id)) changed = true;
+      } else if (outOfStockFavoriteIds.remove(id)) {
+        backInStockFavoriteIds.add(id);
+        changed = true;
+      }
+    }
+    if (changed) {
+      _preferences?.setStringList(
+          'konni.oos-favorites', outOfStockFavoriteIds.toList());
+      _preferences?.setStringList(
+          'konni.back-in-stock-favorites', backInStockFavoriteIds.toList());
+    }
+  }
+
+  Future<void> dismissBackInStock(String productId) async {
+    if (backInStockFavoriteIds.remove(productId)) {
+      await _preferences?.setStringList(
+          'konni.back-in-stock-favorites', backInStockFavoriteIds.toList());
+    }
+    await markNotificationRead('restock:$productId');
+  }
 
   List<String> currentNotificationIds() {
     final ids = <String>[];
@@ -277,6 +341,25 @@ class Shop extends ChangeNotifier {
       }
       final id = orderId(order);
       if (id.isNotEmpty) ids.add('order:$id:$st:$ful');
+    }
+    for (final order in reviewableCompletedOrders) {
+      final id = orderId(order);
+      if (id.isNotEmpty) ids.add('review:$id');
+    }
+    for (final item in backInStockFavorites) {
+      ids.add('restock:${item.id}');
+    }
+    for (final ticket in notificationTickets) {
+      final tid = str(ticket['id']);
+      if (tid.isNotEmpty) {
+        ids.add('ticket:$tid:${str(ticket['status'])}:${str(ticket['updatedAt'])}');
+      }
+    }
+    for (final ret in notificationReturns) {
+      final rid = str(ret['id']);
+      if (rid.isNotEmpty) {
+        ids.add('return:$rid:${str(ret['status'])}:${str(ret['updatedAt'])}');
+      }
     }
     final ledger = rows(memberLoyalty?['ledger']).take(3);
     for (final entry in ledger) {
@@ -373,6 +456,10 @@ class Shop extends ChangeNotifier {
           cartBaselines[entry.key] = object(entry.value);
       }
       favorites.addAll(_preferences?.getStringList('konni.favorites') ?? []);
+      outOfStockFavoriteIds.addAll(
+          _preferences?.getStringList('konni.oos-favorites') ?? []);
+      backInStockFavoriteIds.addAll(
+          _preferences?.getStringList('konni.back-in-stock-favorites') ?? []);
       readNotificationIds.addAll(
           _preferences?.getStringList('konni.read-notifications') ?? []);
       uncheckedCartItems.addAll(
@@ -462,6 +549,7 @@ class Shop extends ChangeNotifier {
         ..clear()
         ..addEntries(
             latest.products.map((product) => MapEntry(product.id, product)));
+      _syncBackInStockFavorites();
     } catch (cause) {
       error = cause.toString();
     } finally {
@@ -602,9 +690,20 @@ class Shop extends ChangeNotifier {
   }
 
   Future<bool> toggleFavorite(String id) async {
-    if (!favorites.add(id)) favorites.remove(id);
+    final added = favorites.add(id);
+    if (!added) {
+      favorites.remove(id);
+      outOfStockFavoriteIds.remove(id);
+      backInStockFavoriteIds.remove(id);
+    } else if ((product(id)?.stock ?? 1) <= 0) {
+      outOfStockFavoriteIds.add(id);
+    }
     notifyListeners();
     try {
+      await _preferences?.setStringList(
+          'konni.oos-favorites', outOfStockFavoriteIds.toList());
+      await _preferences?.setStringList(
+          'konni.back-in-stock-favorites', backInStockFavoriteIds.toList());
       return await _preferences?.setStringList(
               'konni.favorites', favorites.toList()) ??
           false;
@@ -890,12 +989,18 @@ class Shop extends ChangeNotifier {
     lastOrder = null;
     cart.clear();
     favorites.clear();
+    outOfStockFavoriteIds.clear();
+    backInStockFavoriteIds.clear();
     readNotificationIds.clear();
+    notificationTickets = [];
+    notificationReturns = [];
     uncheckedCartItems.clear();
     coupon = '';
     await _saveCart();
     await _preferences?.remove('konni.must-have');
     await _preferences?.remove('konni.favorites');
+    await _preferences?.remove('konni.oos-favorites');
+    await _preferences?.remove('konni.back-in-stock-favorites');
     await _preferences?.remove('konni.read-notifications');
     await _preferences?.remove('konni.coupon');
     notifyListeners();

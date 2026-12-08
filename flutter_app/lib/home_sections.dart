@@ -1437,6 +1437,7 @@ class StoreInfoCard extends StatelessWidget {
 }
 
 void showHomeNotificationsSheet(BuildContext context, Shop shop) {
+  unawaited(shop.refreshSupportNotifications());
   showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
@@ -1458,10 +1459,18 @@ void showHomeNotificationsSheet(BuildContext context, Shop shop) {
             final activeOrders = shop.recentOrders
                 .where((order) => !orderIsClosed(order))
                 .toList();
+            final reviewOrders = shop.reviewableCompletedOrders;
+            final restocked = shop.backInStockFavorites;
+            final tickets = shop.notificationTickets;
+            final returns = shop.notificationReturns;
             final promos = catalog?.promotions ?? const <Json>[];
             final ledger = rows(shop.memberLoyalty?['ledger']).take(3).toList();
             final unread = shop.unreadNotificationCount;
             final isEmpty = activeOrders.isEmpty &&
+                reviewOrders.isEmpty &&
+                restocked.isEmpty &&
+                tickets.isEmpty &&
+                returns.isEmpty &&
                 announcement.isEmpty &&
                 promos.isEmpty &&
                 ledger.isEmpty &&
@@ -1666,6 +1675,213 @@ void showHomeNotificationsSheet(BuildContext context, Shop shop) {
                                           builder: (_) => OrderDetailPage(
                                             shop: shop,
                                             id: orderId(order),
+                                            initial: order,
+                                          ),
+                                        ),
+                                      );
+                                    },
+                                  );
+                                }),
+                                const Divider(
+                                    height: 1,
+                                    indent: 56,
+                                    color: Color(0xffece7e9)),
+                              ],
+                              for (final ticket in tickets) ...[
+                                Builder(builder: (_) {
+                                  final tid = str(ticket['id']);
+                                  final oid = str(ticket['orderId']);
+                                  final nid =
+                                      'ticket:$tid:${str(ticket['status'])}:${str(ticket['updatedAt'])}';
+                                  final isUnread =
+                                      !shop.readNotificationIds.contains(nid);
+                                  final reply = str(ticket['latestStaffReply']);
+                                  return ListTile(
+                                    leading: const Icon(
+                                        Icons.support_agent_outlined,
+                                        color: brand),
+                                    title: Row(children: [
+                                      dot(isUnread),
+                                      Expanded(
+                                        child: Text(
+                                          reply.isNotEmpty
+                                              ? 'CSKH vừa phản hồi ($oid)'
+                                              : str(ticket['subject']).isNotEmpty
+                                                  ? str(ticket['subject'])
+                                                  : 'Hỗ trợ đơn $oid',
+                                          style: const TextStyle(
+                                              fontSize: 14,
+                                              fontWeight: FontWeight.w600),
+                                        ),
+                                      ),
+                                    ]),
+                                    subtitle: Text(
+                                      reply.isNotEmpty
+                                          ? reply
+                                          : 'Trạng thái: ${statusLabel(ticket['status'])}',
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(fontSize: 12),
+                                    ),
+                                    trailing: const Icon(
+                                        Icons.chevron_right_rounded,
+                                        size: 19),
+                                    onTap: () {
+                                      shop.markNotificationRead(nid);
+                                      Navigator.pop(context);
+                                      if (oid.isNotEmpty) {
+                                        Navigator.push<void>(
+                                          context,
+                                          MaterialPageRoute(
+                                            builder: (_) => OrderDetailPage(
+                                              shop: shop,
+                                              id: oid,
+                                            ),
+                                          ),
+                                        );
+                                      }
+                                    },
+                                  );
+                                }),
+                                const Divider(
+                                    height: 1,
+                                    indent: 56,
+                                    color: Color(0xffece7e9)),
+                              ],
+                              for (final ret in returns) ...[
+                                Builder(builder: (_) {
+                                  final rid = str(ret['id']);
+                                  final oid = str(ret['orderId']);
+                                  final st = str(ret['status']);
+                                  final nid =
+                                      'return:$rid:$st:${str(ret['updatedAt'])}';
+                                  final isUnread =
+                                      !shop.readNotificationIds.contains(nid);
+                                  final label = switch (st) {
+                                    'approved' => 'Đã duyệt đổi trả / hoàn tiền',
+                                    'completed' || 'refunded' => 'Đã hoàn tiền',
+                                    _ => statusLabel(st),
+                                  };
+                                  return ListTile(
+                                    leading: const Icon(
+                                        Icons.assignment_return_outlined,
+                                        color: brand),
+                                    title: Row(children: [
+                                      dot(isUnread),
+                                      Expanded(
+                                        child: Text(
+                                          'Đổi trả đơn $oid',
+                                          style: const TextStyle(
+                                              fontSize: 14,
+                                              fontWeight: FontWeight.w600),
+                                        ),
+                                      ),
+                                    ]),
+                                    subtitle: Text(label,
+                                        style: const TextStyle(fontSize: 12)),
+                                    trailing: const Icon(
+                                        Icons.chevron_right_rounded,
+                                        size: 19),
+                                    onTap: () {
+                                      shop.markNotificationRead(nid);
+                                      Navigator.pop(context);
+                                      if (oid.isNotEmpty) {
+                                        Navigator.push<void>(
+                                          context,
+                                          MaterialPageRoute(
+                                            builder: (_) => OrderDetailPage(
+                                              shop: shop,
+                                              id: oid,
+                                            ),
+                                          ),
+                                        );
+                                      }
+                                    },
+                                  );
+                                }),
+                                const Divider(
+                                    height: 1,
+                                    indent: 56,
+                                    color: Color(0xffece7e9)),
+                              ],
+                              for (final item in restocked) ...[
+                                Builder(builder: (_) {
+                                  final nid = 'restock:${item.id}';
+                                  final isUnread =
+                                      !shop.readNotificationIds.contains(nid);
+                                  return ListTile(
+                                    leading: const Icon(
+                                        Icons.inventory_2_outlined,
+                                        color: Color(0xff1f8a5b)),
+                                    title: Row(children: [
+                                      dot(isUnread),
+                                      Expanded(
+                                        child: Text(
+                                          '${item.name} đã có hàng lại',
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(
+                                              fontSize: 14,
+                                              fontWeight: FontWeight.w600),
+                                        ),
+                                      ),
+                                    ]),
+                                    subtitle: Text(
+                                      'Món bạn yêu thích vừa về kho · ${vnd(item.price)}',
+                                      style: const TextStyle(fontSize: 12),
+                                    ),
+                                    trailing: const Icon(
+                                        Icons.chevron_right_rounded,
+                                        size: 19),
+                                    onTap: () {
+                                      shop.dismissBackInStock(item.id);
+                                      Navigator.pop(context);
+                                      pushProduct(context, shop, item);
+                                    },
+                                  );
+                                }),
+                                const Divider(
+                                    height: 1,
+                                    indent: 56,
+                                    color: Color(0xffece7e9)),
+                              ],
+                              for (final order in reviewOrders) ...[
+                                Builder(builder: (_) {
+                                  final oid = orderId(order);
+                                  final nid = 'review:$oid';
+                                  final isUnread =
+                                      !shop.readNotificationIds.contains(nid);
+                                  return ListTile(
+                                    leading: const Icon(
+                                        Icons.star_outline_rounded,
+                                        color: Color(0xffd98a00)),
+                                    title: Row(children: [
+                                      dot(isUnread),
+                                      Expanded(
+                                        child: Text(
+                                          'Đánh giá đơn $oid',
+                                          style: const TextStyle(
+                                              fontSize: 14,
+                                              fontWeight: FontWeight.w600),
+                                        ),
+                                      ),
+                                    ]),
+                                    subtitle: const Text(
+                                      'Đơn đã hoàn tất · Chia sẻ cảm nhận về sản phẩm',
+                                      style: TextStyle(fontSize: 12),
+                                    ),
+                                    trailing: const Icon(
+                                        Icons.chevron_right_rounded,
+                                        size: 19),
+                                    onTap: () {
+                                      shop.markNotificationRead(nid);
+                                      Navigator.pop(context);
+                                      Navigator.push<void>(
+                                        context,
+                                        MaterialPageRoute(
+                                          builder: (_) => OrderDetailPage(
+                                            shop: shop,
+                                            id: oid,
                                             initial: order,
                                           ),
                                         ),

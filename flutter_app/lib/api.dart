@@ -373,6 +373,9 @@ class StoreApi {
       buyer: true,
     );
   }
+
+  Future<Json> memberNotifications() async =>
+      object(await request('/member/notifications', buyer: true));
 }
 
 class ProductSearchPage {
