@@ -30,6 +30,124 @@ class Shop extends ChangeNotifier {
   int _homeRevision = 0;
   bool _homeLoading = false;
 
+  Json? memberCustomer;
+  Json? memberLoyalty;
+  Json? memberOrdersSummary;
+  int memberAddressesCount = 0;
+  List<Json> memberAddresses = [];
+  bool memberLoading = false;
+  String? memberError;
+
+  bool get isMemberSignedIn => memberCustomer != null;
+
+  Future<void> refreshMember({bool includeAddresses = false}) async {
+    if (memberLoading || restoring) return;
+    memberLoading = true;
+    memberError = null;
+    notifyListeners();
+    try {
+      await api.sessionFingerprint(create: false);
+      final me = await api.memberMe();
+      if (me['authenticated'] == true) {
+        memberCustomer = object(me['customer']);
+        memberLoyalty = object(me['loyalty']);
+        memberOrdersSummary = object(me['ordersSummary']);
+        memberAddressesCount = me['addressesCount'] is int
+            ? me['addressesCount'] as int
+            : memberAddresses.length;
+        if (includeAddresses) {
+          memberAddresses = await api.memberAddresses();
+          memberAddressesCount = memberAddresses.length;
+        }
+      } else {
+        memberCustomer = null;
+        memberLoyalty = null;
+        memberOrdersSummary = null;
+        memberAddresses = [];
+        memberAddressesCount = 0;
+      }
+      memberError = null;
+    } on ApiError catch (err) {
+      if (err.code == 'ORDER_SESSION_UNAVAILABLE' ||
+          err.code == 'SESSION_REQUIRED' ||
+          err.code == 'SESSION_EXPIRED') {
+        memberCustomer = null;
+        memberLoyalty = null;
+        memberOrdersSummary = null;
+        memberAddresses = [];
+        memberAddressesCount = 0;
+        memberError = null;
+      } else {
+        memberError = err.message;
+      }
+    } catch (_) {
+      memberError = 'Chưa tải được thông tin thành viên.';
+    } finally {
+      memberLoading = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> applyMemberAuth(Json authData) async {
+    memberCustomer = object(authData['customer']);
+    memberLoyalty = object(authData['loyalty']);
+    memberError = null;
+    notifyListeners();
+    await Future.wait([
+      refreshHomeContext(),
+      refreshMember(includeAddresses: true),
+    ]);
+  }
+
+  Future<void> refreshMemberAddresses() async {
+    if (!isMemberSignedIn) {
+      memberAddresses = [];
+      memberAddressesCount = 0;
+      notifyListeners();
+      return;
+    }
+    memberAddresses = await api.memberAddresses();
+    memberAddressesCount = memberAddresses.length;
+    notifyListeners();
+  }
+
+  Future<Json> saveMemberAddress(Json payload, {String? id}) async {
+    final saved = id == null
+        ? await api.createMemberAddress(payload)
+        : await api.updateMemberAddress(id, payload);
+    await refreshMemberAddresses();
+    return saved;
+  }
+
+  Future<void> deleteMemberAddress(String id) async {
+    await api.deleteMemberAddress(id);
+    await refreshMemberAddresses();
+  }
+
+  Future<void> updateMemberProfile({
+    String? fullName,
+    String? defaultOosAction,
+  }) async {
+    final res = await api.updateMemberProfile(
+      fullName: fullName,
+      defaultOosAction: defaultOosAction,
+    );
+    memberCustomer = object(res['customer']);
+    notifyListeners();
+  }
+
+  Future<void> logoutMember() async {
+    await api.logoutMember();
+    memberCustomer = null;
+    memberLoyalty = null;
+    memberOrdersSummary = null;
+    memberAddresses = [];
+    memberAddressesCount = 0;
+    memberError = null;
+    notifyListeners();
+    await refreshHomeContext();
+  }
+
   Json? get deliveryPreference {
     final preference = _deliveryPreference;
     final current = catalog;
@@ -703,6 +821,12 @@ class Shop extends ChangeNotifier {
     await api.resetSession();
     recentOrders = [];
     homeHistoryError = null;
+    memberCustomer = null;
+    memberLoyalty = null;
+    memberOrdersSummary = null;
+    memberAddresses = [];
+    memberAddressesCount = 0;
+    memberError = null;
     _deliveryPreference = null;
     lastSearchQuery = '';
     await _preferences?.remove(_deliveryPreferenceKey);

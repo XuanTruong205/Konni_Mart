@@ -67,11 +67,13 @@ class StoreApi {
   final FlutterSecureStorage storage;
   String get _sessionKey => 'konni.buyer.session.${Uri.parse(base).authority}';
   String? _token;
-  String? get currentSessionFingerprint => _token == null ? null : sha256.convert(utf8.encode(_token!)).toString();
+  String? get currentSessionFingerprint =>
+      _token == null ? null : sha256.convert(utf8.encode(_token!)).toString();
   Future<void>? _bootstrap;
 
   Future<dynamic> request(
     String path, {
+    String? method,
     Json? body,
     Map<String, String>? query,
     String? key,
@@ -81,6 +83,7 @@ class StoreApi {
     final url =
         Uri.parse('${base.replaceFirst(RegExp(r'/+$'), '')}/api/v1$path')
             .replace(queryParameters: query);
+    final verb = (method ?? (body == null ? 'GET' : 'POST')).toUpperCase();
     final headers = {
       'Accept': 'application/json',
       'X-Contract-Version': '1',
@@ -90,10 +93,16 @@ class StoreApi {
     };
     final http.Response response;
     try {
-      response = await (body == null
-              ? client.get(url, headers: headers)
-              : client.post(url, headers: headers, body: jsonEncode(body)))
-          .timeout(const Duration(seconds: 18));
+      final Future<http.Response> call = switch (verb) {
+        'POST' => client.post(url,
+            headers: headers, body: body == null ? null : jsonEncode(body)),
+        'PATCH' => client.patch(url,
+            headers: headers, body: body == null ? null : jsonEncode(body)),
+        'DELETE' => client.delete(url,
+            headers: headers, body: body == null ? null : jsonEncode(body)),
+        _ => client.get(url, headers: headers),
+      };
+      response = await call.timeout(const Duration(seconds: 18));
     } on TimeoutException {
       throw const ApiError('Máy chủ phản hồi chậm. Vui lòng thử lại.',
           code: 'TIMEOUT');
@@ -254,7 +263,8 @@ class StoreApi {
         .toList();
     final hasMore = result['hasMore'] == true;
     final next = result['nextOffset'];
-    final total = result['total'] is int ? result['total'] as int : items.length;
+    final total =
+        result['total'] is int ? result['total'] as int : items.length;
     return CatalogBrowsePage(
       items: items,
       total: total,
@@ -266,7 +276,8 @@ class StoreApi {
   Future<List<Json>> orders() async {
     final result = await request('/orders', buyer: true);
     return rows(result is List ? result : object(result)['orders'])
-        .where((order) => orderId(order).isNotEmpty && !orderId(order).startsWith('LOCAL-'))
+        .where((order) =>
+            orderId(order).isNotEmpty && !orderId(order).startsWith('LOCAL-'))
         .toList();
   }
 
@@ -281,6 +292,86 @@ class StoreApi {
     final result =
         object(await request('/orders', body: payload, key: key, buyer: true));
     return object(result['order'] ?? result);
+  }
+
+  Future<Json> requestPhoneOtp(String phone) async => object(await request(
+        '/auth/phone/request-otp',
+        method: 'POST',
+        body: {'phone': phone},
+        buyer: true,
+      ));
+
+  Future<Json> verifyPhoneOtp({
+    required String phone,
+    required String otp,
+    String? fullName,
+    bool claimGuestOrders = true,
+  }) async =>
+      object(await request(
+        '/auth/phone/verify-otp',
+        method: 'POST',
+        body: {
+          'phone': phone,
+          'otp': otp,
+          if (fullName != null && fullName.trim().isNotEmpty)
+            'fullName': fullName.trim(),
+          'claimGuestOrders': claimGuestOrders,
+        },
+        buyer: true,
+      ));
+
+  Future<void> logoutMember() async {
+    await request('/auth/logout', method: 'POST', body: const {}, buyer: true);
+  }
+
+  Future<Json> memberMe() async =>
+      object(await request('/member/me', buyer: true));
+
+  Future<Json> updateMemberProfile({
+    String? fullName,
+    String? defaultOosAction,
+  }) async =>
+      object(await request(
+        '/member/profile',
+        method: 'PATCH',
+        body: {
+          if (fullName != null) 'fullName': fullName,
+          if (defaultOosAction != null) 'defaultOosAction': defaultOosAction,
+        },
+        buyer: true,
+      ));
+
+  Future<List<Json>> memberAddresses() async {
+    final result = object(await request('/member/addresses', buyer: true));
+    return rows(result['addresses']);
+  }
+
+  Future<Json> createMemberAddress(Json payload) async {
+    final result = object(await request(
+      '/member/addresses',
+      method: 'POST',
+      body: payload,
+      buyer: true,
+    ));
+    return object(result['address']);
+  }
+
+  Future<Json> updateMemberAddress(String id, Json payload) async {
+    final result = object(await request(
+      '/member/addresses/${Uri.encodeComponent(id)}',
+      method: 'PATCH',
+      body: payload,
+      buyer: true,
+    ));
+    return object(result['address']);
+  }
+
+  Future<void> deleteMemberAddress(String id) async {
+    await request(
+      '/member/addresses/${Uri.encodeComponent(id)}',
+      method: 'DELETE',
+      buyer: true,
+    );
   }
 }
 
@@ -398,7 +489,12 @@ class Product {
     );
   }
   final String id, name, categoryId, unit, image, description, origin;
-  final int price, originalPrice, stock, pricePerKg, estimatedGrams, ratingCount;
+  final int price,
+      originalPrice,
+      stock,
+      pricePerKg,
+      estimatedGrams,
+      ratingCount;
   final double ratingAvg;
   final bool byWeight, purchasable;
   final String brand,
