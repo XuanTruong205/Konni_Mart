@@ -236,6 +236,8 @@ void main() {
     expect(find.text('Thành viên · 50 điểm'), findsWidgets);
 
     // Open Loyalty page and confirm points ledger
+    await tester.ensureVisible(find.byKey(const Key('account-loyalty-tile')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('account-loyalty-tile')));
     await tester.pumpAndSettle();
     expect(find.text('50 điểm'), findsOneWidget);
@@ -243,6 +245,8 @@ void main() {
 
     // Navigate back and open Address Book
     await tester.pageBack();
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const Key('account-addresses-tile')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('account-addresses-tile')));
     await tester.pumpAndSettle();

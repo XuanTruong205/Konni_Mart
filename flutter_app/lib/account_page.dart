@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 
 import 'api.dart';
 import 'catalog.dart' show FavoritesPage;
+import 'gamification_widgets.dart';
 import 'member_screens.dart';
 import 'orders.dart' show OrderDetailPage;
 import 'purchase_ui.dart';
@@ -263,10 +264,53 @@ class _AccountPageState extends State<AccountPage> {
                       promoCount: promoCount,
                       favCount: favCount,
                     ),
+                    if (signedIn) ...[
+                      const SizedBox(height: 8),
+                      MemberTierProgressSection(
+                        shop: shop,
+                        onTapCard: () => Navigator.push<void>(
+                          context,
+                          MaterialPageRoute(
+                              builder: (_) => LoyaltyPage(shop: shop)),
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 8),
+                    DailyCheckinSection(shop: shop),
                     const SizedBox(height: 8),
                     _orderStatusSection(context, counts),
                     const SizedBox(height: 8),
                     _flatSection([
+                      _rowTile(
+                        key: const Key('account-member-card-tile'),
+                        icon: Icons.qr_code_2_rounded,
+                        title: 'Thẻ thành viên quét tại cửa hàng',
+                        value: signedIn
+                            ? (str(customer['memberCode']).isNotEmpty
+                                ? str(customer['memberCode'])
+                                : 'Mở mã vạch')
+                            : 'Đăng nhập',
+                        valueColor: brand,
+                        onTap: () => showMemberBarcodeSheet(context, shop),
+                      ),
+                      _rowTile(
+                        key: const Key('account-referral-tile'),
+                        icon: Icons.card_giftcard_outlined,
+                        title: 'Giới thiệu bạn bè nhận quà',
+                        value: '+30K / lượt',
+                        valueColor: const Color(0xff16794f),
+                        onTap: () {
+                          if (!signedIn) {
+                            showPhoneAuthSheet(context, shop);
+                            return;
+                          }
+                          Navigator.push<void>(
+                            context,
+                            MaterialPageRoute(
+                                builder: (_) => ReferralPage(shop: shop)),
+                          );
+                        },
+                      ),
                       _rowTile(
                         key: const Key('account-loyalty-tile'),
                         icon: Icons.workspace_premium_outlined,

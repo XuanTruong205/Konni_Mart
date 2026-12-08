@@ -32,6 +32,7 @@ class Shop extends ChangeNotifier {
 
   Json? memberCustomer;
   Json? memberLoyalty;
+  Json? memberGamification;
   Json? memberOrdersSummary;
   int memberAddressesCount = 0;
   List<Json> memberAddresses = [];
@@ -51,6 +52,8 @@ class Shop extends ChangeNotifier {
       if (me['authenticated'] == true) {
         memberCustomer = object(me['customer']);
         memberLoyalty = object(me['loyalty']);
+        memberGamification =
+            me['gamification'] is Map ? object(me['gamification']) : null;
         memberOrdersSummary = object(me['ordersSummary']);
         memberAddressesCount = me['addressesCount'] is int
             ? me['addressesCount'] as int
@@ -62,6 +65,7 @@ class Shop extends ChangeNotifier {
       } else {
         memberCustomer = null;
         memberLoyalty = null;
+        memberGamification = null;
         memberOrdersSummary = null;
         memberAddresses = [];
         memberAddressesCount = 0;
@@ -73,6 +77,7 @@ class Shop extends ChangeNotifier {
           err.code == 'SESSION_EXPIRED') {
         memberCustomer = null;
         memberLoyalty = null;
+        memberGamification = null;
         memberOrdersSummary = null;
         memberAddresses = [];
         memberAddressesCount = 0;
@@ -136,10 +141,33 @@ class Shop extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<Json> claimDailyCheckin() async {
+    final res = object(
+        await api.request('/member/checkin', buyer: true, body: const {}));
+    if (res['loyalty'] is Map) memberLoyalty = object(res['loyalty']);
+    if (res['gamification'] is Map) {
+      memberGamification = object(res['gamification']);
+    }
+    notifyListeners();
+    return res;
+  }
+
+  Future<Json> applyReferralCode(String code) async {
+    final res = object(await api.request('/member/referral/apply',
+        buyer: true, body: {'code': code.trim().toUpperCase()}));
+    if (res['loyalty'] is Map) memberLoyalty = object(res['loyalty']);
+    if (res['gamification'] is Map) {
+      memberGamification = object(res['gamification']);
+    }
+    notifyListeners();
+    return res;
+  }
+
   Future<void> logoutMember() async {
     await api.logoutMember();
     memberCustomer = null;
     memberLoyalty = null;
+    memberGamification = null;
     memberOrdersSummary = null;
     memberAddresses = [];
     memberAddressesCount = 0;
