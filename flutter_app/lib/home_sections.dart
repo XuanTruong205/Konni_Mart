@@ -798,21 +798,45 @@ class _FlashCountdown extends StatefulWidget {
 class _FlashCountdownState extends State<_FlashCountdown> {
   Timer? _timer;
   late Duration _remaining;
+  late String _slotLabel;
 
-  Duration _computeRemaining() {
+  (String, Duration) _computeSlot() {
     final now = DateTime.now();
+    final slot1Start = DateTime(now.year, now.month, now.day, 11, 0, 0);
+    final slot1End = DateTime(now.year, now.month, now.day, 13, 0, 0);
+    final slot2Start = DateTime(now.year, now.month, now.day, 20, 0, 0);
+    final slot2End = DateTime(now.year, now.month, now.day, 22, 0, 0);
     final endOfDay = DateTime(now.year, now.month, now.day, 23, 59, 59);
+
+    if (!now.isBefore(slot1Start) && now.isBefore(slot1End)) {
+      return ('11h–13h', slot1End.difference(now));
+    }
+    if (!now.isBefore(slot2Start) && now.isBefore(slot2End)) {
+      return ('20h–22h', slot2End.difference(now));
+    }
+    if (now.isBefore(slot1Start)) {
+      return ('Khung 11h', slot1Start.difference(now));
+    }
+    if (now.isBefore(slot2Start)) {
+      return ('Khung 20h', slot2Start.difference(now));
+    }
     final diff = endOfDay.difference(now);
-    return diff.isNegative ? Duration.zero : diff;
+    return ('Kết thúc', diff.isNegative ? Duration.zero : diff);
   }
 
   @override
   void initState() {
     super.initState();
-    _remaining = _computeRemaining();
+    final slot = _computeSlot();
+    _slotLabel = slot.$1;
+    _remaining = slot.$2;
     _timer = Timer.periodic(const Duration(seconds: 1), (_) {
       if (!mounted) return;
-      setState(() => _remaining = _computeRemaining());
+      final next = _computeSlot();
+      setState(() {
+        _slotLabel = next.$1;
+        _remaining = next.$2;
+      });
     });
   }
 
@@ -825,7 +849,7 @@ class _FlashCountdownState extends State<_FlashCountdown> {
   Widget _digitBox(String value) => Container(
         padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
         decoration: BoxDecoration(
-          color: brand,
+          color: const Color(0xff231c1e),
           borderRadius: BorderRadius.circular(5),
         ),
         child: Text(
@@ -848,18 +872,34 @@ class _FlashCountdownState extends State<_FlashCountdown> {
       spacing: 2,
       runSpacing: 2,
       children: [
-        const Text(
-          'Còn ',
-          style: TextStyle(fontSize: 10.5, color: inkMuted),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
+          margin: const EdgeInsets.only(right: 2),
+          decoration: BoxDecoration(
+            color: brand.withValues(alpha: .1),
+            borderRadius: BorderRadius.circular(4),
+          ),
+          child: Text(
+            _slotLabel,
+            style: const TextStyle(
+              fontSize: 10,
+              color: brand,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
         ),
         _digitBox(hours),
         const Text(':',
             style: TextStyle(
-                color: brand, fontSize: 10.5, fontWeight: FontWeight.w800)),
+                color: Color(0xff231c1e),
+                fontSize: 10.5,
+                fontWeight: FontWeight.w800)),
         _digitBox(mins),
         const Text(':',
             style: TextStyle(
-                color: brand, fontSize: 10.5, fontWeight: FontWeight.w800)),
+                color: Color(0xff231c1e),
+                fontSize: 10.5,
+                fontWeight: FontWeight.w800)),
         _digitBox(secs),
       ],
     );
@@ -877,7 +917,14 @@ class _FlashSaleCard extends StatelessWidget {
         ? ((1 - product.price / product.originalPrice) * 100).floor()
         : 0;
     final favorite = shop.favorites.contains(product.id);
-    final stockFill = (product.stock / 30).clamp(0.15, 1.0);
+    final soldCount = (product.ratingCount > 0
+            ? product.ratingCount * 3
+            : (product.id.codeUnits.fold<int>(0, (a, b) => a + b) % 14) + 7)
+        .clamp(4, 36);
+    final totalQuota = soldCount + product.stock;
+    final soldRatio =
+        totalQuota > 0 ? (soldCount / totalQuota).clamp(0.22, 0.92) : 0.5;
+    final almostGone = product.stock <= 5;
 
     return Material(
       color: Colors.white,
@@ -996,22 +1043,54 @@ class _FlashSaleCard extends StatelessWidget {
                         ),
                     ],
                   ),
-                  const SizedBox(height: 4),
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(6),
-                    child: LinearProgressIndicator(
-                      value: stockFill,
-                      minHeight: 4,
-                      backgroundColor: blush,
-                      valueColor: const AlwaysStoppedAnimation<Color>(brand),
+                  const SizedBox(height: 5),
+                  SizedBox(
+                    height: 15,
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(99),
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          const ColoredBox(color: Color(0xfffbe3e8)),
+                          FractionallySizedBox(
+                            alignment: Alignment.centerLeft,
+                            widthFactor: soldRatio,
+                            child: const DecoratedBox(
+                              decoration: BoxDecoration(
+                                gradient: LinearGradient(
+                                  colors: [Color(0xffe11d48), brand],
+                                ),
+                              ),
+                            ),
+                          ),
+                          Center(
+                            child: Padding(
+                              padding:
+                                  const EdgeInsets.symmetric(horizontal: 5),
+                              child: Text(
+                                almostGone
+                                    ? 'Sắp hết · Đã bán $soldCount/$totalQuota'
+                                    : 'Đã bán $soldCount/$totalQuota',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 9.5,
+                                  height: 1.1,
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.w800,
+                                  shadows: [
+                                    Shadow(
+                                      color: Color(0x55000000),
+                                      blurRadius: 2,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    'Còn ${product.stock} ${product.unit.isNotEmpty ? product.unit : 'sp'}',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 10.5, color: inkMuted),
                   ),
                   const Spacer(),
                   QuantityControl(shop: shop, product: product),

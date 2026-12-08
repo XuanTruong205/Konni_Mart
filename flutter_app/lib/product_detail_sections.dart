@@ -884,7 +884,9 @@ class ProductDescriptionCard extends StatelessWidget {
   }
 }
 
-class ProductReviewsCard extends StatelessWidget {
+enum _ReviewFilter { all, withPhotos, freshDate }
+
+class ProductReviewsCard extends StatefulWidget {
   const ProductReviewsCard({
     super.key,
     required this.item,
@@ -897,7 +899,102 @@ class ProductReviewsCard extends StatelessWidget {
   final VoidCallback onRetry;
 
   @override
+  State<ProductReviewsCard> createState() => _ProductReviewsCardState();
+}
+
+class _ProductReviewsCardState extends State<ProductReviewsCard> {
+  _ReviewFilter _filter = _ReviewFilter.all;
+
+  List<String> _extractImages(Json review) {
+    final rawImages = review['images'] ?? review['image_urls'];
+    if (rawImages is! List) return const <String>[];
+    return rawImages
+        .map((e) => productImageUrl(e, null))
+        .where((u) => u.isNotEmpty)
+        .take(4)
+        .toList();
+  }
+
+  bool _isFreshDate(Json review) {
+    if (review['fresh_date_verified'] == true ||
+        review['freshDateVerified'] == true) {
+      return true;
+    }
+    final comment = str(review['comment']).toLowerCase();
+    return RegExp(
+      r'date\s*mới|hạn\s*(sử\s*dụng|dùng)\s*(mới|xa|dài)|hsd\s*(mới|xa)',
+    ).hasMatch(comment);
+  }
+
+  void _openPhotoViewer(BuildContext context, List<String> images, int initial) {
+    showDialog<void>(
+      context: context,
+      barrierColor: Colors.black87,
+      builder: (ctx) => Dialog.fullscreen(
+        backgroundColor: Colors.black,
+        child: Stack(
+          children: [
+            PageView.builder(
+              controller: PageController(initialPage: initial),
+              itemCount: images.length,
+              itemBuilder: (_, idx) => InteractiveViewer(
+                minScale: 1,
+                maxScale: 4,
+                child: Center(
+                  child: ProductImage(src: images[idx], fit: BoxFit.contain),
+                ),
+              ),
+            ),
+            Positioned(
+              top: 12,
+              right: 12,
+              child: SafeArea(
+                child: IconButton(
+                  tooltip: 'Đóng ảnh',
+                  style: IconButton.styleFrom(
+                    backgroundColor: Colors.black54,
+                    foregroundColor: Colors.white,
+                  ),
+                  onPressed: () => Navigator.pop(ctx),
+                  icon: const Icon(Icons.close_rounded),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _filterChip(_ReviewFilter value, String label) {
+    final active = _filter == value;
+    return InkWell(
+      onTap: () => setState(() => _filter = value),
+      borderRadius: BorderRadius.circular(99),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+        decoration: BoxDecoration(
+          color: active ? const Color(0xfffff0f3) : const Color(0xfff7f5f6),
+          borderRadius: BorderRadius.circular(99),
+          border: Border.all(
+            color: active ? brand : const Color(0xffe6dfe1),
+          ),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            fontSize: 12,
+            fontWeight: active ? FontWeight.w700 : FontWeight.w500,
+            color: active ? brand : inkDark,
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final item = widget.item;
     return DetailSectionCard(
       'Đánh giá',
       icon: Icons.star_outline_rounded,
@@ -927,7 +1024,7 @@ class ProductReviewsCard extends StatelessWidget {
             )
           : null,
       child: FutureBuilder<ReviewResult>(
-        future: future,
+        future: widget.future,
         builder: (context, snapshot) {
           if (snapshot.connectionState != ConnectionState.done) {
             return const Padding(
@@ -943,7 +1040,7 @@ class ProductReviewsCard extends StatelessWidget {
                     style: TextStyle(fontSize: 14, color: inkDark)),
                 const SizedBox(height: 6),
                 OutlinedButton.icon(
-                  onPressed: onRetry,
+                  onPressed: widget.onRetry,
                   icon: const Icon(Icons.refresh_rounded, size: 16),
                   label: const Text('Tải lại đánh giá'),
                 ),
@@ -973,13 +1070,54 @@ class ProductReviewsCard extends StatelessWidget {
               ),
             );
           }
+
+          final withPhotosCount =
+              entries.where((r) => _extractImages(r).isNotEmpty).length;
+          final freshDateCount = entries.where(_isFreshDate).length;
+          final filtered = entries.where((r) {
+            if (_filter == _ReviewFilter.withPhotos) {
+              return _extractImages(r).isNotEmpty;
+            }
+            if (_filter == _ReviewFilter.freshDate) {
+              return _isFreshDate(r);
+            }
+            return true;
+          }).toList();
+
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              for (var i = 0; i < entries.length; i++) ...[
-                if (i > 0) const Divider(height: 20, color: sakuraBorder),
-                _reviewItem(entries[i]),
-              ],
+              Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                children: [
+                  _filterChip(_ReviewFilter.all, 'Tất cả (${entries.length})'),
+                  _filterChip(_ReviewFilter.withPhotos,
+                      'Có hình ảnh ($withPhotosCount)'),
+                  _filterChip(_ReviewFilter.freshDate,
+                      'Hạn sử dụng mới ($freshDateCount)'),
+                ],
+              ),
+              const SizedBox(height: 12),
+              if (filtered.isEmpty)
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
+                  decoration: BoxDecoration(
+                    color: const Color(0xfffaf8f9),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: const Color(0xffece7e9)),
+                  ),
+                  child: const Text(
+                    'Chưa có đánh giá phù hợp bộ lọc này.',
+                    style: TextStyle(fontSize: 13, color: inkMuted),
+                  ),
+                )
+              else
+                for (var i = 0; i < filtered.length; i++) ...[
+                  if (i > 0) const Divider(height: 20, color: sakuraBorder),
+                  _reviewItem(context, filtered[i]),
+                ],
             ],
           );
         },
@@ -987,19 +1125,17 @@ class ProductReviewsCard extends StatelessWidget {
     );
   }
 
-  Widget _reviewItem(Json review) {
+  Widget _reviewItem(BuildContext context, Json review) {
     final rawName = str(review['displayName'] ?? review['display_name']).trim();
     final name = rawName.isEmpty ? 'Khách hàng' : rawName;
     final rating = integer(review['rating']);
     final comment = str(review['comment']).trim();
-    final rawImages = review['images'] ?? review['image_urls'];
-    final reviewImages = rawImages is List
-        ? rawImages
-            .map((e) => productImageUrl(e, null))
-            .where((u) => u.isNotEmpty)
-            .take(4)
-            .toList()
-        : const <String>[];
+    final staffReply =
+        str(review['staffReply'] ?? review['staff_reply']).trim();
+    final variantLabel =
+        str(review['variantLabel'] ?? review['variant_label']).trim();
+    final freshDate = _isFreshDate(review);
+    final reviewImages = _extractImages(review);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1018,12 +1154,27 @@ class ProductReviewsCard extends StatelessWidget {
             ),
             const SizedBox(width: 10),
             Expanded(
-              child: Text(
-                name,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                    fontSize: 14, fontWeight: FontWeight.w700, color: inkDark),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w700,
+                        color: inkDark),
+                  ),
+                  const Text(
+                    'Đã mua tại Konni Mart',
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: Color(0xff16794f),
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
               ),
             ),
             if (rating >= 1 && rating <= 5)
@@ -1052,6 +1203,54 @@ class ProductReviewsCard extends StatelessWidget {
               ),
           ],
         ),
+        if (freshDate || variantLabel.isNotEmpty) ...[
+          const SizedBox(height: 6),
+          Wrap(
+            spacing: 6,
+            runSpacing: 4,
+            children: [
+              if (freshDate)
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                  decoration: BoxDecoration(
+                    color: const Color(0xffeef9f3),
+                    borderRadius: BorderRadius.circular(5),
+                    border: Border.all(color: const Color(0xffb8e6cd)),
+                  ),
+                  child: const Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.verified_outlined,
+                          size: 12, color: Color(0xff16794f)),
+                      SizedBox(width: 3),
+                      Text(
+                        'Date mới',
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          color: Color(0xff16794f),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              if (variantLabel.isNotEmpty)
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                  decoration: BoxDecoration(
+                    color: const Color(0xfff7f5f6),
+                    borderRadius: BorderRadius.circular(5),
+                  ),
+                  child: Text(
+                    'Phân loại: $variantLabel',
+                    style: const TextStyle(fontSize: 11, color: inkMuted),
+                  ),
+                ),
+            ],
+          ),
+        ],
         if (comment.isNotEmpty) ...[
           const SizedBox(height: 8),
           Text(
@@ -1065,16 +1264,52 @@ class ProductReviewsCard extends StatelessWidget {
             spacing: 8,
             runSpacing: 8,
             children: [
-              for (final src in reviewImages)
-                ClipRRect(
+              for (var idx = 0; idx < reviewImages.length; idx++)
+                InkWell(
+                  onTap: () => _openPhotoViewer(context, reviewImages, idx),
                   borderRadius: BorderRadius.circular(8),
-                  child: SizedBox(
-                    width: 60,
-                    height: 60,
-                    child: ProductImage(src: src, fit: BoxFit.cover),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(8),
+                    child: SizedBox(
+                      width: 64,
+                      height: 64,
+                      child: ProductImage(
+                          src: reviewImages[idx], fit: BoxFit.cover),
+                    ),
                   ),
                 ),
             ],
+          ),
+        ],
+        if (staffReply.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
+            decoration: BoxDecoration(
+              color: const Color(0xfffaf8f9),
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(color: const Color(0xffece7e9)),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Phản hồi từ Konni Mart Cam Ranh',
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w700,
+                    color: brand,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  staffReply,
+                  style: const TextStyle(
+                      fontSize: 13, height: 1.45, color: inkDark),
+                ),
+              ],
+            ),
           ),
         ],
       ],

@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 
 import 'api.dart';
 import 'catalog.dart' show ProductImage;
+import 'growth_widgets.dart';
 import 'orders.dart';
 import 'purchase_ui.dart';
 import 'shop.dart';
@@ -192,12 +193,32 @@ class _CheckoutPageState extends State<CheckoutPage> {
       _enteredAddress.length >= 10 &&
       _enteredAddress.length <= 300;
 
+  bool _autoAppliedPromo = false;
+
   @override
   void initState() {
     super.initState();
     _lastContext = _context;
     shop.addListener(_onShopChanged);
-    if (widget.buyNow == null) promo.text = shop.coupon;
+    if (widget.buyNow == null) {
+      final bestSaved =
+          shop.bestVoucherFor(estimatedSubtotal, savedOnly: true);
+      final bestCode = str(bestSaved?['code']).trim().toUpperCase();
+      if (bestCode.isNotEmpty) {
+        promo.text = bestCode;
+        _autoAppliedPromo = true;
+      } else {
+        promo.text = shop.coupon;
+      }
+    } else if (shop.savedVoucherCodes.isNotEmpty) {
+      final bestSaved =
+          shop.bestVoucherFor(estimatedSubtotal, savedOnly: true);
+      final bestCode = str(bestSaved?['code']).trim().toUpperCase();
+      if (bestCode.isNotEmpty) {
+        promo.text = bestCode;
+        _autoAppliedPromo = true;
+      }
+    }
     final draft = shop.checkoutDraft;
     if (draft != null) {
       remember = draft['remember'] == true;
@@ -1449,13 +1470,62 @@ class _CheckoutPageState extends State<CheckoutPage> {
         tilePadding: EdgeInsets.zero,
         visualDensity: VisualDensity.compact,
         title: const Text('Mã ưu đãi'),
-        subtitle: promo.text.trim().isEmpty ? null : Text(promo.text.trim()),
+        subtitle: promo.text.trim().isEmpty
+            ? (shop.catalog?.promotions.isNotEmpty == true
+                ? const Text(
+                    'Chạm để chọn từ kho voucher',
+                    style: TextStyle(fontSize: 12, color: brand),
+                  )
+                : null)
+            : Text(
+                _autoAppliedPromo
+                    ? 'Tự động áp mã lợi nhất: ${promo.text.trim()}'
+                    : promo.text.trim(),
+                style: TextStyle(
+                  fontSize: 12.5,
+                  color: _autoAppliedPromo
+                      ? const Color(0xff16794f)
+                      : const Color(0xff231c1e),
+                  fontWeight:
+                      _autoAppliedPromo ? FontWeight.w600 : FontWeight.w500,
+                ),
+              ),
+        trailing: shop.catalog?.promotions.isNotEmpty == true
+            ? TextButton(
+                onPressed: !_editable
+                    ? null
+                    : () => showVoucherPickerSheet(
+                          context,
+                          shop,
+                          subtotal: estimatedSubtotal,
+                          activeCode: promo.text,
+                          onSelectCode: (code) {
+                            promo.text = code;
+                            _autoAppliedPromo = false;
+                            _inputsChanged();
+                          },
+                        ),
+                style: TextButton.styleFrom(
+                  foregroundColor: brand,
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  minimumSize: const Size(0, 32),
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+                child: const Text(
+                  'Chọn mã',
+                  style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+                ),
+              )
+            : null,
         children: [
           TextField(
             controller: promo,
             enabled: _editable,
             textCapitalization: TextCapitalization.characters,
-            onChanged: (_) => _inputsChanged(),
+            onChanged: (_) {
+              _autoAppliedPromo = false;
+              _inputsChanged();
+            },
             decoration: const InputDecoration(
                 labelText: 'Nhập mã ưu đãi', hintText: 'Nhập mã nếu có'),
           ),

@@ -7,6 +7,7 @@ import 'api.dart';
 import 'cart.dart';
 import 'catalog.dart' show FavoritesPage, ProductGrid, ProductSearch;
 import 'checkout.dart';
+import 'growth_widgets.dart';
 import 'orders.dart' show PendingOrderCard;
 import 'product_detail_sections.dart';
 import 'purchase_ui.dart';
@@ -614,6 +615,15 @@ class _ProductPageState extends State<ProductPage> {
                       ),
                     ),
                     const ProductTrustStrip(),
+                    if (shop.catalog?.promotions.isNotEmpty == true)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                        child: VoucherTicketStrip(
+                          shop: shop,
+                          title: 'Mã ưu đãi áp dụng',
+                          compact: true,
+                        ),
+                      ),
                     ProductDescriptionCard(
                       item: item,
                       expanded: expanded,
@@ -630,6 +640,21 @@ class _ProductPageState extends State<ProductPage> {
                         reviews = _reviews();
                       }),
                     ),
+                    Builder(builder: (_) {
+                      final crossSell =
+                          smartCrossSellProducts(shop, [item], limit: 6);
+                      if (crossSell.isEmpty) return const SizedBox.shrink();
+                      return Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+                        child: SmartCrossSellSection(
+                          shop: shop,
+                          products: crossSell,
+                          title: 'Thường mua cùng nhau',
+                          subtitle:
+                              'Gợi ý ghép đơn tiện lợi cho mẹ & bé',
+                        ),
+                      );
+                    }),
                     if (related.isNotEmpty)
                       Padding(
                         padding: const EdgeInsets.fromLTRB(16, 18, 16, 0),

@@ -259,6 +259,7 @@ class Shop extends ChangeNotifier {
   final Set<String> backInStockFavoriteIds = {};
   final Set<String> uncheckedCartItems = {};
   final Set<String> readNotificationIds = {};
+  final Set<String> savedVoucherCodes = {};
   List<Json> notificationTickets = [];
   List<Json> notificationReturns = [];
   String coupon = '';
@@ -462,10 +463,15 @@ class Shop extends ChangeNotifier {
           _preferences?.getStringList('konni.back-in-stock-favorites') ?? []);
       readNotificationIds.addAll(
           _preferences?.getStringList('konni.read-notifications') ?? []);
+      savedVoucherCodes.addAll(
+          (_preferences?.getStringList('konni.saved-vouchers') ?? [])
+              .map((c) => c.trim().toUpperCase())
+              .where((c) => c.isNotEmpty));
       uncheckedCartItems.addAll(
           (_preferences?.getStringList('konni.cart-unchecked') ?? [])
               .where(cart.containsKey));
       coupon = _preferences?.getString('konni.coupon') ?? '';
+      if (coupon.isNotEmpty) savedVoucherCodes.add(coupon);
       final savedArea = _preferences?.getString(_deliveryPreferenceKey);
       if (savedArea != null)
         _deliveryPreference = object(jsonDecode(savedArea));
@@ -712,11 +718,89 @@ class Shop extends ChangeNotifier {
     }
   }
 
+  bool isVoucherSaved(String code) {
+    final normalized = code.trim().toUpperCase();
+    return normalized.isNotEmpty &&
+        (savedVoucherCodes.contains(normalized) || coupon == normalized);
+  }
+
+  Future<void> saveVoucher(String code) async {
+    if (pending != null || ordering) return;
+    final normalized = code.trim().toUpperCase();
+    if (normalized.isEmpty) return;
+    savedVoucherCodes.add(normalized);
+    coupon = normalized;
+    notifyListeners();
+    await _preferences?.setStringList(
+        'konni.saved-vouchers', savedVoucherCodes.toList());
+    await _preferences?.setString('konni.coupon', coupon);
+  }
+
   Future<void> setCoupon(String value) async {
     if (pending != null || ordering) return;
     coupon = value.trim().toUpperCase();
+    if (coupon.isNotEmpty) {
+      savedVoucherCodes.add(coupon);
+      await _preferences?.setStringList(
+          'konni.saved-vouchers', savedVoucherCodes.toList());
+    }
     notifyListeners();
     await _preferences?.setString('konni.coupon', coupon);
+  }
+
+  int estimateVoucherDiscount(Json promo, int orderSubtotal,
+      {int shippingFee = 20000}) {
+    if (orderSubtotal <= 0) return 0;
+    final minOrder =
+        integer(promo['minimum'] ?? promo['min_subtotal_vnd'] ?? promo['minOrder']);
+    if (minOrder > 0 && orderSubtotal < minOrder) return 0;
+    final type = str(promo['type'] ?? promo['promo_type']).toLowerCase();
+    final value = integer(promo['value'] ??
+        promo['discount_value'] ??
+        promo['amount'] ??
+        promo['discount']);
+    final maxCap = integer(promo['maximum'] ?? promo['max_discount_vnd']);
+    if (type == 'freeship' || type == 'free_shipping') {
+      return shippingFee > 0 ? shippingFee : 15000;
+    }
+    if (type == 'percent' || type == 'percentage') {
+      final raw = (orderSubtotal * value / 100).round();
+      return maxCap > 0 && raw > maxCap ? maxCap : raw;
+    }
+    if (value > 0) {
+      return value > orderSubtotal ? orderSubtotal : value;
+    }
+    // Fallback parse from title if backend didn't emit numeric value
+    final title = str(promo['title']).toLowerCase();
+    if (title.contains('freeship') || title.contains('miễn phí')) {
+      return shippingFee > 0 ? shippingFee : 15000;
+    }
+    return 0;
+  }
+
+  Json? bestVoucherFor(int orderSubtotal,
+      {int shippingFee = 20000, bool savedOnly = false}) {
+    final promos = catalog?.promotions ?? const <Json>[];
+    if (promos.isEmpty || orderSubtotal <= 0) return null;
+    Json? best;
+    var bestDiscount = -1;
+    var bestIsSaved = false;
+    for (final promo in promos) {
+      final code = str(promo['code']).trim().toUpperCase();
+      if (code.isEmpty) continue;
+      final saved = isVoucherSaved(code);
+      if (savedOnly && !saved) continue;
+      final discount = estimateVoucherDiscount(promo, orderSubtotal,
+          shippingFee: shippingFee);
+      if (discount <= 0) continue;
+      if (discount > bestDiscount ||
+          (discount == bestDiscount && saved && !bestIsSaved)) {
+        best = promo;
+        bestDiscount = discount;
+        bestIsSaved = saved;
+      }
+    }
+    return best;
   }
 
   Future<int> addRebuy(List<Json> lines) async {
@@ -992,6 +1076,7 @@ class Shop extends ChangeNotifier {
     outOfStockFavoriteIds.clear();
     backInStockFavoriteIds.clear();
     readNotificationIds.clear();
+    savedVoucherCodes.clear();
     notificationTickets = [];
     notificationReturns = [];
     uncheckedCartItems.clear();
@@ -1002,6 +1087,7 @@ class Shop extends ChangeNotifier {
     await _preferences?.remove('konni.oos-favorites');
     await _preferences?.remove('konni.back-in-stock-favorites');
     await _preferences?.remove('konni.read-notifications');
+    await _preferences?.remove('konni.saved-vouchers');
     await _preferences?.remove('konni.coupon');
     notifyListeners();
   }

@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 
 import 'api.dart';
 import 'catalog.dart';
+import 'growth_widgets.dart';
 import 'home_sections.dart';
 import 'main.dart' show PolicyPage;
 import 'orders.dart';
@@ -817,128 +818,15 @@ class HomePromotions extends StatelessWidget {
   const HomePromotions({super.key, required this.shop});
   final Shop shop;
 
-  void _all(BuildContext context) => showModalBottomSheet<void>(
-        context: context,
-        isScrollControlled: true,
-        showDragHandle: true,
-        builder: (context) => SafeArea(
-            child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
-          child: ListenableBuilder(
-              listenable: shop,
-              builder: (context, _) => Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(children: [
-                        const Expanded(
-                            child: Text('Ưu đãi của cửa hàng',
-                                style: TextStyle(
-                                    fontSize: 20,
-                                    fontWeight: FontWeight.w700))),
-                        IconButton(
-                            tooltip: 'Đóng',
-                            onPressed: () => Navigator.pop(context),
-                            icon: const Icon(Icons.close)),
-                      ]),
-                      Flexible(
-                          child: SingleChildScrollView(
-                              child: Column(children: [
-                        for (final offer in shop.catalog!.promotions) ...[
-                          _OfferRow(shop: shop, offer: offer),
-                          const Divider(color: sakuraBorder, height: 24),
-                        ],
-                      ]))),
-                      const Text(
-                          'Mã được kiểm tra khi tính tổng tiền đơn hàng.',
-                          style: TextStyle(color: inkMuted, fontSize: 13)),
-                    ],
-                  )),
-        )),
-      );
-
   @override
   Widget build(BuildContext context) {
-    final offers = [...shop.catalog!.promotions]..sort((a, b) {
-        if (a['code'] != b['code']) {
-          if (a['code'] == shop.coupon) return -1;
-          if (b['code'] == shop.coupon) return 1;
-        }
-        final aEligible = shop.subtotal >= integer(a['minimum']);
-        final bEligible = shop.subtotal >= integer(b['minimum']);
-        if (aEligible != bEligible) return aEligible ? -1 : 1;
-        return integer(a['minimum']).compareTo(integer(b['minimum']));
-      });
-    return PurchasePanel(
-      color: sakuraLight,
-      padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
-      child: InkWell(
-          onTap: () => _all(context),
-          child: _OfferRow(shop: shop, offer: offers.first, compact: true)),
+    if (shop.catalog?.promotions.isEmpty ?? true) {
+      return const SizedBox.shrink();
+    }
+    return VoucherTicketStrip(
+      shop: shop,
+      title: 'Kho Voucher 1 chạm',
     );
-  }
-}
-
-class _OfferRow extends StatelessWidget {
-  const _OfferRow(
-      {required this.shop, required this.offer, this.compact = false});
-  final Shop shop;
-  final Json offer;
-  final bool compact;
-
-  @override
-  Widget build(BuildContext context) {
-    final minimum = integer(offer['minimum']);
-    final maximum = integer(offer['maximum']);
-    final remaining = minimum - shop.subtotal;
-    final saved = shop.coupon == offer['code'];
-    return Row(children: [
-      Container(
-        width: 34,
-        height: 34,
-        decoration: BoxDecoration(
-          color: blush,
-          borderRadius: BorderRadius.circular(10),
-        ),
-        child: const Icon(Icons.confirmation_number_outlined,
-            color: brand, size: 18),
-      ),
-      const SizedBox(width: 10),
-      Expanded(
-          child:
-              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(
-            compact && offer['type'] == 'freeship'
-                ? 'Miễn phí giao hàng'
-                : str(offer['title']),
-            maxLines: compact ? 2 : null,
-            overflow: compact ? TextOverflow.ellipsis : null,
-            style: const TextStyle(
-                fontSize: 13.5, color: inkDark, fontWeight: FontWeight.w700)),
-        const SizedBox(height: 2),
-        Text(
-            shop.subtotal > 0 && remaining > 0
-                ? 'Thêm ${vnd(remaining)} để đạt mức đơn'
-                : minimum > 0
-                    ? 'Đơn từ ${vnd(minimum)}'
-                    : 'Mã ${offer['code']}',
-            style: const TextStyle(fontSize: 12, color: inkMuted)),
-        if (compact && shop.catalog!.promotions.length > 1)
-          Text('Xem ${shop.catalog!.promotions.length} mã ưu đãi',
-              style: const TextStyle(
-                  fontSize: 12, color: brand, fontWeight: FontWeight.w600)),
-        if (!compact && maximum > 0)
-          Text('Giảm tối đa ${vnd(maximum)}',
-              style: const TextStyle(fontSize: 12, color: inkMuted)),
-      ])),
-      const SizedBox(width: 8),
-      TextButton(
-        onPressed: shop.checkoutLocked || saved
-            ? null
-            : () => shop.setCoupon(str(offer['code'])),
-        child: Text(saved ? 'Đã lưu' : 'Lưu mã'),
-      ),
-    ]);
   }
 }
 

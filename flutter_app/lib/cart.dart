@@ -6,6 +6,7 @@ import 'api.dart';
 import 'catalog.dart';
 import 'cart_reference_ui.dart';
 import 'checkout.dart';
+import 'growth_widgets.dart';
 import 'orders.dart';
 import 'purchase_ui.dart';
 import 'shop.dart';
@@ -477,6 +478,29 @@ class _CartPageState extends State<CartPage> {
                                         fontWeight: FontWeight.w700)),
                                 Icon(Icons.arrow_forward, size: 21)
                               ]))),
+                  Builder(builder: (_) {
+                    final cartAnchors = shop.cart.keys
+                        .map(shop.product)
+                        .whereType<Product>()
+                        .toList();
+                    final crossSell = smartCrossSellProducts(
+                      shop,
+                      cartAnchors,
+                      excludeIds: shop.cart.keys.toSet(),
+                      limit: 6,
+                    );
+                    if (crossSell.isEmpty) return const SizedBox.shrink();
+                    return Padding(
+                      padding: const EdgeInsets.only(top: 16),
+                      child: SmartCrossSellSection(
+                        shop: shop,
+                        products: crossSell,
+                        title: 'Mua kèm deal sốc',
+                        subtitle:
+                            'Thường mua cùng các sản phẩm trong giỏ của bạn',
+                      ),
+                    );
+                  }),
                   if (recommendations.isNotEmpty) ...[
                     const SizedBox(height: 18),
                     Row(children: [
