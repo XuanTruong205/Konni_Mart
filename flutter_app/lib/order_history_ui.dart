@@ -687,200 +687,35 @@ class OrderHistoryHeader extends StatelessWidget {
   final Shop shop;
   @override
   Widget build(BuildContext context) {
-    final large = MediaQuery.textScalerOf(context).scale(14) > 20;
-    return Container(
-        width: double.infinity,
-        decoration: const BoxDecoration(
-            gradient: LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [Color(0xfffff1f5), Color(0xfffffafb)])),
-        child: Stack(children: [
-          if (!large)
-            const Positioned(
-                right: 20,
-                top: 0,
-                width: 155,
-                height: 116,
-                child:
-                    IgnorePointer(child: CustomPaint(painter: _OrderBagArt()))),
-          Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
-              child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Padding(
-                        padding: const EdgeInsets.only(right: 48),
-                        child: Row(mainAxisSize: MainAxisSize.min, children: [
-                          const SizedBox(
-                              width: 12,
-                              height: 14,
-                              child: CustomPaint(
-                                  painter: _OrderBagArt(flowerOnly: true))),
-                          const SizedBox(width: 3),
-                          const Flexible(
-                              child: Text.rich(
-                                  TextSpan(children: [
-                                    TextSpan(
-                                        text: 'KONNI',
-                                        style: TextStyle(
-                                            fontWeight: FontWeight.w800)),
-                                    TextSpan(
-                                        text: ' MART',
-                                        style: TextStyle(
-                                            fontWeight: FontWeight.w300))
-                                  ]),
-                                  style:
-                                      TextStyle(fontSize: 16, color: brand))),
-                          Container(
-                              width: 1,
-                              height: 15,
-                              margin: const EdgeInsets.only(left: 8),
-                              color: sakuraBorder)
-                        ])),
-                    const SizedBox(height: 7),
-                    const Text('Đơn hàng',
-                        style: TextStyle(
-                            fontSize: 24,
-                            height: 1.15,
-                            fontWeight: FontWeight.w800,
-                            color: inkDark)),
-                    const SizedBox(height: 5),
-                    const Text('Theo dõi và quản lý đơn mua của bạn',
-                        style: TextStyle(
-                            fontSize: 12.5, height: 1.35, color: inkDark)),
-                  ])),
-          Positioned(
-              right: 12,
-              top: 10,
-              child: Container(
-                  decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: .9),
-                      borderRadius: BorderRadius.circular(11),
-                      border: Border.all(color: const Color(0xffffd7e2))),
-                  child: IconButton(
-                      tooltip: 'Hỗ trợ đơn hàng',
-                      constraints:
-                          const BoxConstraints.tightFor(width: 36, height: 36),
-                      padding: EdgeInsets.zero,
-                      onPressed: () => showOrderSupport(context, shop),
-                      icon: const Icon(Icons.headset_mic_outlined,
-                          size: 23, color: brand)))),
-        ]));
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 12, 12, 10),
+      child: Row(
+        children: [
+          const Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Đơn hàng',
+                    style: TextStyle(
+                        fontSize: 21,
+                        height: 1.15,
+                        fontWeight: FontWeight.w800,
+                        color: inkDark)),
+                SizedBox(height: 3),
+                Text('Theo dõi và quản lý đơn mua của bạn',
+                    style: TextStyle(
+                        fontSize: 12.5, height: 1.35, color: inkMuted)),
+              ],
+            ),
+          ),
+          IconButton(
+            tooltip: 'Hỗ trợ đơn hàng',
+            onPressed: () => showOrderSupport(context, shop),
+            icon:
+                const Icon(Icons.headset_mic_outlined, size: 22, color: brand),
+          ),
+        ],
+      ),
+    );
   }
-}
-
-class _OrderBagArt extends CustomPainter {
-  const _OrderBagArt({this.flowerOnly = false});
-  final bool flowerOnly;
-  void flower(Canvas canvas, Offset at, double radius, double opacity) {
-    canvas.save();
-    canvas.translate(at.dx, at.dy);
-    final p = Paint()..color = Color.fromRGBO(244, 129, 154, opacity);
-    for (var i = 0; i < 5; i++) {
-      canvas.save();
-      canvas.rotate(i * 1.256637);
-      canvas.drawOval(
-          Rect.fromCenter(
-              center: Offset(0, -radius * .57),
-              width: radius * .72,
-              height: radius),
-          p);
-      canvas.restore();
-    }
-    canvas.drawCircle(
-        Offset.zero, radius * .19, Paint()..color = const Color(0xfffff5ec));
-    canvas.restore();
-  }
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    if (flowerOnly) {
-      flower(canvas, Offset(size.width * .5, size.height * .5),
-          size.width * .55, 1);
-      return;
-    }
-    canvas.save();
-    canvas.scale(size.width / 155, size.height / 116);
-    canvas.drawPath(
-        Path()
-          ..moveTo(0, 87)
-          ..lineTo(44, 34)
-          ..lineTo(83, 91)
-          ..close(),
-        Paint()..color = const Color(0xfffde3eb));
-    canvas.drawPath(
-        Path()
-          ..moveTo(29, 53)
-          ..lineTo(44, 34)
-          ..lineTo(60, 57)
-          ..lineTo(51, 53)
-          ..lineTo(46, 57)
-          ..lineTo(41, 51)
-          ..lineTo(37, 56)
-          ..close(),
-        Paint()..color = Colors.white.withValues(alpha: .9));
-    final front = Path()
-      ..moveTo(74, 42)
-      ..lineTo(118, 42)
-      ..lineTo(125, 103)
-      ..quadraticBezierTo(107, 111, 67, 102)
-      ..close();
-    canvas.drawShadow(front, const Color(0x337d2640), 5, false);
-    canvas.drawPath(
-        front,
-        Paint()
-          ..shader = const LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [Color(0xffff9ab2), Color(0xfff34d78)])
-              .createShader(const Rect.fromLTWH(65, 40, 60, 66)));
-    canvas.drawPath(
-        Path()
-          ..moveTo(118, 42)
-          ..lineTo(128, 47)
-          ..lineTo(136, 101)
-          ..lineTo(125, 103)
-          ..close(),
-        Paint()..color = const Color(0xffe94470));
-    final handle = Paint()
-      ..color = const Color(0xffed6387)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 3.2
-      ..strokeCap = StrokeCap.round;
-    canvas.drawPath(
-        Path()
-          ..moveTo(80, 47)
-          ..cubicTo(77, 15, 107, 13, 109, 44),
-        handle);
-    canvas.drawPath(
-        Path()
-          ..moveTo(87, 44)
-          ..cubicTo(86, 15, 116, 18, 119, 45),
-        handle..color = const Color(0xfffa89a6));
-    for (final y in [66.0, 81.0])
-      canvas.drawPath(
-          Path()
-            ..moveTo(87, y)
-            ..lineTo(92, y + 5)
-            ..lineTo(101, y - 5),
-          Paint()
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = 3.5
-            ..strokeCap = StrokeCap.round
-            ..strokeJoin = StrokeJoin.round
-            ..color = Colors.white.withValues(alpha: .9));
-    flower(canvas, const Offset(56, 43), 11, .7);
-    flower(canvas, const Offset(67, 25), 6, .65);
-    flower(canvas, const Offset(30, 91), 13, .6);
-    flower(canvas, const Offset(47, 104), 10, .85);
-    flower(canvas, const Offset(62, 96), 8, .7);
-    flower(canvas, const Offset(136, 87), 8, .5);
-    flower(canvas, const Offset(142, 68), 7, .4);
-    canvas.restore();
-  }
-
-  @override
-  bool shouldRepaint(covariant _OrderBagArt old) =>
-      old.flowerOnly != flowerOnly;
 }

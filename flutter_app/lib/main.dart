@@ -10,7 +10,6 @@ export 'account_page.dart' show AccountPage, PolicyPage;
 import 'api.dart';
 import 'catalog.dart';
 import 'cart.dart';
-import 'cart_reference_ui.dart';
 export 'cart.dart' show CartPage;
 import 'home_sections.dart';
 import 'orders.dart';
@@ -171,118 +170,76 @@ class _StoreShellState extends State<StoreShell> {
     return ListenableBuilder(
         listenable: shop,
         builder: (context, _) {
-          final title = [
-            'KONNI MART',
-            'Danh mục',
-            'Giỏ hàng',
-            'Đơn hàng',
-            'Tài khoản'
-          ][index];
           final catalog = shop.catalog;
           final notificationCount = shop.unreadNotificationCount;
 
           return Scaffold(
             backgroundColor:
                 index == 1 || index == 4 ? const Color(0xfffaf7f8) : null,
-            appBar: index == 3
-                ? null
-                : AppBar(
-                    toolbarHeight: index == 2 ? 64 : 56,
-                    leading: index == 1
-                        ? IconButton(
-                            tooltip: 'Về trang chủ',
-                            icon: const Icon(Icons.arrow_back_rounded,
-                                color: inkDark),
-                            onPressed: () => setState(() => index = 0),
-                          )
-                        : null,
-                    flexibleSpace: index == 2
-                        ? const CartBackdrop()
-                        : index == 0 || index == 1 || index == 2 || index == 4
-                            ? const DecoratedBox(
-                                decoration: BoxDecoration(
-                                  gradient: LinearGradient(
-                                    begin: Alignment.topCenter,
-                                    end: Alignment.bottomCenter,
-                                    colors: [Color(0xffffe9ef), cream],
-                                  ),
-                                ),
-                              )
-                            : null,
-                    title: index == 0 || index == 1 || index == 2
-                        ? Row(children: [
-                            Container(
-                              padding: const EdgeInsets.all(2),
-                              decoration: BoxDecoration(
-                                shape: BoxShape.circle,
-                                border: Border.all(color: sakuraBorder),
-                                color: Colors.white,
-                              ),
-                              child: ClipOval(
-                                  child: Image.asset(
-                                      'assets/konni-mart-logo.jpg',
-                                      width: 32,
-                                      height: 32,
-                                      fit: BoxFit.cover)),
-                            ),
-                            const SizedBox(width: 9),
-                            Flexible(
-                                child: Text(catalog?.storeName ?? 'KONNI MART',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                        fontSize: 18,
-                                        color: brand,
-                                        letterSpacing: 0.2,
-                                        fontWeight: FontWeight.w800))),
-                          ])
-                        : Text(title),
-                    actions: [
-                      if (index == 0 || index == 1 || index == 2) ...[
-                        IconButton(
-                            tooltip: 'Yêu thích',
-                            icon: Badge(
-                              isLabelVisible: shop.favorites.isNotEmpty,
-                              backgroundColor: brand,
-                              label: Text('${shop.favorites.length}'),
-                              child: const Icon(Icons.favorite_border,
-                                  color: inkDark),
-                            ),
-                            onPressed: () => Navigator.push<void>(
-                                context,
-                                MaterialPageRoute(
-                                    builder: (_) =>
-                                        FavoritesPage(shop: shop)))),
-                        if (index == 1 || index == 2)
-                          IconButton(
-                              tooltip: 'Mở giỏ hàng',
-                              icon: Badge(
-                                isLabelVisible: shop.count > 0,
-                                backgroundColor: brand,
-                                label: Text('${shop.count}'),
-                                child: const Icon(Icons.shopping_cart_outlined,
-                                    color: inkDark),
-                              ),
-                              onPressed: () => setState(() => index = 2)),
-                        if (index == 0)
-                          IconButton(
-                              tooltip: 'Thông báo',
-                              icon: Badge(
-                                isLabelVisible: notificationCount > 0,
-                                backgroundColor: brand,
-                                label: Text('$notificationCount'),
-                                child: const Icon(
-                                    Icons.notifications_none_rounded,
-                                    color: inkDark),
-                              ),
-                              onPressed: () =>
-                                  showHomeNotificationsSheet(context, shop)),
-                        const SizedBox(width: 4),
-                      ],
-                    ],
+            appBar: AppBar(
+              toolbarHeight: 56,
+              automaticallyImplyLeading: false,
+              titleSpacing: 16,
+              flexibleSpace: const DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [Color(0xffffe9ef), cream],
                   ),
+                ),
+              ),
+              title: Row(children: [
+                Container(
+                  padding: const EdgeInsets.all(2),
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    border: Border.all(color: sakuraBorder),
+                    color: Colors.white,
+                  ),
+                  child: ClipOval(
+                      child: Image.asset('assets/konni-mart-logo.jpg',
+                          width: 32, height: 32, fit: BoxFit.cover)),
+                ),
+                const SizedBox(width: 9),
+                Flexible(
+                    child: Text(catalog?.storeName ?? 'KONNI MART',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                            fontSize: 18,
+                            color: brand,
+                            letterSpacing: 0.2,
+                            fontWeight: FontWeight.w800))),
+              ]),
+              actions: [
+                IconButton(
+                    tooltip: 'Yêu thích',
+                    icon: Badge(
+                      isLabelVisible: shop.favorites.isNotEmpty,
+                      backgroundColor: brand,
+                      label: Text('${shop.favorites.length}'),
+                      child: const Icon(Icons.favorite_border, color: inkDark),
+                    ),
+                    onPressed: () => Navigator.push<void>(
+                        context,
+                        MaterialPageRoute(
+                            builder: (_) => FavoritesPage(shop: shop)))),
+                IconButton(
+                    tooltip: 'Thông báo',
+                    icon: Badge(
+                      isLabelVisible: notificationCount > 0,
+                      backgroundColor: brand,
+                      label: Text('$notificationCount'),
+                      child: const Icon(Icons.notifications_none_rounded,
+                          color: inkDark),
+                    ),
+                    onPressed: () => showHomeNotificationsSheet(context, shop)),
+                const SizedBox(width: 4),
+              ],
+            ),
             body: SafeArea(
-                top: index == 3,
+                top: false,
                 child: AnimatedSwitcher(
                   duration: const Duration(milliseconds: 180),
                   child: KeyedSubtree(
