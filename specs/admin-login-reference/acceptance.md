@@ -10,3 +10,9 @@
 - Chụp và xem ảnh desktop/mobile; ảnh tại workspace MIni_App/login-{width}.png. Không tạo đơn, không đổi mật khẩu, không ghi database thật.
 - Chạy smoke khi Vite local đang mở: `KONNI_LOGIN_TEST_URL=http://127.0.0.1:5194 node admin/scripts/check-login-reference.cjs` (cú pháp biến môi trường tùy shell).
 - Không chạy migration vì không thay schema/backend. Chưa triển khai Vercel trong phạm vi yêu cầu này.
+
+## Thu gọn bố cục sau phản hồi người dùng
+- Form desktop giới hạn 480px; logo, heading, input và nút giảm kích thước, có breakpoint theo chiều cao laptop.
+- Build Admin PASS. Smoke kiểm tra thêm 1920x930, 1536x730, 1366x620, 1280x600 và giữ các viewport mobile; kiểm tra form ban đầu nằm trọn viewport desktop.
+- Không thay xác thực/API/backend, không chạy migration hoặc ghi database.
+

@@ -19,3 +19,8 @@ Nhân viên đăng nhập qua endpoint hiện tại, không thay đổi API, m�
 
 ## Giới hạn
 Nền minh họa được tái tạo theo ảnh tham chiếu, không phải bảo đảm khớp mọi pixel của minh họa gốc. Trạng thái đăng nhập thành công kiểm tra với API mock; không đổi mật khẩu hoặc đặt đơn thật.
+
+## Điều chỉnh mật độ desktop
+- Giới hạn form 480px và khung nội dung 1440px, không tăng cỡ chữ vô hạn theo viewport.
+- Form phải nằm trọn chiều cao khả dụng ở 1280x600, 1366x620, 1536x730, 1920x930; nền tiếp tục phủ toàn màn hình.
+- Giữ kích thước nhập liệu và bố cục mobile hiện có.

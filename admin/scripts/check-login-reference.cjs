@@ -6,12 +6,14 @@ fs.mkdirSync(output,{recursive:true});
 (async()=>{
 const browser=await chromium.launch({channel:'msedge',headless:true});
 const results=[];
-for(const [width,height] of [[1800,874],[1440,900],[768,1024],[390,844],[360,800]]){
+for(const [width,height] of [[1920,930],[1536,730],[1440,900],[1366,620],[1280,600],[768,1024],[390,844],[360,800]]){
  const page=await browser.newPage({viewport:{width,height}});
  await page.route('**/api/**',r=>r.fulfill({json:{branch:{name:'Konni Mart Cam Ranh',supportPhone:'0906 50 01 04',acceptingNewOrders:true},thresholds:{confirm_sla_minutes:10}}}));
  await page.goto(baseUrl);await page.getByRole('heading',{name:'Đăng nhập vào hệ thống'}).waitFor(); await page.evaluate(()=>document.fonts.ready);
  await page.screenshot({path:path.join(output,`login-${width}.png`),fullPage:true});
  const overflow=await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth); assert.equal(overflow,false,`overflow ${width}`);
+ const form=await page.locator('.km-login-sheet').boundingBox();
+ if(width>=1000) { assert(form.width<=480,'desktop form max width'); assert(form.y>=0 && form.y+form.height<=height,'desktop form fits viewport'); }
  await page.getByLabel('Email nhân sự',{exact:true}).fill('staff@example.test'); await page.getByLabel('Mật khẩu',{exact:true}).fill('test-only-password');
  await page.getByRole('button',{name:'Hiện mật khẩu',exact:true}).click();assert.equal(await page.locator('#password').getAttribute('type'),'text');
  await page.getByRole('button',{name:'Ẩn mật khẩu',exact:true}).click();assert.equal(await page.locator('#password').getAttribute('type'),'password');
