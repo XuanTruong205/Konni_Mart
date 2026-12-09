@@ -574,6 +574,12 @@ class Catalog {
         crossSellRules = rows(json['crossSellRules']),
         shortVideos = rows(json['shortVideos']),
         vietqr = object(json['vietqr']),
+        broadcastNotifications = rows(json['broadcastNotifications']),
+        hotKeywords = rows(json['hotKeywords']),
+        activePopup = json['activePopup'] is Map
+            ? object(json['activePopup'])
+            : null,
+        paymentConfig = object(json['paymentConfig']),
         cms = object(object(json['cms'])['content_json'] ?? json['storefront']),
         delivery = object(json['delivery']),
         orderRequestContractVersion =
@@ -590,8 +596,15 @@ class Catalog {
         hasBrowsePagination =
             object(json['catalogPagination'])['supported'] == true;
   final List<Product> products;
-  final List<Json> categories, promotions, crossSellRules, shortVideos, deliveryZones;
-  final Json cms, delivery, vietqr;
+  final List<Json> categories,
+      promotions,
+      crossSellRules,
+      shortVideos,
+      deliveryZones,
+      broadcastNotifications,
+      hotKeywords;
+  final Json cms, delivery, vietqr, paymentConfig;
+  final Json? activePopup;
   final int orderRequestContractVersion;
   final List<String> areas;
   final String branchId, branchName, storeAddress, supportPhone, pauseReason;

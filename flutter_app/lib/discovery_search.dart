@@ -14,13 +14,15 @@ class DiscoverySearchResults extends StatefulWidget {
       required this.suggestions,
       required this.onOpen,
       required this.onSubmit,
-      required this.imageBuilder});
+      required this.imageBuilder,
+      this.onPickKeyword});
   final Shop shop;
   final String query;
   final bool suggestions;
   final void Function(Product) onOpen;
   final VoidCallback onSubmit;
   final Widget Function(String) imageBuilder;
+  final ValueChanged<String>? onPickKeyword;
   @override
   State<DiscoverySearchResults> createState() => _DiscoverySearchResultsState();
 }
@@ -126,24 +128,114 @@ class _DiscoverySearchResultsState extends State<DiscoverySearchResults> {
     const subText = Color(0xff756b6e);
 
     if (input.isEmpty) {
+      final hotKeywords = widget.shop.catalog?.hotKeywords ?? const <Json>[];
       return Container(
         color: bgBand,
-        child: const Center(
-          child: Padding(
-            padding: EdgeInsets.all(28),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(Icons.search_rounded, size: 32, color: subText),
-                SizedBox(height: 10),
-                Text(
-                  'Nhập tên, thương hiệu, quy cách hoặc mã sản phẩm.',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(fontSize: 13.5, color: subText),
+        child: ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
+            if (hotKeywords.isNotEmpty) ...[
+              Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: hairline),
                 ),
-              ],
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Row(
+                      children: [
+                        Icon(Icons.local_fire_department_rounded,
+                            size: 18, color: Color(0xffc8102e)),
+                        SizedBox(width: 6),
+                        Text(
+                          'Tìm kiếm nổi bật',
+                          style: TextStyle(
+                            fontSize: 14.5,
+                            fontWeight: FontWeight.w700,
+                            color: charcoal,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        for (final item in hotKeywords)
+                          InkWell(
+                            onTap: widget.onPickKeyword == null
+                                ? null
+                                : () => widget.onPickKeyword!(str(item['keyword'])),
+                            borderRadius: BorderRadius.circular(99),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 12, vertical: 7),
+                              decoration: BoxDecoration(
+                                color: const Color(0xfffff5f7),
+                                borderRadius: BorderRadius.circular(99),
+                                border: Border.all(color: const Color(0xfff3dce1)),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    str(item['keyword']),
+                                    style: const TextStyle(
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w600,
+                                      color: charcoal,
+                                    ),
+                                  ),
+                                  if (str(item['badge']).trim().isNotEmpty) ...[
+                                    const SizedBox(width: 6),
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                          horizontal: 6, vertical: 1.5),
+                                      decoration: BoxDecoration(
+                                        color: const Color(0xffc8102e),
+                                        borderRadius: BorderRadius.circular(99),
+                                      ),
+                                      child: Text(
+                                        str(item['badge']).trim(),
+                                        style: const TextStyle(
+                                          color: Colors.white,
+                                          fontSize: 10,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ],
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 16),
+            ],
+            const Padding(
+              padding: EdgeInsets.all(20),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.search_rounded, size: 32, color: subText),
+                  SizedBox(height: 10),
+                  Text(
+                    'Nhập tên, thương hiệu, quy cách hoặc mã sản phẩm.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(fontSize: 13.5, color: subText),
+                  ),
+                ],
+              ),
             ),
-          ),
+          ],
         ),
       );
     }

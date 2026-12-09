@@ -1516,33 +1516,94 @@ class _CheckoutPageState extends State<CheckoutPage> {
     unawaited(_run(() => _loadSlots(offset, revision), revision: revision));
   }
 
+  String? _codDisabledReason() {
+    final payCfg = shop.catalog?.paymentConfig ?? const <String, dynamic>{};
+    if (payCfg.isEmpty) return null;
+    if (payCfg['codEnabled'] == false) {
+      return 'Cửa hàng đang tạm tắt thanh toán khi nhận hàng (COD)';
+    }
+    final isNationwide = _nationalMode ||
+        area == 'toan-quoc' ||
+        str(quote?['zoneId']) == 'toan-quoc';
+    if (payCfg['codDisableNationwide'] == true && isNationwide) {
+      return 'Đơn giao Toàn quốc không áp dụng COD';
+    }
+    final maxCod = integer(payCfg['codMaxOrderVnd']);
+    final payableNow = integer(quote?['total'] ?? estimatedSubtotal);
+    if (maxCod > 0 && payableNow > maxCod) {
+      return 'COD áp dụng tối đa ${vnd(maxCod)}';
+    }
+    return null;
+  }
+
   Widget _paymentMethods() {
-    const options = [
+    final payCfg = shop.catalog?.paymentConfig ?? const <String, dynamic>{};
+    final hasConfig = payCfg.isNotEmpty;
+    final codReason = _codDisabledReason();
+    final showVietQr = !hasConfig || payCfg['vietqrEnabled'] != false;
+    final showMomo = !hasConfig ||
+        !payCfg.containsKey('momoEnabled') ||
+        payCfg['momoEnabled'] == true;
+    final showZaloPay = !hasConfig ||
+        !payCfg.containsKey('zalopayEnabled') ||
+        payCfg['zalopayEnabled'] == true;
+
+    final options = <(String, String, String, IconData, bool, String?)>[
       (
         'cod',
         'Thanh toán khi nhận hàng (COD)',
-        'Kiểm tra hàng trước khi trả tiền mặt',
+        codReason ?? 'Kiểm tra hàng trước khi trả tiền mặt',
         Icons.payments_outlined,
+        codReason == null,
+        codReason,
       ),
-      (
-        'vietqr_sepay',
-        'Chuyển khoản VietQR 1 chạm',
-        'Tự điền số tiền & mã đơn, xác nhận nhanh',
-        Icons.qr_code_2_rounded,
-      ),
-      (
-        'momo',
-        'Ví điện tử MoMo',
-        'Thanh toán nhanh qua ứng dụng MoMo',
-        Icons.account_balance_wallet_outlined,
-      ),
-      (
-        'zalopay',
-        'Ví ZaloPay / Thẻ ngân hàng',
-        'Thanh toán qua ZaloPay hoặc thẻ nội địa',
-        Icons.credit_card_outlined,
-      ),
+      if (showVietQr || (!showMomo && !showZaloPay && codReason != null))
+        (
+          'vietqr_sepay',
+          'Chuyển khoản VietQR 1 chạm',
+          'Tự điền số tiền & mã đơn, xác nhận nhanh',
+          Icons.qr_code_2_rounded,
+          true,
+          null,
+        ),
+      if (showMomo)
+        (
+          'momo',
+          'Ví điện tử MoMo',
+          'Thanh toán nhanh qua ứng dụng MoMo',
+          Icons.account_balance_wallet_outlined,
+          true,
+          null,
+        ),
+      if (showZaloPay)
+        (
+          'zalopay',
+          'Ví ZaloPay / Thẻ ngân hàng',
+          'Thanh toán qua ZaloPay hoặc thẻ nội địa',
+          Icons.credit_card_outlined,
+          true,
+          null,
+        ),
     ];
+
+    final currentValid = options.any((o) => o.$1 == _paymentMethod && o.$5);
+    if (!currentValid) {
+      final fallback = options.where((o) => o.$5).map((o) => o.$1).firstOrNull;
+      if (fallback != null && fallback != _paymentMethod) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted) return;
+          setState(() {
+            _paymentMethod = fallback;
+            if (payload != null) {
+              payload = {
+                ...payload!,
+                'paymentMethod': _paymentMethod,
+              };
+            }
+          });
+        });
+      }
+    }
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1550,7 +1611,7 @@ class _CheckoutPageState extends State<CheckoutPage> {
         for (var i = 0; i < options.length; i++) ...[
           if (i > 0) const Divider(height: 1, color: Color(0xffece7e9)),
           InkWell(
-            onTap: !_editable
+            onTap: !_editable || !options[i].$5
                 ? null
                 : () {
                     setState(() {
@@ -1563,53 +1624,58 @@ class _CheckoutPageState extends State<CheckoutPage> {
                       }
                     });
                   },
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 10),
-              child: Row(
-                children: [
-                  Icon(
-                    options[i].$4,
-                    size: 20,
-                    color: _paymentMethod == options[i].$1
-                        ? brand
-                        : const Color(0xff524649),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          options[i].$2,
-                          style: TextStyle(
-                            fontSize: 13.5,
-                            fontWeight: _paymentMethod == options[i].$1
-                                ? FontWeight.w700
-                                : FontWeight.w500,
-                            color: const Color(0xff231c1e),
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          options[i].$3,
-                          style: const TextStyle(
-                            fontSize: 11.5,
-                            color: Color(0xff756b6e),
-                          ),
-                        ),
-                      ],
+            child: Opacity(
+              opacity: options[i].$5 ? 1.0 : 0.55,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 10),
+                child: Row(
+                  children: [
+                    Icon(
+                      options[i].$4,
+                      size: 20,
+                      color: _paymentMethod == options[i].$1
+                          ? brand
+                          : const Color(0xff524649),
                     ),
-                  ),
-                  Icon(
-                    _paymentMethod == options[i].$1
-                        ? Icons.radio_button_checked_rounded
-                        : Icons.radio_button_off_rounded,
-                    size: 20,
-                    color: _paymentMethod == options[i].$1
-                        ? brand
-                        : const Color(0xffbdb3b6),
-                  ),
-                ],
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            options[i].$2,
+                            style: TextStyle(
+                              fontSize: 13.5,
+                              fontWeight: _paymentMethod == options[i].$1
+                                  ? FontWeight.w700
+                                  : FontWeight.w500,
+                              color: const Color(0xff231c1e),
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            options[i].$3,
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              color: options[i].$6 != null
+                                  ? brand
+                                  : const Color(0xff756b6e),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Icon(
+                      _paymentMethod == options[i].$1
+                          ? Icons.radio_button_checked_rounded
+                          : Icons.radio_button_off_rounded,
+                      size: 20,
+                      color: _paymentMethod == options[i].$1
+                          ? brand
+                          : const Color(0xffbdb3b6),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),

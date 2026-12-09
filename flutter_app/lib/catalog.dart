@@ -830,6 +830,10 @@ class ProductSearch extends SearchDelegate<void> {
         suggestions: suggest,
         onSubmit: () => showResults(context),
         imageBuilder: (src) => ProductImage(src: src),
+        onPickKeyword: (kw) {
+          query = kw;
+          showResults(context);
+        },
         onOpen: (product) => pushProduct(context, shop, product));
   }
 }

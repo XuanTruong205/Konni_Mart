@@ -1545,8 +1545,10 @@ void showHomeNotificationsSheet(BuildContext context, Shop shop) {
             final returns = shop.notificationReturns;
             final promos = catalog?.promotions ?? const <Json>[];
             final ledger = rows(shop.memberLoyalty?['ledger']).take(3).toList();
+            final broadcasts = catalog?.broadcastNotifications ?? const <Json>[];
             final unread = shop.unreadNotificationCount;
-            final isEmpty = activeOrders.isEmpty &&
+            final isEmpty = broadcasts.isEmpty &&
+                activeOrders.isEmpty &&
                 reviewOrders.isEmpty &&
                 restocked.isEmpty &&
                 tickets.isEmpty &&
@@ -1696,6 +1698,57 @@ void showHomeNotificationsSheet(BuildContext context, Shop shop) {
                                     subtitle: Text(announcement,
                                         style: const TextStyle(
                                             fontSize: 12.5, height: 1.4)),
+                                  );
+                                }),
+                                const Divider(
+                                    height: 1,
+                                    indent: 56,
+                                    color: Color(0xffece7e9)),
+                              ],
+                              for (final b in broadcasts) ...[
+                                Builder(builder: (_) {
+                                  final bid = str(b['id']);
+                                  final nid = 'broadcast:$bid';
+                                  final isUnread =
+                                      !shop.readNotificationIds.contains(nid);
+                                  final cat = str(b['category']);
+                                  final icon = switch (cat) {
+                                    'restock' => Icons.inventory_2_outlined,
+                                    'holiday' => Icons.event_available_outlined,
+                                    'order' => Icons.local_shipping_outlined,
+                                    _ => Icons.local_offer_outlined,
+                                  };
+                                  return ListTile(
+                                    onTap: () {
+                                      shop.markNotificationRead(nid);
+                                      final target = str(b['actionTarget']);
+                                      if (target.startsWith('product:')) {
+                                        final p = shop.product(target.substring(8));
+                                        if (p != null) {
+                                          Navigator.pop(context);
+                                          pushProduct(context, shop, p);
+                                        }
+                                      }
+                                    },
+                                    leading: Icon(icon, color: brand),
+                                    title: Row(children: [
+                                      dot(isUnread),
+                                      Expanded(
+                                        child: Text(
+                                          str(b['title']),
+                                          style: const TextStyle(
+                                              fontSize: 14,
+                                              fontWeight: FontWeight.w700),
+                                        ),
+                                      ),
+                                    ]),
+                                    subtitle: str(b['body']).isEmpty
+                                        ? null
+                                        : Text(
+                                            str(b['body']),
+                                            style: const TextStyle(
+                                                fontSize: 12.5, height: 1.4),
+                                          ),
                                   );
                                 }),
                                 const Divider(

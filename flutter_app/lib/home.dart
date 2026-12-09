@@ -27,6 +27,7 @@ class HomePage extends StatefulWidget {
 class _HomePageState extends State<HomePage> {
   Shop get shop => widget.shop;
   bool _waitingForRestore = true;
+  bool _popupShownThisRoute = false;
   String _lastOrder = '';
   String? _cmsBranch;
   Json? _displayedCms;
@@ -74,6 +75,139 @@ class _HomePageState extends State<HomePage> {
     _waitingForRestore = false;
     _lastOrder = orderId(shop.lastOrder ?? {});
     unawaited(shop.refreshHomeContext());
+    _maybeShowCampaignPopup();
+  }
+
+  void _maybeShowCampaignPopup() {
+    if (!mounted || _popupShownThisRoute) return;
+    final popup = shop.catalog?.activePopup;
+    if (popup == null || !shop.shouldShowPopup(popup)) return;
+    _popupShownThisRoute = true;
+    unawaited(shop.markPopupDismissed(popup));
+    unawaited(showDialog<void>(
+      context: context,
+      builder: (ctx) {
+        final title = str(popup['title']);
+        final body = str(popup['body']);
+        final image = str(popup['imageUrl']);
+        final ctaLabel = str(popup['ctaLabel']).trim().isNotEmpty
+            ? str(popup['ctaLabel']).trim()
+            : 'Khám phá ngay';
+        final ctaTarget = str(popup['ctaTarget']);
+        final voucherCode = str(popup['voucherCode']).trim().toUpperCase();
+        return Dialog(
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+          clipBehavior: Clip.antiAlias,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 360),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (image.isNotEmpty)
+                  SizedBox(
+                    height: 156,
+                    child: ProductImage(src: image, fit: BoxFit.cover),
+                  ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 18, 20, 16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text(
+                        title,
+                        style: const TextStyle(
+                          fontSize: 17,
+                          fontWeight: FontWeight.w800,
+                          color: inkDark,
+                        ),
+                      ),
+                      if (body.isNotEmpty) ...[
+                        const SizedBox(height: 8),
+                        Text(
+                          body,
+                          style: const TextStyle(
+                              fontSize: 13.5, height: 1.4, color: inkMuted),
+                        ),
+                      ],
+                      if (voucherCode.isNotEmpty) ...[
+                        const SizedBox(height: 12),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 12, vertical: 8),
+                          decoration: BoxDecoration(
+                            color: sakuraLight,
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(color: sakuraBorder),
+                          ),
+                          child: Row(
+                            children: [
+                              const Icon(Icons.confirmation_number_outlined,
+                                  size: 18, color: brand),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  'Mã: $voucherCode',
+                                  style: const TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w700,
+                                    color: brand,
+                                  ),
+                                ),
+                              ),
+                              TextButton(
+                                onPressed: () {
+                                  unawaited(shop.saveVoucher(voucherCode));
+                                  showAppToast(context,
+                                      message:
+                                          'Đã lưu mã $voucherCode vào ví ưu đãi.');
+                                },
+                                child: const Text('Lưu mã'),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                      const SizedBox(height: 16),
+                      Row(
+                        children: [
+                          TextButton(
+                            onPressed: () => Navigator.pop(ctx),
+                            child: const Text('Để sau'),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: FilledButton(
+                              onPressed: () {
+                                Navigator.pop(ctx);
+                                if (ctaTarget == 'sale') {
+                                  widget.onBrowse(offers: true);
+                                } else if (ctaTarget.startsWith('product:')) {
+                                  final p = shop.product(ctaTarget.substring(8));
+                                  if (p != null) pushProduct(context, shop, p);
+                                } else if (shop.catalog?.categories
+                                        .any((c) => c['id'] == ctaTarget) ==
+                                    true) {
+                                  widget.onBrowse(categoryId: ctaTarget);
+                                } else {
+                                  widget.onBrowse();
+                                }
+                              },
+                              child: Text(ctaLabel),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    ));
   }
 
   Future<void> _refresh() async {
@@ -227,6 +361,11 @@ class _HomePageState extends State<HomePage> {
       _cachedCmsChanged = _displayedCmsJson != jsonEncode(catalog.cms);
     }
     final cmsChanged = _cachedCmsChanged;
+    if (catalog.activePopup != null &&
+        !_popupShownThisRoute &&
+        shop.shouldShowPopup(catalog.activePopup)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _maybeShowCampaignPopup());
+    }
 
     final sectionsList = cms['sections'] is List && (cms['sections'] as List).isNotEmpty
         ? (rows(cms['sections'])

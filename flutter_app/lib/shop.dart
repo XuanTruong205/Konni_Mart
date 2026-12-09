@@ -395,11 +395,48 @@ class Shop extends ChangeNotifier {
       final lid = str(entry['id']);
       if (lid.isNotEmpty) ids.add('loyalty:$lid');
     }
+    for (final n in current?.broadcastNotifications ?? const <Json>[]) {
+      final nid = str(n['id']);
+      if (nid.isNotEmpty) ids.add('broadcast:$nid');
+    }
     for (final promo in current?.promotions ?? const <Json>[]) {
       final code = str(promo['code']);
       if (code.isNotEmpty) ids.add('promo:$code');
     }
     return ids;
+  }
+
+  final Set<String> _dismissedSessionPopups = {};
+
+  String _todayKey() {
+    final now = DateTime.now();
+    return '${now.year}-${now.month}-${now.day}';
+  }
+
+  bool shouldShowPopup(Json? popup) {
+    final id = str(popup?['id']).trim();
+    if (id.isEmpty) return false;
+    if (_dismissedSessionPopups.contains(id)) return false;
+    final freq = str(popup?['frequency']);
+    if (freq == 'once_forever') {
+      return _preferences?.getBool('konni.popup.seen.$id') != true;
+    }
+    if (freq == 'once_per_day' || freq.isEmpty) {
+      return _preferences?.getString('konni.popup.day.$id') != _todayKey();
+    }
+    return true;
+  }
+
+  Future<void> markPopupDismissed(Json? popup) async {
+    final id = str(popup?['id']).trim();
+    if (id.isEmpty) return;
+    _dismissedSessionPopups.add(id);
+    final freq = str(popup?['frequency']);
+    if (freq == 'once_forever') {
+      await _preferences?.setBool('konni.popup.seen.$id', true);
+    } else if (freq == 'once_per_day' || freq.isEmpty) {
+      await _preferences?.setString('konni.popup.day.$id', _todayKey());
+    }
   }
 
   int get unreadNotificationCount => currentNotificationIds()
