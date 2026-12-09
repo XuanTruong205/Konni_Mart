@@ -157,10 +157,20 @@ class StoreShell extends StatefulWidget {
 
 class _StoreShellState extends State<StoreShell> {
   int index = 0;
+  final Set<int> _visitedTabs = {0};
   final catalogState = CatalogBrowseState();
+
+  void _selectTab(int value) {
+    if (index == value) return;
+    setState(() {
+      _visitedTabs.add(value);
+      index = value;
+    });
+  }
 
   void browse({String categoryId = '', bool offers = false}) => setState(() {
         catalogState.open(category: categoryId, sale: offers);
+        _visitedTabs.add(1);
         index = 1;
       });
 
@@ -240,33 +250,50 @@ class _StoreShellState extends State<StoreShell> {
             ),
             body: SafeArea(
                 top: false,
-                child: AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 180),
-                  child: KeyedSubtree(
-                    key: ValueKey(index),
-                    child: switch (index) {
-                      0 => HomePage(shop: shop, onBrowse: browse),
-                      1 => CatalogPage(
-                          key: ValueKey(catalogState.revision),
-                          shop: shop,
-                          state: catalogState),
-                      2 => CartPage(shop: shop, browse: browse),
-                      3 => shop.restoring
-                          ? const Center(child: CircularProgressIndicator())
-                          : Center(
-                              child: ConstrainedBox(
-                                constraints:
-                                    const BoxConstraints(maxWidth: 600),
-                                child: OrdersPage(
-                                    shop: shop, browse: () => browse()),
-                              ),
-                            ),
-                      _ => AccountPage(
-                          shop: shop,
-                          onOpenOrders: () => setState(() => index = 3),
-                        ),
-                    },
-                  ),
+                child: IndexedStack(
+                  index: index,
+                  children: [
+                    RepaintBoundary(
+                      child: _visitedTabs.contains(0)
+                          ? HomePage(shop: shop, onBrowse: browse)
+                          : const SizedBox.shrink(),
+                    ),
+                    RepaintBoundary(
+                      child: _visitedTabs.contains(1)
+                          ? CatalogPage(
+                              key: ValueKey(catalogState.revision),
+                              shop: shop,
+                              state: catalogState)
+                          : const SizedBox.shrink(),
+                    ),
+                    RepaintBoundary(
+                      child: _visitedTabs.contains(2)
+                          ? CartPage(shop: shop, browse: browse)
+                          : const SizedBox.shrink(),
+                    ),
+                    RepaintBoundary(
+                      child: _visitedTabs.contains(3)
+                          ? (shop.restoring
+                              ? const Center(child: CircularProgressIndicator())
+                              : Center(
+                                  child: ConstrainedBox(
+                                    constraints:
+                                        const BoxConstraints(maxWidth: 600),
+                                    child: OrdersPage(
+                                        shop: shop, browse: () => browse()),
+                                  ),
+                                ))
+                          : const SizedBox.shrink(),
+                    ),
+                    RepaintBoundary(
+                      child: _visitedTabs.contains(4)
+                          ? AccountPage(
+                              shop: shop,
+                              onOpenOrders: () => _selectTab(3),
+                            )
+                          : const SizedBox.shrink(),
+                    ),
+                  ],
                 )),
             bottomNavigationBar: DecoratedBox(
               decoration: const BoxDecoration(
@@ -303,8 +330,7 @@ class _StoreShellState extends State<StoreShell> {
                   child: NavigationBar(
                     height: index == 2 || index == 3 ? 76 : 66,
                     selectedIndex: index,
-                    onDestinationSelected: (value) =>
-                        setState(() => index = value),
+                    onDestinationSelected: _selectTab,
                     destinations: [
                       const NavigationDestination(
                           icon: Icon(Icons.home_outlined),

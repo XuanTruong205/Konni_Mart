@@ -3,6 +3,7 @@ import 'discovery_search.dart';
 // ignore_for_file: deprecated_member_use
 import 'dart:convert';
 import 'dart:math' as math;
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
 
 import 'api.dart';
@@ -195,6 +196,8 @@ class CatalogAvailability extends StatelessWidget {
   }
 }
 
+final Map<String, Uint8List> _decodedDataUriCache = <String, Uint8List>{};
+
 class ProductImage extends StatelessWidget {
   const ProductImage({super.key, required this.src, this.fit = BoxFit.cover});
   final String src;
@@ -209,10 +212,20 @@ class ProductImage extends StatelessWidget {
         RegExp(r'^data:image/(png|jpe?g|webp|gif);base64,[A-Za-z0-9+/=]+$')
             .hasMatch(src)) {
       try {
-        return Image.memory(base64Decode(src.substring(src.indexOf(',') + 1)),
+        var bytes = _decodedDataUriCache[src];
+        if (bytes == null) {
+          bytes = base64Decode(src.substring(src.indexOf(',') + 1));
+          if (_decodedDataUriCache.length >= 64) {
+            _decodedDataUriCache.remove(_decodedDataUriCache.keys.first);
+          }
+          _decodedDataUriCache[src] = bytes;
+        }
+        return Image.memory(bytes,
             fit: fit,
             width: double.infinity,
             height: double.infinity,
+            gaplessPlayback: true,
+            filterQuality: FilterQuality.low,
             errorBuilder: (_, error, stack) => placeholder);
       } on FormatException {
         return placeholder;
@@ -225,9 +238,11 @@ class ProductImage extends StatelessWidget {
         fit: fit,
         width: double.infinity,
         height: double.infinity,
+        gaplessPlayback: true,
+        filterQuality: FilterQuality.low,
         loadingBuilder: (context, child, loadingProgress) {
           if (loadingProgress == null) return child;
-          return const ShimmerBox();
+          return const ColoredBox(color: Color(0xfff5f0f2));
         },
         errorBuilder: (context, error, stack) => placeholder);
   }
@@ -297,16 +312,9 @@ void pushProduct(BuildContext context, Shop shop, Product product) =>
     );
 
 double _lineHeight(BuildContext context, TextStyle style) {
-  final painter = TextPainter(
-      text: TextSpan(
-          text: 'Ag', style: DefaultTextStyle.of(context).style.merge(style)),
-      textScaler: MediaQuery.textScalerOf(context),
-      textDirection: Directionality.of(context),
-      maxLines: 1)
-    ..layout();
-  final h = painter.height;
-  painter.dispose();
-  return h;
+  final fontSize = style.fontSize ?? 14.0;
+  final height = style.height ?? 1.25;
+  return MediaQuery.textScalerOf(context).scale(fontSize) * height + 1.0;
 }
 
 class ProductTile extends StatelessWidget {
@@ -380,22 +388,12 @@ class ProductTile extends StatelessWidget {
     final effectiveBadge =
         (badgeText != null && badgeText!.isNotEmpty) ? badgeText! : tagLabel;
 
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(18),
-        boxShadow: const [
-          BoxShadow(
-            color: Color(0x0a2b151a),
-            blurRadius: 14,
-            offset: Offset(0, 4),
-          ),
-        ],
-      ),
+    return RepaintBoundary(
       child: Material(
         color: Colors.white,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(18),
-          side: const BorderSide(color: Color(0xfff1e8ea), width: 0.7),
+          side: const BorderSide(color: Color(0xffece2e5), width: 0.9),
         ),
         clipBehavior: Clip.antiAlias,
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [

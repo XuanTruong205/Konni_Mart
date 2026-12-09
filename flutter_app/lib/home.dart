@@ -30,14 +30,21 @@ class _HomePageState extends State<HomePage> {
   String _lastOrder = '';
   String? _cmsBranch;
   Json? _displayedCms;
+  String _displayedCmsJson = '';
+  Catalog? _lastCmsCheckCatalog;
+  bool _cachedCmsChanged = false;
   final _scroll = ScrollController();
 
   void _applyCms() {
     final catalog = shop.catalog;
     if (catalog == null) return;
+    final encoded = jsonEncode(catalog.cms);
     setState(() {
       _cmsBranch = catalog.branchId;
-      _displayedCms = object(jsonDecode(jsonEncode(catalog.cms)));
+      _displayedCms = object(jsonDecode(encoded));
+      _displayedCmsJson = encoded;
+      _lastCmsCheckCatalog = catalog;
+      _cachedCmsChanged = false;
     });
   }
 
@@ -209,10 +216,17 @@ class _HomePageState extends State<HomePage> {
     }
     if (_displayedCms == null || _cmsBranch != catalog.branchId) {
       _cmsBranch = catalog.branchId;
-      _displayedCms = object(jsonDecode(jsonEncode(catalog.cms)));
+      _displayedCmsJson = jsonEncode(catalog.cms);
+      _displayedCms = object(jsonDecode(_displayedCmsJson));
+      _lastCmsCheckCatalog = catalog;
+      _cachedCmsChanged = false;
     }
     final cms = _displayedCms!;
-    final cmsChanged = jsonEncode(cms) != jsonEncode(catalog.cms);
+    if (!identical(_lastCmsCheckCatalog, catalog)) {
+      _lastCmsCheckCatalog = catalog;
+      _cachedCmsChanged = _displayedCmsJson != jsonEncode(catalog.cms);
+    }
+    final cmsChanged = _cachedCmsChanged;
 
     final sectionsList = cms['sections'] is List && (cms['sections'] as List).isNotEmpty
         ? (rows(cms['sections'])
@@ -476,6 +490,15 @@ class _HomePageState extends State<HomePage> {
       return out;
     }
 
+    Widget wrapSection(Widget child) => RepaintBoundary(
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 1120),
+              child: child,
+            ),
+          ),
+        );
+
     return Stack(children: [
       Positioned.fill(
           child: RefreshIndicator(
@@ -516,117 +539,92 @@ class _HomePageState extends State<HomePage> {
             SliverPadding(
               padding: const EdgeInsets.fromLTRB(16, 4, 16, 28),
               sliver: SliverList.list(children: [
-                Center(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 1120),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        PendingOrderCard(shop: shop),
-                        if (shop.pending == null &&
-                            shop.unavailablePending == null &&
-                            activeOrders.isNotEmpty)
-                          Padding(
-                            padding: const EdgeInsets.only(bottom: 12),
-                            child: PurchasePanel(
-                              color: purchaseTint,
-                              padding: EdgeInsets.zero,
-                              child: ListTile(
-                                leading: const Icon(
-                                    Icons.local_shipping_outlined,
-                                    color: brand,
-                                    size: 22),
-                                title: Text(orderStatus(activeOrders.first),
-                                    style: const TextStyle(
-                                        fontSize: 15,
-                                        fontWeight: FontWeight.w600)),
-                                subtitle: Text(
-                                    '${orderId(activeOrders.first)}${activeOrders.length > 1 ? ' · ${activeOrders.length} đơn đang xử lý' : ''}',
-                                    style: const TextStyle(fontSize: 12)),
-                                trailing:
-                                    const Icon(Icons.chevron_right, size: 20),
-                                onTap: () => _openOrder(activeOrders.first),
-                              ),
-                            ),
-                          ),
-                        if (shop.homeHistoryError != null)
-                          _HomeNotice(shop.homeHistoryError!,
-                              action: shop.refreshHomeContext),
-                        if (shop.error != null)
-                          _HomeNotice(
-                              'Chưa cập nhật được sản phẩm. Giá và tồn có thể đã thay đổi.',
-                              action: _refresh),
-                        if (!catalog.acceptingOrders)
-                          _HomeNotice(catalog.pauseReason.isEmpty
-                              ? 'Cửa hàng đang tạm ngưng nhận đơn mới.'
-                              : 'Tạm ngưng nhận đơn. ${catalog.pauseReason}'),
-
-                        ...buildOrderedSections(),
-
-                        if (favoritesList.isNotEmpty)
-                          HorizontalProductShelf(
-                            title: str(favoritesGroup['title']).trim().isNotEmpty
-                                ? str(favoritesGroup['title']).trim()
-                                : 'Sản phẩm được yêu thích',
-                            icon: Icons.favorite_outline_rounded,
-                            products: favoritesList,
-                            shop: shop,
-                            onSeeAll: () => widget.onBrowse(),
-                          ),
-                        if (recommendedList.isNotEmpty)
-                          HorizontalProductShelf(
-                            title:
-                                str(recommendedGroup['title']).trim().isNotEmpty
-                                    ? str(recommendedGroup['title']).trim()
-                                    : 'Sản phẩm đề xuất',
-                            icon: Icons.thumb_up_alt_outlined,
-                            products: recommendedList,
-                            shop: shop,
-                            onSeeAll: () => widget.onBrowse(),
-                          ),
-
-                        // Previously purchased items (real buyer orders)
-                        if (rebuy.isNotEmpty) ...[
-                          const SectionHeading('Sản phẩm đã mua',
-                              icon: Icons.history_rounded),
-                          ProductGrid(products: rebuy, shop: shop),
-                        ],
-
-                        // Empty catalog honest state
-                        if (shop.products.isEmpty) ...[
-                          const SizedBox(height: 8),
-                          PurchaseEmpty(
-                            'Cửa hàng đang cập nhật sản phẩm',
-                            icon: Icons.shopping_basket_outlined,
-                            message:
-                                'Vui lòng tải lại sau ít phút để xem danh mục mới nhất.',
-                            action: FilledButton.icon(
-                              onPressed: _refresh,
-                              icon: const Icon(Icons.refresh_rounded, size: 18),
-                              label: const Text('Tải lại'),
-                            ),
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
-                ),
-
-                // Store Information & Delivery Policy
-                if (blockVisible('benefits'))
-                  Center(
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 1120),
-                      child: Padding(
-                        padding: const EdgeInsets.only(top: 18),
-                        child: StoreInfoCard(
-                          catalog: catalog,
-                          cms: cms,
-                          onOpenPolicies: _openPolicies,
-                        ),
+                wrapSection(PendingOrderCard(shop: shop)),
+                if (shop.pending == null &&
+                    shop.unavailablePending == null &&
+                    activeOrders.isNotEmpty)
+                  wrapSection(Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: PurchasePanel(
+                      color: purchaseTint,
+                      padding: EdgeInsets.zero,
+                      child: ListTile(
+                        leading: const Icon(Icons.local_shipping_outlined,
+                            color: brand, size: 22),
+                        title: Text(orderStatus(activeOrders.first),
+                            style: const TextStyle(
+                                fontSize: 15, fontWeight: FontWeight.w600)),
+                        subtitle: Text(
+                            '${orderId(activeOrders.first)}${activeOrders.length > 1 ? ' · ${activeOrders.length} đơn đang xử lý' : ''}',
+                            style: const TextStyle(fontSize: 12)),
+                        trailing: const Icon(Icons.chevron_right, size: 20),
+                        onTap: () => _openOrder(activeOrders.first),
                       ),
                     ),
-                  ),
+                  )),
+                if (shop.homeHistoryError != null)
+                  wrapSection(_HomeNotice(shop.homeHistoryError!,
+                      action: shop.refreshHomeContext)),
+                if (shop.error != null)
+                  wrapSection(_HomeNotice(
+                      'Chưa cập nhật được sản phẩm. Giá và tồn có thể đã thay đổi.',
+                      action: _refresh)),
+                if (!catalog.acceptingOrders)
+                  wrapSection(_HomeNotice(catalog.pauseReason.isEmpty
+                      ? 'Cửa hàng đang tạm ngưng nhận đơn mới.'
+                      : 'Tạm ngưng nhận đơn. ${catalog.pauseReason}')),
+                for (final section in buildOrderedSections())
+                  section is SizedBox ? section : wrapSection(section),
+                if (favoritesList.isNotEmpty)
+                  wrapSection(HorizontalProductShelf(
+                    title: str(favoritesGroup['title']).trim().isNotEmpty
+                        ? str(favoritesGroup['title']).trim()
+                        : 'Sản phẩm được yêu thích',
+                    icon: Icons.favorite_outline_rounded,
+                    products: favoritesList,
+                    shop: shop,
+                    onSeeAll: () => widget.onBrowse(),
+                  )),
+                if (recommendedList.isNotEmpty)
+                  wrapSection(HorizontalProductShelf(
+                    title: str(recommendedGroup['title']).trim().isNotEmpty
+                        ? str(recommendedGroup['title']).trim()
+                        : 'Sản phẩm đề xuất',
+                    icon: Icons.thumb_up_alt_outlined,
+                    products: recommendedList,
+                    shop: shop,
+                    onSeeAll: () => widget.onBrowse(),
+                  )),
+                if (rebuy.isNotEmpty) ...[
+                  wrapSection(const SectionHeading('Sản phẩm đã mua',
+                      icon: Icons.history_rounded)),
+                  wrapSection(ProductGrid(products: rebuy, shop: shop)),
+                ],
+                if (shop.products.isEmpty)
+                  wrapSection(Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: PurchaseEmpty(
+                      'Cửa hàng đang cập nhật sản phẩm',
+                      icon: Icons.shopping_basket_outlined,
+                      message:
+                          'Vui lòng tải lại sau ít phút để xem danh mục mới nhất.',
+                      action: FilledButton.icon(
+                        onPressed: _refresh,
+                        icon: const Icon(Icons.refresh_rounded, size: 18),
+                        label: const Text('Tải lại'),
+                      ),
+                    ),
+                  )),
+                // Store Information & Delivery Policy
+                if (blockVisible('benefits'))
+                  wrapSection(Padding(
+                    padding: const EdgeInsets.only(top: 18),
+                    child: StoreInfoCard(
+                      catalog: catalog,
+                      cms: cms,
+                      onOpenPolicies: _openPolicies,
+                    ),
+                  )),
               ]),
             ),
           ],

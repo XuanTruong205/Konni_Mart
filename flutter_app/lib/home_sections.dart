@@ -100,9 +100,10 @@ class _HomeBannerCarouselState extends State<HomeBannerCarousel> {
             ? 236.0
             : 186.0;
 
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(14),
-      child: SizedBox(
+    return RepaintBoundary(
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(14),
+        child: SizedBox(
         height: baseHeight,
         child: Stack(
           fit: StackFit.expand,
@@ -307,6 +308,7 @@ class _HomeBannerCarouselState extends State<HomeBannerCarousel> {
               ),
           ],
         ),
+      ),
       ),
     );
   }
@@ -655,7 +657,7 @@ class FlashSaleSection extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 4),
-            const _FlashCountdown(),
+            const RepaintBoundary(child: _FlashCountdown()),
             Align(
               alignment: Alignment.centerRight,
               child: InkWell(
@@ -708,7 +710,7 @@ class FlashSaleSection extends StatelessWidget {
                           ),
                         ],
                       ),
-                      const _FlashCountdown(),
+                      const RepaintBoundary(child: _FlashCountdown()),
                     ],
                   ),
                 ),
