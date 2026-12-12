@@ -249,59 +249,68 @@ class ProductImage extends StatelessWidget {
 }
 
 class ProductGrid extends StatelessWidget {
-  const ProductGrid({
-    super.key,
-    required this.products,
-    required this.shop,
-    this.badgeText,
-  });
+  const ProductGrid(
+      {super.key, required this.products, required this.shop, this.badgeText});
   final List<Product> products;
   final Shop shop;
   final String? badgeText;
 
-  @override
-  Widget build(BuildContext context) {
-    final showMetaRow =
-        products.any((p) => p.brand.isNotEmpty || p.ratingCount > 0);
-    return LayoutBuilder(builder: (context, constraints) {
-      final columns = MediaQuery.textScalerOf(context).scale(14) > 21 &&
-              constraints.maxWidth < 620
+  int _columns(BuildContext context, double width) =>
+      MediaQuery.textScalerOf(context).scale(14) > 21 && width < 620
           ? 1
-          : constraints.maxWidth >= 1180
+          : width >= 1180
               ? 5
-              : constraints.maxWidth >= 900
+              : width >= 900
                   ? 4
-                  : constraints.maxWidth >= 620
+                  : width >= 620
                       ? 3
                       : 2;
-      return Column(children: [
-        for (var start = 0; start < products.length; start += columns)
-          Padding(
-            padding: EdgeInsets.only(
-                bottom: start + columns < products.length ? 10 : 0),
-            child: IntrinsicHeight(
-                child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                for (var column = 0; column < columns; column++) ...[
-                  if (column > 0) const SizedBox(width: 10),
-                  Expanded(
-                      child: start + column < products.length
-                          ? ProductTile(
-                              key: ValueKey(products[start + column].id),
-                              shop: shop,
-                              product: products[start + column],
-                              showMetaRow: showMetaRow,
-                              badgeText: badgeText,
-                            )
-                          : const SizedBox.shrink()),
-                ],
-              ],
-            )),
-          ),
-      ]);
-    });
-  }
+
+  Widget _row(int start, int columns, bool showMetaRow) => Padding(
+        padding:
+            EdgeInsets.only(bottom: start + columns < products.length ? 10 : 0),
+        child: IntrinsicHeight(
+            child:
+                Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          for (var column = 0; column < columns; column++) ...[
+            if (column > 0) const SizedBox(width: 10),
+            Expanded(
+                child: start + column < products.length
+                    ? ProductTile(
+                        key: ValueKey(products[start + column].id),
+                        shop: shop,
+                        product: products[start + column],
+                        showMetaRow: showMetaRow,
+                        badgeText: badgeText,
+                      )
+                    : const SizedBox.shrink()),
+          ],
+        ])),
+      );
+
+  /// A scrolling catalogue must build rows at the sliver viewport boundary.
+  /// Small embedded home sections can keep using the regular box widget.
+  Widget asSliver() => SliverLayoutBuilder(builder: (context, constraints) {
+        final columns = _columns(context, constraints.crossAxisExtent);
+        final showMetaRow =
+            products.any((p) => p.brand.isNotEmpty || p.ratingCount > 0);
+        return SliverList.builder(
+          itemCount: (products.length + columns - 1) ~/ columns,
+          itemBuilder: (_, row) => _row(row * columns, columns, showMetaRow),
+        );
+      });
+
+  @override
+  Widget build(BuildContext context) =>
+      LayoutBuilder(builder: (context, constraints) {
+        final columns = _columns(context, constraints.maxWidth);
+        final showMetaRow =
+            products.any((p) => p.brand.isNotEmpty || p.ratingCount > 0);
+        return Column(children: [
+          for (var start = 0; start < products.length; start += columns)
+            _row(start, columns, showMetaRow)
+        ]);
+      });
 }
 
 void pushProduct(BuildContext context, Shop shop, Product product) =>

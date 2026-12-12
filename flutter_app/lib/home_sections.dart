@@ -33,15 +33,35 @@ class HomeBannerCarousel extends StatefulWidget {
   State<HomeBannerCarousel> createState() => _HomeBannerCarouselState();
 }
 
-class _HomeBannerCarouselState extends State<HomeBannerCarousel> {
+class _HomeBannerCarouselState extends State<HomeBannerCarousel>
+    with WidgetsBindingObserver {
   final _controller = PageController();
   Timer? _autoTimer;
   int _page = 0;
+  bool _foreground = true;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _foreground = state == AppLifecycleState.resumed;
+    if (!_foreground) {
+      _autoTimer?.cancel();
+      _autoTimer = null;
+    } else if (mounted) {
+      setState(() {});
+    }
+  }
 
   void _syncAutoPlay(int count) {
     _autoTimer?.cancel();
     _autoTimer = null;
-    if (count <= 1 || !mounted || MediaQuery.disableAnimationsOf(context)) {
+    if (count <= 1 || !mounted || !_foreground ||
+        !TickerMode.of(context) || MediaQuery.disableAnimationsOf(context)) {
       return;
     }
     _autoTimer = Timer.periodic(const Duration(milliseconds: 4500), (_) {
@@ -57,6 +77,7 @@ class _HomeBannerCarouselState extends State<HomeBannerCarousel> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _autoTimer?.cancel();
     _controller.dispose();
     super.dispose();
@@ -84,11 +105,13 @@ class _HomeBannerCarouselState extends State<HomeBannerCarousel> {
             }
           ];
     final activeIndex = _page.clamp(0, slides.length - 1);
-    if (slides.length > 1 && _autoTimer == null) {
+    final autoPlayEnabled = _foreground && TickerMode.of(context) &&
+        !MediaQuery.disableAnimationsOf(context);
+    if (autoPlayEnabled && slides.length > 1 && _autoTimer == null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _syncAutoPlay(slides.length);
       });
-    } else if (slides.length <= 1 && _autoTimer != null) {
+    } else if ((!autoPlayEnabled || slides.length <= 1) && _autoTimer != null) {
       _autoTimer?.cancel();
       _autoTimer = null;
     }

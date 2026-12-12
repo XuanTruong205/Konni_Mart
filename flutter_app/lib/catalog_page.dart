@@ -245,7 +245,9 @@ class _CatalogPageState extends State<CatalogPage> {
             .firstOrNull;
         final missing = query.category.isNotEmpty && selected == null;
         final sig = _signature(catalog);
-        if (catalog.hasBrowsePagination && !missing && _activeSignature != sig) {
+        if (catalog.hasBrowsePagination &&
+            !missing &&
+            _activeSignature != sig) {
           _activeSignature = sig;
           WidgetsBinding.instance.addPostFrameCallback((_) {
             if (mounted) unawaited(_loadBrowse(catalog, reset: true));
@@ -260,7 +262,8 @@ class _CatalogPageState extends State<CatalogPage> {
             : useRemote
                 ? _remoteItems!
                 : query.apply(shop.products);
-        final displayTotal = useRemote ? (_remoteTotal ?? products.length) : products.length;
+        final displayTotal =
+            useRemote ? (_remoteTotal ?? products.length) : products.length;
         final title =
             query.category.isEmpty ? 'Tất cả sản phẩm' : str(selected?['name']);
         final largeText = MediaQuery.textScalerOf(context).scale(14) > 21;
@@ -330,7 +333,8 @@ class _CatalogPageState extends State<CatalogPage> {
           if (_loadingPage && _remoteItems == null)
             const Padding(
               padding: EdgeInsets.only(bottom: 12),
-              child: LinearProgressIndicator(minHeight: 2, color: brand, backgroundColor: blush),
+              child: LinearProgressIndicator(
+                  minHeight: 2, color: brand, backgroundColor: blush),
             ),
           if (shop.error != null)
             _Notice(
@@ -464,8 +468,7 @@ class _CatalogPageState extends State<CatalogPage> {
                               onRefresh: _refreshAll,
                               child: ListView(
                                 controller: scroll,
-                                physics:
-                                    const AlwaysScrollableScrollPhysics(),
+                                physics: const AlwaysScrollableScrollPhysics(),
                                 padding:
                                     const EdgeInsets.fromLTRB(20, 16, 20, 28),
                                 children: [
@@ -517,25 +520,36 @@ class _CatalogPageState extends State<CatalogPage> {
           final list = RefreshIndicator(
             color: brand,
             onRefresh: _refreshAll,
-            child: ListView(
-              controller: scroll,
-              physics: const AlwaysScrollableScrollPhysics(),
-              padding: largeText
-                  ? const EdgeInsets.only(bottom: 24)
-                  : const EdgeInsets.fromLTRB(16, 4, 16, 24),
-              children: largeText
-                  ? [
+            child: largeText
+                ? ListView(
+                    controller: scroll,
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: const EdgeInsets.only(bottom: 24),
+                    children: [
                       ...listingHeader,
                       Padding(
                         padding: const EdgeInsets.all(16),
                         child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: items,
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: items),
+                      )
+                    ],
+                  )
+                : CustomScrollView(
+                    controller: scroll,
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    slivers: [
+                      const SliverToBoxAdapter(child: SizedBox(height: 4)),
+                      for (final item in items)
+                        SliverPadding(
+                          padding: const EdgeInsets.symmetric(horizontal: 16),
+                          sliver: item is ProductGrid
+                              ? item.asSliver()
+                              : SliverToBoxAdapter(child: item),
                         ),
-                      ),
-                    ]
-                  : items,
-            ),
+                      const SliverToBoxAdapter(child: SizedBox(height: 24)),
+                    ],
+                  ),
           );
 
           return largeText
@@ -623,9 +637,8 @@ class _CatalogPageState extends State<CatalogPage> {
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(99),
         side: BorderSide(
-          color: active
-              ? brand.withValues(alpha: .40)
-              : const Color(0xfff3d8de),
+          color:
+              active ? brand.withValues(alpha: .40) : const Color(0xfff3d8de),
         ),
       ),
       clipBehavior: Clip.antiAlias,
@@ -795,7 +808,9 @@ class _DesktopFilterSidebar extends StatelessWidget {
                 child: Text(
                   'Bộ lọc',
                   style: TextStyle(
-                      fontSize: 16, fontWeight: FontWeight.w800, color: inkDark),
+                      fontSize: 16,
+                      fontWeight: FontWeight.w800,
+                      color: inkDark),
                 ),
               ),
               if (query.filterCount > 0 || query.category.isNotEmpty)
@@ -838,8 +853,8 @@ class _DesktopFilterSidebar extends StatelessWidget {
           SwitchListTile(
             dense: true,
             contentPadding: EdgeInsets.zero,
-            title: const Text('Đang giảm giá',
-                style: TextStyle(fontSize: 13.5)),
+            title:
+                const Text('Đang giảm giá', style: TextStyle(fontSize: 13.5)),
             value: query.sale,
             onChanged: (v) => onUpdate(query.copyWith(sale: v)),
           ),
@@ -1109,8 +1124,8 @@ class _CategorySheet extends StatelessWidget {
                             color: sakuraLight,
                             borderRadius: BorderRadius.circular(10),
                           ),
-                          child: const Icon(Icons.grid_view_rounded,
-                              color: brand),
+                          child:
+                              const Icon(Icons.grid_view_rounded, color: brand),
                         ),
                         title: Text(
                           'Tất cả sản phẩm',
@@ -1133,7 +1148,8 @@ class _CategorySheet extends StatelessWidget {
                     const SizedBox(height: 10),
                     for (final c in topLevel) ...[
                       categoryTile(c),
-                      for (final sub in childrenByParent[str(c['id'])] ?? const [])
+                      for (final sub
+                          in childrenByParent[str(c['id'])] ?? const [])
                         categoryTile(sub, child: true),
                     ],
                   ])),
@@ -1306,8 +1322,8 @@ class _FilterSheetState extends State<_FilterSheet> {
                               children: [
                                 ChoiceChip(
                                   label: const Text('Dưới 100k'),
-                                  selected:
-                                      currentMin == null && currentMax == 100000,
+                                  selected: currentMin == null &&
+                                      currentMax == 100000,
                                   selectedColor: blush,
                                   onSelected: (sel) => sel
                                       ? _applyPricePreset(null, 100000)
@@ -1324,8 +1340,8 @@ class _FilterSheetState extends State<_FilterSheet> {
                                 ),
                                 ChoiceChip(
                                   label: const Text('Trên 300k'),
-                                  selected:
-                                      currentMin == 300000 && currentMax == null,
+                                  selected: currentMin == 300000 &&
+                                      currentMax == null,
                                   selectedColor: blush,
                                   onSelected: (sel) => sel
                                       ? _applyPricePreset(300000, null)

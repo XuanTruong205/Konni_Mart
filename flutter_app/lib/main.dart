@@ -14,6 +14,7 @@ export 'cart.dart' show CartPage;
 import 'home_sections.dart';
 import 'orders.dart';
 import 'purchase_ui.dart';
+import 'retained_tabs.dart';
 import 'shop.dart';
 
 void main() {
@@ -250,7 +251,7 @@ class _StoreShellState extends State<StoreShell> {
             ),
             body: SafeArea(
                 top: false,
-                child: IndexedStack(
+                child: RetainedTabView(
                   index: index,
                   children: [
                     RepaintBoundary(
