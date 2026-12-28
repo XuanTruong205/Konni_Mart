@@ -8,6 +8,8 @@ import 'package:flutter/material.dart';
 import 'api.dart';
 import 'catalog.dart' show ProductImage;
 import 'growth_widgets.dart';
+import 'member_screens.dart' show AddressEditorPage;
+import 'motion_ui.dart';
 import 'orders.dart';
 import 'purchase_ui.dart';
 import 'shop.dart';
@@ -151,6 +153,26 @@ class _CheckoutPageState extends State<CheckoutPage> {
   bool get pending => shop.pending != null || shop.unavailablePending != null;
   Map<String, int> get quantities =>
       shop.checkoutQuantities(selected: widget.selected, buyNow: widget.buyNow);
+  bool _itemOutOfStock(String id, int qty) {
+    final p = shop.product(id);
+    return p == null || !p.purchasable || p.stock <= 0 || qty > p.stock;
+  }
+
+  bool get _hasOutOfStockItem =>
+      quantities.entries.any((e) => _itemOutOfStock(e.key, e.value));
+
+  bool _selectedAddressIsDefault = false;
+
+  String _resolvedZoneEta() {
+    final zones = shop.catalog?.deliveryZones ?? const <Json>[];
+    for (final z in zones) {
+      if (z['id'] == area || z['name'] == area) {
+        return str(z['eta_text']).trim();
+      }
+    }
+    return '';
+  }
+
   int get estimatedSubtotal => quantities.entries.fold(
       0,
       (total, line) =>
@@ -286,8 +308,75 @@ class _CheckoutPageState extends State<CheckoutPage> {
           _areaOptions.any((option) => option.$1 == candidate))
         area = candidate;
     }
+    if (restore &&
+        shop.isMemberSignedIn &&
+        [name, phone, address].every((field) => field.text.isEmpty)) {
+      if (shop.memberAddresses.isEmpty) {
+        try {
+          await shop.refreshMemberAddresses();
+        } catch (_) {}
+      }
+      if (mounted && shop.memberAddresses.isNotEmpty) {
+        final def = shop.memberAddresses
+                .where((a) => a['isDefault'] == true)
+                .firstOrNull ??
+            shop.memberAddresses.first;
+        _applyMemberAddress(def, triggerQuote: false);
+      }
+    }
     setState(() => _initializing = false);
     _queuePreparation(immediate: true);
+  }
+
+  void _applyMemberAddress(Json addr, {bool triggerQuote = true}) {
+    final full = [
+      str(addr['streetLine']),
+      str(addr['wardName']),
+      str(addr['districtName']),
+      str(addr['provinceName']),
+    ].where((s) => s.isNotEmpty).join(', ');
+    final zoneId = str(addr['deliveryZoneId']);
+    final ward = str(addr['wardName']);
+
+    void apply() {
+      name.text = str(addr['recipientName']);
+      phone.text = str(addr['recipientPhone']);
+      address.text = full;
+      if (str(addr['deliveryNote']).isNotEmpty) {
+        note.text = str(addr['deliveryNote']);
+      }
+      _nationalMode = false;
+      _administrative = null;
+      _manualArea = false;
+      _selectedAddressIsDefault = addr['isDefault'] == true;
+      if (zoneId.isNotEmpty && _areaOptions.any((e) => e.$1 == zoneId)) {
+        area = zoneId;
+        _manualArea = true;
+      } else {
+        final resolved = resolveDeliveryZoneForAddress(
+          shop.catalog?.deliveryZones ?? const [],
+          provinceName: str(addr['provinceName']),
+          wardName: ward,
+          storeAddress: shop.catalog?.storeAddress ?? '',
+        );
+        final resolvedId = str(resolved?['id']);
+        if (resolvedId.isNotEmpty &&
+            _areaOptions.any((e) => e.$1 == resolvedId)) {
+          area = resolvedId;
+          _manualArea = true;
+        } else if (ward.isNotEmpty && _areaOptions.any((e) => e.$2 == ward)) {
+          area = _areaOptions.firstWhere((e) => e.$2 == ward).$1;
+          _manualArea = true;
+        }
+      }
+      editing = false;
+    }
+
+    if (triggerQuote) {
+      _inputsChanged(addressChanged: true, change: apply);
+    } else {
+      setState(apply);
+    }
   }
 
   String get deliveryAddress =>
@@ -650,7 +739,9 @@ class _CheckoutPageState extends State<CheckoutPage> {
       'fulfillmentMethod': 'delivery',
       'deliveryArea': zone,
       if (!scheduled) 'deliveryAddress': deliveryAddress,
-      'defaultOosAction': 'remove_item',
+      'defaultOosAction': str(shop.memberCustomer?['defaultOosAction']).isNotEmpty
+          ? str(shop.memberCustomer?['defaultOosAction'])
+          : 'remove_item',
       'allowUnderweightPct': 0,
       'allowOverweightPct': 0,
       'lineOverageCapVnd': 0,
@@ -664,6 +755,12 @@ class _CheckoutPageState extends State<CheckoutPage> {
     final fingerprint =
         str(result['fingerprint'] ?? result['quoteFingerprint']);
     final shipping = object(result['delivery']);
+    final pointsDiscount = result['pointsDiscount'];
+    final expectedTotal = (integer(result['subtotal']) -
+            integer(result['discount']) -
+            integer(pointsDiscount) +
+            integer(result['shipping']))
+        .clamp(0, 9007199254740991);
     if (fingerprint.isEmpty ||
         !['total', 'subtotal', 'shipping'].every((key) =>
             result[key] is int &&
@@ -673,10 +770,14 @@ class _CheckoutPageState extends State<CheckoutPage> {
             (result['discount'] is! int ||
                 result['discount'] < 0 ||
                 result['discount'] > integer(result['subtotal']))) ||
-        result['total'] !=
-            integer(result['subtotal']) -
-                integer(result['discount']) +
-                integer(result['shipping']) ||
+        (pointsDiscount != null &&
+            (pointsDiscount is! int ||
+                pointsDiscount < 0 ||
+                pointsDiscount >
+                    (integer(result['subtotal']) -
+                        integer(result['discount']) +
+                        integer(result['shipping'])))) ||
+        result['total'] != expectedTotal ||
         (result['expiresAt'] != null && !_unexpired(result['expiresAt'])) ||
         (delivery != null &&
             (!_unexpired(result['expiresAt']) ||
@@ -701,6 +802,12 @@ class _CheckoutPageState extends State<CheckoutPage> {
     await _run(() async {
       final checkedPayload = payload;
       if (checkedPayload == null) return;
+      if (_hasOutOfStockItem) {
+        setState(() => _clearQuote(rememberTotal: true));
+        throw const ApiError(
+            'Có sản phẩm hết hàng hoặc vượt tồn kho. Vui lòng điều chỉnh giỏ hàng.',
+            code: 'INSUFFICIENT_STOCK');
+      }
       if (_quotedContext != _context ||
           _needsReview ||
           shop.loading ||
@@ -768,7 +875,8 @@ class _CheckoutPageState extends State<CheckoutPage> {
         (method == 'vietqr_sepay' ||
             method == 'vietqr' ||
             method == 'bank_transfer' ||
-            method == 'momo') &&
+            method == 'momo' ||
+            method == 'zalopay') &&
         payStatus != 'paid';
     Navigator.of(context).pushReplacement<void, void>(MaterialPageRoute(
         builder: (_) => needsOnlinePayment
@@ -776,100 +884,170 @@ class _CheckoutPageState extends State<CheckoutPage> {
             : OrderReceiptPage(shop: shop, order: order)));
   }
 
+  Future<void> _openAddressEditor([Json? existing]) async {
+    final beforeIds = shop.memberAddresses.map((a) => str(a['id'])).toSet();
+    final saved = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => AddressEditorPage(shop: shop, existing: existing),
+      ),
+    );
+    if (!mounted || saved != true) return;
+    await shop.refreshMemberAddresses();
+    if (!mounted || shop.memberAddresses.isEmpty) return;
+    Json? picked;
+    if (existing != null) {
+      final eid = str(existing['id']);
+      picked = shop.memberAddresses.where((a) => str(a['id']) == eid).firstOrNull;
+    } else {
+      picked = shop.memberAddresses
+          .where((a) => !beforeIds.contains(str(a['id'])))
+          .firstOrNull;
+    }
+    picked ??= shop.memberAddresses
+            .where((a) => a['isDefault'] == true)
+            .firstOrNull ??
+        shop.memberAddresses.first;
+    _applyMemberAddress(picked);
+  }
+
   Future<void> _pickSavedAddress() async {
     if (shop.memberAddresses.isEmpty) {
-      await shop.refreshMemberAddresses();
+      try {
+        await shop.refreshMemberAddresses();
+      } catch (_) {}
     }
     if (!mounted) return;
     final list = shop.memberAddresses;
     if (list.isEmpty) {
-      showAppToast(context, message: 'Chưa có địa chỉ nào trong sổ địa chỉ.');
+      await _openAddressEditor();
       return;
     }
     await showModalBottomSheet<void>(
       context: context,
+      isScrollControlled: true,
       backgroundColor: Colors.white,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
       ),
       builder: (ctx) => SafeArea(
-        child: ListView(
-          shrinkWrap: true,
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 20),
-          children: [
-            const Padding(
-              padding: EdgeInsets.only(bottom: 10),
-              child: Text(
-                'Chọn địa chỉ đã lưu',
-                style: TextStyle(
-                    fontSize: 16.5,
-                    fontWeight: FontWeight.w700,
-                    color: Color(0xff231c1e)),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  const Expanded(
+                    child: Text(
+                      'Chọn địa chỉ nhận hàng',
+                      style: TextStyle(
+                          fontSize: 16.5,
+                          fontWeight: FontWeight.w700,
+                          color: Color(0xff111827)),
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Đóng',
+                    onPressed: () => Navigator.pop(ctx),
+                    icon: const Icon(Icons.close, size: 20),
+                  ),
+                ],
               ),
-            ),
-            for (final addr in list)
-              ListTile(
-                contentPadding: const EdgeInsets.symmetric(horizontal: 4),
-                title: Text(
-                  '${str(addr['recipientName'])} · ${str(addr['recipientPhone'])}',
-                  style: const TextStyle(
-                      fontSize: 14, fontWeight: FontWeight.w600),
+              const SizedBox(height: 6),
+              Flexible(
+                child: ListView.separated(
+                  shrinkWrap: true,
+                  itemCount: list.length,
+                  separatorBuilder: (_, __) =>
+                      const Divider(height: 1, color: Color(0xffe5e7eb)),
+                  itemBuilder: (_, i) {
+                    final addr = list[i];
+                    final full = [
+                      str(addr['streetLine']),
+                      str(addr['wardName']),
+                      str(addr['districtName']),
+                      str(addr['provinceName']),
+                    ].where((s) => s.isNotEmpty).join(', ');
+                    final selected = deliveryAddress == full &&
+                        name.text.trim() == str(addr['recipientName']);
+                    return ListTile(
+                      contentPadding: const EdgeInsets.symmetric(vertical: 4),
+                      leading: Icon(
+                        selected
+                            ? Icons.radio_button_checked_rounded
+                            : Icons.radio_button_off_rounded,
+                        size: 20,
+                        color: selected ? brand : const Color(0xff9ca3af),
+                      ),
+                      title: Wrap(
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        spacing: 6,
+                        children: [
+                          Text(
+                            '${str(addr['recipientName'])} · ${str(addr['recipientPhone'])}',
+                            style: const TextStyle(
+                                fontSize: 14, fontWeight: FontWeight.w600),
+                          ),
+                          if (addr['isDefault'] == true)
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 6, vertical: 2),
+                              decoration: BoxDecoration(
+                                color: const Color(0xfffef3f2),
+                                borderRadius: BorderRadius.circular(4),
+                              ),
+                              child: const Text(
+                                'Mặc định',
+                                style: TextStyle(
+                                    fontSize: 10.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: brand),
+                              ),
+                            ),
+                        ],
+                      ),
+                      subtitle: Padding(
+                        padding: const EdgeInsets.only(top: 3),
+                        child: Text(full,
+                            style: const TextStyle(
+                                fontSize: 12.5, color: Color(0xff6b7280))),
+                      ),
+                      trailing: IconButton(
+                        tooltip: 'Sửa địa chỉ',
+                        onPressed: () {
+                          Navigator.pop(ctx);
+                          unawaited(_openAddressEditor(addr));
+                        },
+                        icon: const Icon(Icons.edit_outlined,
+                            size: 18, color: Color(0xff6b7280)),
+                      ),
+                      onTap: () {
+                        Navigator.pop(ctx);
+                        _applyMemberAddress(addr);
+                      },
+                    );
+                  },
                 ),
-                subtitle: Text(
-                  [
-                    str(addr['streetLine']),
-                    str(addr['wardName']),
-                    str(addr['districtName']),
-                    str(addr['provinceName']),
-                  ].where((s) => s.isNotEmpty).join(', '),
-                  style: const TextStyle(fontSize: 12.5),
-                ),
-                trailing: addr['isDefault'] == true
-                    ? const Text('Mặc định',
-                        style: TextStyle(
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.w600,
-                            color: brand))
-                    : null,
-                onTap: () {
+              ),
+              const SizedBox(height: 12),
+              OutlinedButton.icon(
+                onPressed: () {
                   Navigator.pop(ctx);
-                  final full = [
-                    str(addr['streetLine']),
-                    str(addr['wardName']),
-                    str(addr['districtName']),
-                    str(addr['provinceName']),
-                  ].where((s) => s.isNotEmpty).join(', ');
-                  final zoneId = str(addr['deliveryZoneId']);
-                  final ward = str(addr['wardName']);
-                  _inputsChanged(
-                    addressChanged: true,
-                    change: () {
-                      name.text = str(addr['recipientName']);
-                      phone.text = str(addr['recipientPhone']);
-                      address.text = full;
-                      if (str(addr['deliveryNote']).isNotEmpty) {
-                        note.text = str(addr['deliveryNote']);
-                      }
-                      _nationalMode = false;
-                      _administrative = null;
-                      _manualArea = false;
-                      if (zoneId.isNotEmpty &&
-                          _areaOptions.any((e) => e.$1 == zoneId)) {
-                        area = zoneId;
-                        _manualArea = true;
-                      } else if (ward.isNotEmpty &&
-                          _areaOptions.any((e) => e.$2 == ward)) {
-                        area = _areaOptions
-                            .firstWhere((e) => e.$2 == ward)
-                            .$1;
-                        _manualArea = true;
-                      }
-                      editing = false;
-                    },
-                  );
+                  unawaited(_openAddressEditor());
                 },
+                icon: const Icon(Icons.add_location_alt_outlined, size: 18),
+                label: const Text('Thêm địa chỉ mới'),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: brand,
+                  side: const BorderSide(color: brand),
+                  minimumSize: const Size(0, 44),
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10)),
+                ),
               ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -879,16 +1057,30 @@ class _CheckoutPageState extends State<CheckoutPage> {
   Widget build(BuildContext context) => ListenableBuilder(
         listenable: shop,
         builder: (context, _) => Scaffold(
-          backgroundColor: const Color(0xfff4f2f3),
+          backgroundColor: cream,
           appBar: AppBar(
+            toolbarHeight: 56,
             title: const Text('Đặt hàng',
-                style: TextStyle(fontSize: 16.5, fontWeight: FontWeight.w700)),
+                style: TextStyle(
+                    fontSize: 17.5,
+                    fontWeight: FontWeight.w800,
+                    color: inkDark)),
             centerTitle: false,
-            backgroundColor: Colors.white,
+            backgroundColor: Colors.transparent,
             surfaceTintColor: Colors.transparent,
+            foregroundColor: inkDark,
+            flexibleSpace: const DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [Color(0xffffffff), cream],
+                ),
+              ),
+            ),
             bottom: const PreferredSize(
               preferredSize: Size.fromHeight(1),
-              child: Divider(height: 1, color: Color(0xffece7e9)),
+              child: Divider(height: 1, color: sakuraBorder),
             ),
           ),
           bottomNavigationBar:
@@ -897,24 +1089,23 @@ class _CheckoutPageState extends State<CheckoutPage> {
               top: false,
               child: Center(
                   child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 640),
+                constraints: const BoxConstraints(maxWidth: 600),
                 child: ListView(
-                  padding: const EdgeInsets.only(bottom: 24),
+                  padding: const EdgeInsets.fromLTRB(14, 12, 14, 24),
                   children: [
                     if (busy || shop.ordering)
-                      const LinearProgressIndicator(
-                          minHeight: 2, color: brand, backgroundColor: blush),
+                      const Padding(
+                        padding: EdgeInsets.only(bottom: 10),
+                        child: LinearProgressIndicator(
+                            minHeight: 2, color: brand, backgroundColor: sakuraBorder),
+                      ),
                     if (pending)
-                      Padding(
-                        padding: const EdgeInsets.all(16),
-                        child:
-                            PendingOrderCard(shop: shop, onRecovered: _receipt),
-                      )
+                      PendingOrderCard(shop: shop, onRecovered: _receipt)
                     else ...[
                       if (error case final ApiError issue)
                         if (!_isDeliveryIssue(issue) && !_isPromoIssue(issue))
                           Padding(
-                            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                            padding: const EdgeInsets.only(bottom: 10),
                             child: _problem(issue),
                           ),
                       _section(
@@ -938,11 +1129,20 @@ class _CheckoutPageState extends State<CheckoutPage> {
                               )
                             : null,
                       ),
+                      const SizedBox(height: 10),
                       _section('Món trong đơn', _summary(),
                           trailing: Text('${quantities.length} món',
                               style: const TextStyle(
-                                  fontSize: 12.5, color: Color(0xff756b6e)))),
-                      _section('Phương thức thanh toán', _paymentMethods()),
+                                  fontSize: 12.5, color: Color(0xff6b7280)))),
+                      const SizedBox(height: 10),
+                      _section('Ưu đãi & Điểm thành viên', _offersSection()),
+                      const SizedBox(height: 10),
+                      _section('Phương thức thanh toán', _paymentMethodRow()),
+                      if (quote != null) ...[
+                        const SizedBox(height: 10),
+                        _section(
+                            'Chi tiết thanh toán', _paymentBreakdownSection()),
+                      ],
                     ],
                   ],
                 ),
@@ -952,62 +1152,112 @@ class _CheckoutPageState extends State<CheckoutPage> {
 
   Widget _checkoutBar() {
     final currentQuote = quote;
-    final theme = Theme.of(context);
-    final ready = currentQuote != null &&
+    final hasOos = _hasOutOfStockItem;
+    final ready = !hasOos &&
+        currentQuote != null &&
         !busy &&
         _editable &&
         !_needsReview &&
         !shop.loading &&
         shop.error == null &&
         _quotedContext == _context;
-    final hint = busy || _initializing
-        ? 'Đang kiểm tra phí và tổng tiền…'
-        : error != null
-            ? 'Kiểm tra thông tin trước khi đặt hàng.'
-            : !validAddress || !validName || !validPhone
-                ? 'Điền thông tin nhận hàng để tính phí.'
-                : scheduled && slot == null && area != null
-                    ? 'Chọn khung giờ giao để tính phí.'
-                    : area == null && _areaOptions.isNotEmpty
-                        ? 'Chọn khu vực giao để tính phí.'
-                        : 'Tổng tiền sẽ tự cập nhật.';
+    final savings = currentQuote == null
+        ? 0
+        : integer(currentQuote['discount']) +
+            integer(currentQuote['pointsDiscount']);
+    final displayedTotal = currentQuote != null
+        ? integer(currentQuote['total'])
+        : estimatedSubtotal;
+    final hint = hasOos
+        ? 'Có sản phẩm hết hàng, vui lòng điều chỉnh giỏ hàng.'
+        : busy || _initializing
+            ? 'Đang tính phí vận chuyển…'
+            : error != null
+                ? 'Kiểm tra thông tin trước khi đặt hàng.'
+                : !validAddress || !validName || !validPhone
+                    ? 'Điền địa chỉ nhận hàng để tính phí.'
+                    : scheduled && slot == null && area != null
+                        ? 'Chọn khung giờ giao để tính phí.'
+                        : area == null && _areaOptions.isNotEmpty
+                            ? 'Chọn khu vực giao để tính phí.'
+                            : '';
+
     return Container(
       decoration: const BoxDecoration(
         color: Colors.white,
-        border: Border(top: BorderSide(color: Color(0xffece7e9))),
+        border: Border(top: BorderSide(color: sakuraBorder)),
+        boxShadow: [
+          BoxShadow(
+            color: Color(0x0d000000),
+            blurRadius: 10,
+            offset: Offset(0, -3),
+          ),
+        ],
       ),
       child: SafeArea(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+          child: Row(
             children: [
-              if (currentQuote == null) ...[
-                _amount('Tiền hàng tạm tính', estimatedSubtotal),
-                Semantics(
-                    liveRegion: true,
-                    child: Text(hint, style: theme.textTheme.bodySmall)),
-                const SizedBox(height: 8),
-              ],
-              FilledButton(
-                style: FilledButton.styleFrom(
-                  elevation: 0,
-                  backgroundColor: brand,
-                  foregroundColor: Colors.white,
-                  minimumSize: const Size(0, 48),
-                  shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10)),
+              Expanded(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      currentQuote == null ? 'Tạm tính' : 'Tổng thanh toán',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: Color(0xff6b7280),
+                      ),
+                    ),
+                    const SizedBox(height: 1),
+                    DuoPriceCounter(
+                      text: vnd(displayedTotal),
+                      style: const TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w800,
+                        color: brand,
+                      ),
+                    ),
+                    if (savings > 0 && !hasOos)
+                      Text(
+                        'Tiết kiệm ${vnd(savings)}',
+                        style: const TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w600,
+                          color: Color(0xff16794f),
+                        ),
+                      )
+                    else if (!ready && hint.isNotEmpty)
+                      Semantics(
+                        liveRegion: true,
+                        child: Text(
+                          hint,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            color: hasOos
+                                ? brand
+                                : const Color(0xff6b7280),
+                          ),
+                        ),
+                      ),
+                  ],
                 ),
+              ),
+              const SizedBox(width: 12),
+              DuoPressButton(
+                minWidth: 124,
+                height: 46,
+                borderRadius: 10,
+                padding: const EdgeInsets.symmetric(horizontal: 20),
                 onPressed: ready ? _submit : null,
                 child: Text(
-                  submitting
-                      ? 'Đang gửi đơn…'
-                      : currentQuote == null
-                          ? 'Đặt hàng'
-                          : 'Đặt hàng · ${vnd(integer(currentQuote['total']))}',
+                  submitting ? 'Đang gửi…' : 'Đặt hàng',
                   style: const TextStyle(
-                      fontSize: 15, fontWeight: FontWeight.w600),
+                      fontSize: 15, fontWeight: FontWeight.w700),
                 ),
               ),
             ],
@@ -1018,12 +1268,19 @@ class _CheckoutPageState extends State<CheckoutPage> {
   }
 
   Widget _section(String title, Widget child, {Widget? trailing}) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: Material(
+    return Container(
+      decoration: BoxDecoration(
         color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: sakuraBorder),
+        boxShadow: konniCardShadow,
+      ),
+      child: Material(
+        type: MaterialType.transparency,
+        borderRadius: BorderRadius.circular(14),
+        clipBehavior: Clip.antiAlias,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+          padding: const EdgeInsets.all(14),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -1034,12 +1291,12 @@ class _CheckoutPageState extends State<CheckoutPage> {
                     style: const TextStyle(
                         fontSize: 14,
                         fontWeight: FontWeight.w700,
-                        color: Color(0xff231c1e)),
+                        color: Color(0xff111827)),
                   ),
                 ),
                 if (trailing != null) trailing,
               ]),
-              const SizedBox(height: 12),
+              const SizedBox(height: 10),
               child,
             ],
           ),
@@ -1049,72 +1306,142 @@ class _CheckoutPageState extends State<CheckoutPage> {
   }
 
   Widget _delivery() {
-    final theme = Theme.of(context);
+    final eta = _resolvedZoneEta();
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       if (error case final ApiError issue)
         if (_isDeliveryIssue(issue)) _problem(issue),
-      if (editing) _form() else _recipientSummary(),
+      if (editing) _form() else _recipientSummary(eta: eta),
       _deliveryOptions(),
-      if (!scheduled)
+      if (!scheduled && eta.isEmpty)
         Padding(
-          padding: const EdgeInsets.only(top: 10),
+          padding: const EdgeInsets.only(top: 8),
           child: Text('Cửa hàng sẽ liên hệ để xác nhận giờ giao.',
-              style: theme.textTheme.bodySmall),
+              style: Theme.of(context).textTheme.bodySmall),
         ),
-      const Divider(height: 20),
-      ExpansionTile(
-        tilePadding: EdgeInsets.zero,
-        visualDensity: VisualDensity.compact,
-        title: Text('Ghi chú nhận hàng', style: theme.textTheme.titleSmall),
-        subtitle: note.text.isEmpty
-            ? null
-            : Text(note.text, maxLines: 1, overflow: TextOverflow.ellipsis),
-        children: [
-          TextField(
-            controller: note,
-            enabled: _editable,
-            maxLength: 300,
-            onChanged: (_) => setState(() {}),
-            decoration: const InputDecoration(
-              labelText: 'Ghi chú (không bắt buộc)',
-              hintText: 'Ví dụ: Gọi trước khi giao',
-            ),
-          ),
-        ],
-      ),
     ]);
   }
 
-  Widget _recipientSummary() {
-    return Container(
-      padding: const EdgeInsets.fromLTRB(12, 8, 6, 8),
-      decoration: BoxDecoration(
-        color: const Color(0xfff7f5f6),
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: const Color(0xffe4dde0)),
-      ),
-      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Expanded(
-            child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 4),
-          child:
-              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('${name.text.trim()} · $number',
-                style: const TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w600,
-                    color: Color(0xff231c1e))),
-            const SizedBox(height: 2),
-            Text(deliveryAddress,
-                style:
-                    const TextStyle(fontSize: 13, color: Color(0xff756b6e))),
-          ]),
-        )),
-        TextButton(
-          onPressed: _editable ? () => setState(() => editing = true) : null,
-          child: const Text('Sửa'),
+  Widget _recipientSummary({String eta = ''}) {
+    final isMember = shop.isMemberSignedIn;
+    return Material(
+      color: const Color(0xfff4f5f7),
+      borderRadius: BorderRadius.circular(12),
+      child: InkWell(
+        onTap: isMember && _editable ? _pickSavedAddress : null,
+        borderRadius: BorderRadius.circular(12),
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(12, 12, 8, 12),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: const Color(0xffe5e7eb)),
+          ),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Padding(
+                padding: EdgeInsets.only(top: 2),
+                child: Icon(Icons.location_on_rounded, size: 20, color: brand),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Text(
+                          '${name.text.trim()} · $number',
+                          style: const TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w700,
+                              color: Color(0xff111827)),
+                        ),
+                        if (isMember && _selectedAddressIsDefault)
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 6, vertical: 2),
+                            decoration: BoxDecoration(
+                              color: const Color(0xfffef3f2),
+                              borderRadius: BorderRadius.circular(4),
+                            ),
+                            child: const Text(
+                              'Mặc định',
+                              style: TextStyle(
+                                  fontSize: 10.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: brand),
+                            ),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      deliveryAddress,
+                      style: const TextStyle(
+                          fontSize: 13, height: 1.4, color: Color(0xff4b5563)),
+                    ),
+                    if (eta.isNotEmpty) ...[
+                      const SizedBox(height: 6),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 8, vertical: 3),
+                        decoration: BoxDecoration(
+                          color: const Color(0xffeef9f3),
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(Icons.local_shipping_outlined,
+                                size: 13, color: Color(0xff16794f)),
+                            const SizedBox(width: 5),
+                            Flexible(
+                              child: Text(
+                                'Dự kiến nhận: $eta',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: Color(0xff16794f),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              if (isMember)
+                const Padding(
+                  padding: EdgeInsets.only(left: 4, top: 2),
+                  child: Icon(Icons.chevron_right_rounded,
+                      size: 20, color: Color(0xff6b7280)),
+                )
+              else
+                TextButton(
+                  onPressed:
+                      _editable ? () => setState(() => editing = true) : null,
+                  style: TextButton.styleFrom(
+                    foregroundColor: brand,
+                    minimumSize: Size.zero,
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                  child: const Text('Sửa',
+                      style: TextStyle(
+                          fontSize: 13, fontWeight: FontWeight.w600)),
+                ),
+            ],
+          ),
         ),
-      ]),
+      ),
     );
   }
 
@@ -1124,18 +1451,18 @@ class _CheckoutPageState extends State<CheckoutPage> {
         labelText: label,
         hintText: hint,
         filled: true,
-        fillColor: const Color(0xfff7f5f6),
+        fillColor: const Color(0xfff4f5f7),
         isDense: true,
         contentPadding:
             const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
-        labelStyle: const TextStyle(fontSize: 13, color: Color(0xff756b6e)),
-        hintStyle: const TextStyle(fontSize: 13, color: Color(0xff9e9497)),
+        labelStyle: const TextStyle(fontSize: 13, color: Color(0xff6b7280)),
+        hintStyle: const TextStyle(fontSize: 13, color: Color(0xff9ca3af)),
         enabledBorder: OutlineInputBorder(
             borderRadius: BorderRadius.circular(10),
-            borderSide: const BorderSide(color: Color(0xffe4dde0))),
+            borderSide: const BorderSide(color: Color(0xffe5e7eb))),
         focusedBorder: OutlineInputBorder(
             borderRadius: BorderRadius.circular(10),
-            borderSide: const BorderSide(color: Color(0xff231c1e), width: 1.2)),
+            borderSide: const BorderSide(color: Color(0xff111827), width: 1.2)),
         border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
         errorMaxLines: 2,
       );
@@ -1198,7 +1525,7 @@ class _CheckoutPageState extends State<CheckoutPage> {
                 style: TextStyle(
                     fontSize: 13.5, fontWeight: FontWeight.w700, color: inkDark)),
             const SizedBox(height: 4),
-            const Text('Chọn Tỉnh/Thành phố, Phường/Xã toàn quốc hoặc khu vực giao nhanh Cam Ranh.',
+            const Text('Chọn Tỉnh/Thành phố, Phường/Xã toàn quốc hoặc khu vực giao nhanh nội khu.',
                 style: TextStyle(fontSize: 12, height: 1.4, color: inkMuted)),
             const SizedBox(height: 10),
             Row(
@@ -1212,7 +1539,7 @@ class _CheckoutPageState extends State<CheckoutPage> {
                           style: TextStyle(fontSize: 12)),
                     ),
                     selected: _nationalMode,
-                    selectedColor: const Color(0xfffff0f3),
+                    selectedColor: const Color(0xfffef3f2),
                     onSelected: !_editable
                         ? null
                         : (_) => _inputsChanged(
@@ -1229,12 +1556,12 @@ class _CheckoutPageState extends State<CheckoutPage> {
                   child: ChoiceChip(
                     label: const SizedBox(
                       width: double.infinity,
-                      child: Text('Giao nhanh Cam Ranh',
+                      child: Text('Giao nhanh nội khu',
                           textAlign: TextAlign.center,
                           style: TextStyle(fontSize: 12)),
                     ),
                     selected: !_nationalMode,
-                    selectedColor: const Color(0xfffff0f3),
+                    selectedColor: const Color(0xfffef3f2),
                     onSelected: !_editable
                         ? null
                         : (_) {
@@ -1309,7 +1636,7 @@ class _CheckoutPageState extends State<CheckoutPage> {
                   ChoiceChip(
                     label: Text(tag, style: const TextStyle(fontSize: 12)),
                     selected: _addressLabel == tag,
-                    selectedColor: const Color(0xfffff0f3),
+                    selectedColor: const Color(0xfffef3f2),
                     onSelected: !_editable
                         ? null
                         : (_) => setState(() => _addressLabel = tag),
@@ -1392,7 +1719,7 @@ class _CheckoutPageState extends State<CheckoutPage> {
             _chooseArea ||
             (error != null && _isDeliveryIssue(error!)));
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      if (validAddress && options.isNotEmpty) const SizedBox(height: 8),
+      if (visibleOptions.isNotEmpty && showPicker) const SizedBox(height: 8),
       if (visibleOptions.isNotEmpty && showPicker)
         DropdownButtonFormField<String>(
           key: ValueKey(
@@ -1426,17 +1753,6 @@ class _CheckoutPageState extends State<CheckoutPage> {
                   });
                 },
         )
-      else if (!editing && validAddress && area != null && options.isNotEmpty)
-        Row(children: [
-          Expanded(
-              child: Text('Khu vực giao · $zone',
-                  style: Theme.of(context).textTheme.bodySmall)),
-          TextButton(
-            onPressed:
-                _editable ? () => setState(() => _chooseArea = true) : null,
-            child: const Text('Đổi khu vực'),
-          ),
-        ])
       else if (scheduled && options.isEmpty && !_initializing)
         TextButton(
           onPressed: busy
@@ -1536,7 +1852,7 @@ class _CheckoutPageState extends State<CheckoutPage> {
     return null;
   }
 
-  Widget _paymentMethods() {
+  List<(String, String, String, IconData, bool, String?)> _paymentOptions() {
     final payCfg = shop.catalog?.paymentConfig ?? const <String, dynamic>{};
     final hasConfig = payCfg.isNotEmpty;
     final codReason = _codDisabledReason();
@@ -1604,84 +1920,221 @@ class _CheckoutPageState extends State<CheckoutPage> {
         });
       }
     }
+    return options;
+  }
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        for (var i = 0; i < options.length; i++) ...[
-          if (i > 0) const Divider(height: 1, color: Color(0xffece7e9)),
-          InkWell(
-            onTap: !_editable || !options[i].$5
-                ? null
-                : () {
-                    setState(() {
-                      _paymentMethod = options[i].$1;
-                      if (payload != null) {
-                        payload = {
-                          ...payload!,
-                          'paymentMethod': _paymentMethod,
-                        };
-                      }
-                    });
-                  },
-            child: Opacity(
-              opacity: options[i].$5 ? 1.0 : 0.55,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 10),
-                child: Row(
+  Widget _paymentMethodRow() {
+    final options = _paymentOptions();
+    final selected = options.where((o) => o.$1 == _paymentMethod).firstOrNull ??
+        options.first;
+    return Material(
+      color: const Color(0xfff4f5f7),
+      borderRadius: BorderRadius.circular(10),
+      child: InkWell(
+        onTap: !_editable ? null : _showPaymentMethodSheet,
+        borderRadius: BorderRadius.circular(10),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: const Color(0xffe5e7eb)),
+          ),
+          child: Row(
+            children: [
+              Icon(selected.$4, size: 20, color: brand),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Icon(
-                      options[i].$4,
-                      size: 20,
-                      color: _paymentMethod == options[i].$1
-                          ? brand
-                          : const Color(0xff524649),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            options[i].$2,
-                            style: TextStyle(
-                              fontSize: 13.5,
-                              fontWeight: _paymentMethod == options[i].$1
-                                  ? FontWeight.w700
-                                  : FontWeight.w500,
-                              color: const Color(0xff231c1e),
-                            ),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            options[i].$3,
-                            style: TextStyle(
-                              fontSize: 11.5,
-                              color: options[i].$6 != null
-                                  ? brand
-                                  : const Color(0xff756b6e),
-                            ),
-                          ),
-                        ],
+                    Text(
+                      selected.$2,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w600,
+                        color: Color(0xff111827),
                       ),
                     ),
-                    Icon(
-                      _paymentMethod == options[i].$1
-                          ? Icons.radio_button_checked_rounded
-                          : Icons.radio_button_off_rounded,
-                      size: 20,
-                      color: _paymentMethod == options[i].$1
-                          ? brand
-                          : const Color(0xffbdb3b6),
+                    const SizedBox(height: 1),
+                    Text(
+                      selected.$3,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 11.5,
+                        color: Color(0xff6b7280),
+                      ),
                     ),
                   ],
                 ),
               ),
-            ),
+              const SizedBox(width: 8),
+              const Text(
+                'Đổi',
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w700,
+                  color: brand,
+                ),
+              ),
+              const Icon(Icons.chevron_right_rounded, size: 18, color: brand),
+            ],
           ),
-        ],
-      ],
+        ),
+      ),
     );
+  }
+
+  Future<void> _showPaymentMethodSheet() async {
+    final options = _paymentOptions();
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Colors.white,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  const Expanded(
+                    child: Text(
+                      'Chọn phương thức thanh toán',
+                      style: TextStyle(
+                        fontSize: 16.5,
+                        fontWeight: FontWeight.w700,
+                        color: Color(0xff111827),
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Đóng',
+                    onPressed: () => Navigator.pop(ctx),
+                    icon: const Icon(Icons.close, size: 20),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              for (var i = 0; i < options.length; i++) ...[
+                if (i > 0)
+                  const Divider(height: 1, color: Color(0xffe5e7eb)),
+                InkWell(
+                  onTap: !options[i].$5
+                      ? null
+                      : () {
+                          Navigator.pop(ctx);
+                          setState(() {
+                            _paymentMethod = options[i].$1;
+                            if (payload != null) {
+                              payload = {
+                                ...payload!,
+                                'paymentMethod': _paymentMethod,
+                              };
+                            }
+                          });
+                        },
+                  child: Opacity(
+                    opacity: options[i].$5 ? 1.0 : 0.55,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      child: Row(
+                        children: [
+                          Icon(
+                            options[i].$4,
+                            size: 21,
+                            color: _paymentMethod == options[i].$1
+                                ? brand
+                                : const Color(0xff4b5563),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Wrap(
+                                  spacing: 6,
+                                  crossAxisAlignment:
+                                      WrapCrossAlignment.center,
+                                  children: [
+                                    Text(
+                                      options[i].$2,
+                                      style: TextStyle(
+                                        fontSize: 13.5,
+                                        fontWeight:
+                                            _paymentMethod == options[i].$1
+                                                ? FontWeight.w700
+                                                : FontWeight.w500,
+                                        color: const Color(0xff111827),
+                                      ),
+                                    ),
+                                    if (options[i].$1 == 'vietqr_sepay')
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(
+                                            horizontal: 6, vertical: 2),
+                                        decoration: BoxDecoration(
+                                          color: const Color(0xffeef9f3),
+                                          borderRadius:
+                                              BorderRadius.circular(4),
+                                        ),
+                                        child: const Text(
+                                          'Nhanh nhất',
+                                          style: TextStyle(
+                                            fontSize: 10,
+                                            fontWeight: FontWeight.w700,
+                                            color: Color(0xff16794f),
+                                          ),
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  options[i].$3,
+                                  style: TextStyle(
+                                    fontSize: 11.5,
+                                    color: options[i].$6 != null
+                                        ? brand
+                                        : const Color(0xff6b7280),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          Icon(
+                            _paymentMethod == options[i].$1
+                                ? Icons.radio_button_checked_rounded
+                                : Icons.radio_button_off_rounded,
+                            size: 20,
+                            color: _paymentMethod == options[i].$1
+                                ? brand
+                                : const Color(0xff9ca3af),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  String? _lineOosLabel(String productId, int qty) {
+    final p = shop.product(productId);
+    if (p == null || !p.purchasable || p.stock <= 0) return 'Hết hàng';
+    if (qty > p.stock) return 'Chỉ còn ${p.stock} sản phẩm';
+    return null;
   }
 
   Widget _summary() {
@@ -1701,6 +2154,7 @@ class _CheckoutPageState extends State<CheckoutPage> {
                   'Dự kiến ${product.estimatedGrams * line.value} g',
               ].join(' · '),
               total: product.price * line.value,
+              oosLabel: _lineOosLabel(line.key, line.value),
             ),
       ] else ...[
         for (final line in quotedItems)
@@ -1715,129 +2169,333 @@ class _CheckoutPageState extends State<CheckoutPage> {
                 'Dự kiến ${integer(line['estimatedGrams'])} g',
             ].join(' · '),
             total: integer(line['total']),
+            oosLabel: _lineOosLabel(
+                str(line['productId']), integer(line['quantity'])),
           ),
       ],
-      const Divider(height: 18),
-      ExpansionTile(
-        tilePadding: EdgeInsets.zero,
-        visualDensity: VisualDensity.compact,
-        title: const Text('Mã ưu đãi'),
-        subtitle: promo.text.trim().isEmpty
-            ? (shop.catalog?.promotions.isNotEmpty == true
-                ? const Text(
-                    'Chạm để chọn từ kho voucher',
-                    style: TextStyle(fontSize: 12, color: brand),
-                  )
-                : null)
-            : Text(
-                _autoAppliedPromo
-                    ? 'Tự động áp mã lợi nhất: ${promo.text.trim()}'
-                    : promo.text.trim(),
-                style: TextStyle(
-                  fontSize: 12.5,
-                  color: _autoAppliedPromo
-                      ? const Color(0xff16794f)
-                      : const Color(0xff231c1e),
-                  fontWeight:
-                      _autoAppliedPromo ? FontWeight.w600 : FontWeight.w500,
+      const SizedBox(height: 10),
+      const Divider(height: 1, color: Color(0xffe5e7eb)),
+      const SizedBox(height: 10),
+      Row(
+        children: [
+          const Icon(Icons.edit_note_outlined,
+              size: 19, color: Color(0xff6b7280)),
+          const SizedBox(width: 8),
+          Expanded(
+            child: TextField(
+              controller: note,
+              enabled: _editable,
+              maxLength: 300,
+              maxLines: 1,
+              onChanged: (_) => setState(() {}),
+              style: const TextStyle(fontSize: 13),
+              decoration: InputDecoration(
+                counterText: '',
+                hintText: 'Lời nhắn cho Konni Mart (không bắt buộc)...',
+                hintStyle:
+                    const TextStyle(fontSize: 12.5, color: Color(0xff9ca3af)),
+                filled: true,
+                fillColor: const Color(0xfff4f5f7),
+                isDense: true,
+                contentPadding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(8),
+                  borderSide: const BorderSide(color: Color(0xffe5e7eb)),
+                ),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(8),
+                  borderSide: const BorderSide(color: Color(0xffe5e7eb)),
                 ),
               ),
-        trailing: shop.catalog?.promotions.isNotEmpty == true
-            ? TextButton(
-                onPressed: !_editable
-                    ? null
-                    : () => showVoucherPickerSheet(
-                          context,
-                          shop,
-                          subtotal: estimatedSubtotal,
-                          activeCode: promo.text,
-                          onSelectCode: (code) {
-                            promo.text = code;
-                            _autoAppliedPromo = false;
-                            _inputsChanged();
-                          },
-                        ),
-                style: TextButton.styleFrom(
-                  foregroundColor: brand,
-                  padding: const EdgeInsets.symmetric(horizontal: 8),
-                  minimumSize: const Size(0, 32),
-                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                ),
-                child: const Text(
-                  'Chọn mã',
-                  style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
-                ),
-              )
-            : null,
-        children: [
-          TextField(
-            controller: promo,
-            enabled: _editable,
-            textCapitalization: TextCapitalization.characters,
-            onChanged: (_) {
-              _autoAppliedPromo = false;
-              _inputsChanged();
-            },
-            decoration: const InputDecoration(
-                labelText: 'Nhập mã ưu đãi', hintText: 'Nhập mã nếu có'),
+            ),
           ),
         ],
       ),
-      if (shop.isMemberSignedIn &&
-          (shop.memberLoyalty?['pointsBalance'] is int) &&
-          (shop.memberLoyalty!['pointsBalance'] as int) > 0) ...[
-        const Divider(height: 1, color: Color(0xffece7e9)),
-        SwitchListTile(
-          contentPadding: EdgeInsets.zero,
-          dense: true,
-          activeColor: brand,
-          value: _usePoints,
-          onChanged: !_editable
-              ? null
-              : (v) => _inputsChanged(change: () => _usePoints = v),
-          title: Text(
-            'Dùng ${shop.memberLoyalty!['pointsBalance']} điểm thành viên',
-            style: const TextStyle(
-                fontSize: 13.5,
-                fontWeight: FontWeight.w500,
-                color: Color(0xff231c1e)),
-          ),
-          subtitle: Text(
-            'Giảm tối đa ${vnd((shop.memberLoyalty!['pointsBalance'] as int) * (shop.memberLoyalty?['pointValueVnd'] is int ? shop.memberLoyalty!['pointValueVnd'] as int : 1000))}',
-            style: const TextStyle(fontSize: 12, color: Color(0xff756b6e)),
-          ),
-        ),
-      ],
-      if (error case final ApiError issue)
-        if (_isPromoIssue(issue)) _problem(issue),
-      if (currentQuote != null) ...[
-        const SizedBox(height: 10),
-        DecoratedBox(
-          decoration: BoxDecoration(
-            color: const Color(0xfffaf8f9),
-            borderRadius: BorderRadius.circular(10),
-            border: Border.all(color: const Color(0xffece7e9)),
-          ),
-          child: Padding(
-              padding: const EdgeInsets.all(12),
-              child: Column(children: [
-                _amount('Tiền hàng', integer(currentQuote['subtotal'])),
-                if (integer(currentQuote['discount']) > 0)
-                  _amount('Giảm giá', -integer(currentQuote['discount'])),
-                _amount('Phí giao hàng', integer(currentQuote['shipping'])),
-                const Divider(height: 14, color: Color(0xffece7e9)),
-                _amount('Dự kiến trả khi nhận', integer(currentQuote['total']),
-                    highlight: true),
-              ])),
-        ),
-        if (previousTotal != null &&
-            previousTotal != integer(currentQuote['total']))
-          Padding(
-              padding: const EdgeInsets.only(top: 8),
-              child: Text(
-                  'Tổng tiền đã cập nhật từ ${vnd(previousTotal!)} thành ${vnd(integer(currentQuote['total']))}.')),
-      ],
     ]);
+  }
+
+  Widget _offersSection() {
+    final activePromo = promo.text.trim().toUpperCase();
+    final hasPoints = shop.isMemberSignedIn &&
+        (shop.memberLoyalty?['pointsBalance'] is int) &&
+        (shop.memberLoyalty!['pointsBalance'] as int) > 0;
+    final ptsBalance =
+        hasPoints ? (shop.memberLoyalty!['pointsBalance'] as int) : 0;
+    final policy = shop.memberLoyaltyPolicy;
+    final ptsValue = (quote?['pointValueVnd'] is int &&
+            (quote!['pointValueVnd'] as int) > 0)
+        ? quote!['pointValueVnd'] as int
+        : shop.memberPointValueVnd;
+    final activePtsDiscount = integer(quote?['pointsDiscount']);
+    final activePtsRedeemed = integer(quote?['pointsRedeemed']);
+
+    // Compute local / server-reported cap & blocked reason
+    String? blockedReason;
+    var maxRedeemPts = ptsBalance;
+    var maxRedeemVnd = ptsBalance * ptsValue;
+    var maxPctCap = 100;
+
+    if (quote?['redeemBlockedReason'] is String &&
+        (quote!['redeemBlockedReason'] as String).trim().isNotEmpty) {
+      blockedReason = (quote!['redeemBlockedReason'] as String).trim();
+      maxRedeemPts = 0;
+      maxRedeemVnd = 0;
+    } else if (quote?['maxRedeemablePoints'] is int) {
+      maxRedeemPts = (quote!['maxRedeemablePoints'] as int).clamp(0, ptsBalance);
+      maxRedeemVnd = quote?['maxRedeemableVnd'] is int
+          ? quote!['maxRedeemableVnd'] as int
+          : maxRedeemPts * ptsValue;
+      maxPctCap = policy['maxRedeemPctOfSubtotal'] is int
+          ? policy['maxRedeemPctOfSubtotal'] as int
+          : 50;
+    } else if (policy.isNotEmpty) {
+      final redeemEnabled = policy['redeemEnabled'] != false;
+      final minPts = policy['minRedeemPoints'] is int
+          ? policy['minRedeemPoints'] as int
+          : 1;
+      maxPctCap = policy['maxRedeemPctOfSubtotal'] is int
+          ? policy['maxRedeemPctOfSubtotal'] as int
+          : 50;
+      final minOrder = policy['minOrderVndToRedeem'] is int
+          ? policy['minOrderVndToRedeem'] as int
+          : 0;
+      final maxOrderVnd = policy['maxRedeemVndPerOrder'] is int
+          ? policy['maxRedeemVndPerOrder'] as int
+          : 0;
+      final netSub =
+          (estimatedSubtotal - integer(quote?['discount'])).clamp(0, 999999999);
+      final pctCapVnd = (netSub * maxPctCap) ~/ 100;
+      final allowedVnd = maxOrderVnd > 0 && maxOrderVnd < pctCapVnd
+          ? maxOrderVnd
+          : pctCapVnd;
+      final maxByCap = ptsValue > 0 ? allowedVnd ~/ ptsValue : 0;
+      if (!redeemEnabled) {
+        blockedReason = 'Cửa hàng đang tạm tắt đổi điểm trực tiếp.';
+        maxRedeemPts = 0;
+        maxRedeemVnd = 0;
+      } else if (minOrder > 0 && estimatedSubtotal < minOrder) {
+        blockedReason = 'Đơn tối thiểu ${vnd(minOrder)} mới được dùng điểm.';
+        maxRedeemPts = 0;
+        maxRedeemVnd = 0;
+      } else {
+        maxRedeemPts = maxByCap < ptsBalance ? maxByCap : ptsBalance;
+        if (ptsBalance < minPts) {
+          blockedReason = 'Cần tối thiểu $minPts điểm để đổi.';
+          maxRedeemPts = 0;
+        } else if (maxRedeemPts < minPts) {
+          blockedReason =
+              'Đơn chưa đủ giá trị để đổi tối thiểu $minPts điểm.';
+          maxRedeemPts = 0;
+        }
+        maxRedeemVnd = maxRedeemPts * ptsValue;
+      }
+    }
+
+    final displayPts = _usePoints && activePtsRedeemed > 0
+        ? activePtsRedeemed
+        : (maxRedeemPts > 0 ? maxRedeemPts : ptsBalance);
+    final canTogglePoints = _editable && blockedReason == null && maxRedeemPts > 0;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        InkWell(
+          onTap: !_editable
+              ? null
+              : () => showVoucherPickerSheet(
+                    context,
+                    shop,
+                    subtotal: estimatedSubtotal,
+                    quantities: quantities,
+                    usingPoints: _usePoints,
+                    activeCode: promo.text,
+                    onSelectCode: (code) {
+                      promo.text = code;
+                      _autoAppliedPromo = false;
+                      _inputsChanged();
+                    },
+                  ),
+          borderRadius: BorderRadius.circular(8),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 6),
+            child: Row(
+              children: [
+                const Icon(Icons.confirmation_number_outlined,
+                    size: 19, color: brand),
+                const SizedBox(width: 10),
+                const Expanded(
+                  child: Text(
+                    'Mã ưu đãi',
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w600,
+                      color: Color(0xff111827),
+                    ),
+                  ),
+                ),
+                if (activePromo.isNotEmpty)
+                  Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                    decoration: BoxDecoration(
+                      color: _autoAppliedPromo
+                          ? const Color(0xffeef9f3)
+                          : const Color(0xfffef3f2),
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: Text(
+                      activePromo,
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: _autoAppliedPromo
+                            ? const Color(0xff16794f)
+                            : brand,
+                      ),
+                    ),
+                  )
+                else
+                  const Text(
+                    'Chọn hoặc nhập mã',
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      color: Color(0xff6b7280),
+                    ),
+                  ),
+                const SizedBox(width: 4),
+                const Icon(Icons.chevron_right_rounded,
+                    size: 18, color: Color(0xff9ca3af)),
+              ],
+            ),
+          ),
+        ),
+        if (hasPoints) ...[
+          const Divider(height: 12, color: Color(0xffe5e7eb)),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            dense: true,
+            activeColor: brand,
+            value: blockedReason == null && _usePoints,
+            onChanged: !canTogglePoints
+                ? null
+                : (v) => _inputsChanged(change: () => _usePoints = v),
+            title: Text(
+              'Dùng $displayPts điểm thành viên',
+              style: const TextStyle(
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w600,
+                  color: Color(0xff111827)),
+            ),
+            subtitle: Text(
+              blockedReason ??
+                  (_usePoints && activePtsDiscount > 0
+                      ? 'Đang giảm ${vnd(activePtsDiscount)} (1 điểm = ${vnd(ptsValue)})'
+                      : maxPctCap < 100
+                          ? 'Giảm tối đa ${vnd(maxRedeemVnd)} (tối đa $maxPctCap% tiền hàng)'
+                          : 'Giảm tối đa ${vnd(maxRedeemVnd)}'),
+              style: TextStyle(
+                fontSize: 12,
+                color: blockedReason != null
+                    ? const Color(0xffb45309)
+                    : (_usePoints && activePtsDiscount > 0
+                        ? const Color(0xff16794f)
+                        : const Color(0xff6b7280)),
+                fontWeight: _usePoints && activePtsDiscount > 0
+                    ? FontWeight.w600
+                    : FontWeight.normal,
+              ),
+            ),
+          ),
+        ],
+        if (error case final ApiError issue)
+          if (_isPromoIssue(issue)) _problem(issue),
+      ],
+    );
+  }
+
+  Widget _paymentBreakdownSection() {
+    final currentQuote = quote!;
+    final shipping = integer(currentQuote['shipping']);
+    final discount = integer(currentQuote['discount']);
+    final pointsDiscount = integer(currentQuote['pointsDiscount']);
+    final pointsRedeemed = integer(currentQuote['pointsRedeemed']);
+    final estimatedEarnPoints = integer(currentQuote['estimatedEarnPoints']);
+    final total = integer(currentQuote['total']);
+    final finalLabel = _paymentMethod == 'cod'
+        ? 'Dự kiến trả khi nhận'
+        : 'Tổng thanh toán';
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _amount('Tổng tiền hàng', integer(currentQuote['subtotal'])),
+        _amount(
+          'Phí vận chuyển',
+          shipping,
+          valueText: shipping == 0 ? 'Miễn phí' : null,
+          valueColor: shipping == 0 ? const Color(0xff16794f) : null,
+        ),
+        if (integer(currentQuote['crossSellDiscount']) > 0)
+          _amount(
+            'Ưu đãi mua kèm',
+            -integer(currentQuote['crossSellDiscount']),
+            valueColor: const Color(0xff16794f),
+          ),
+        if (discount - integer(currentQuote['crossSellDiscount']) > 0)
+          _amount(
+            'Giảm giá Voucher',
+            -(discount - integer(currentQuote['crossSellDiscount'])),
+            valueColor: const Color(0xff16794f),
+          ),
+        if (pointsDiscount > 0)
+          _amount(
+            pointsRedeemed > 0
+                ? 'Đổi $pointsRedeemed điểm thành viên'
+                : 'Đổi điểm thành viên',
+            -pointsDiscount,
+            valueColor: const Color(0xff16794f),
+          ),
+        const Divider(height: 14, color: Color(0xffe5e7eb)),
+        _amount(finalLabel, total, highlight: true),
+        if (estimatedEarnPoints > 0)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+              decoration: BoxDecoration(
+                color: const Color(0xffeef9f3),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Row(
+                children: [
+                  const Icon(Icons.stars_rounded,
+                      size: 16, color: Color(0xff16794f)),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      'Hoàn tất đơn nhận +$estimatedEarnPoints điểm thành viên',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: Color(0xff16794f),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        if (previousTotal != null && previousTotal != total)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Text(
+              'Tổng tiền đã cập nhật từ ${vnd(previousTotal!)} thành ${vnd(total)}.',
+              style: const TextStyle(fontSize: 12, color: Color(0xff6b7280)),
+            ),
+          ),
+      ],
+    );
   }
 
   Widget _orderLine({
@@ -1845,25 +2503,80 @@ class _CheckoutPageState extends State<CheckoutPage> {
     required String image,
     required String detail,
     required int total,
+    String? oosLabel,
   }) {
-    final theme = Theme.of(context);
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6),
+    final isOos = oosLabel != null && oosLabel.isNotEmpty;
+    return Container(
+      margin: const EdgeInsets.symmetric(vertical: 4),
+      padding: isOos ? const EdgeInsets.all(8) : EdgeInsets.zero,
+      decoration: isOos
+          ? BoxDecoration(
+              color: const Color(0xfffef3f2),
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: const Color(0xffe5e7eb)),
+            )
+          : null,
       child: Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
         ClipRRect(
           borderRadius: BorderRadius.circular(10),
-          child:
-              SizedBox(width: 46, height: 46, child: ProductImage(src: image)),
+          child: SizedBox(width: 54, height: 54, child: ProductImage(src: image)),
         ),
         const SizedBox(width: 10),
         Expanded(
-            child:
-                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(name, style: theme.textTheme.titleSmall),
-          if (detail.isNotEmpty) Text(detail, style: theme.textTheme.bodySmall),
-        ])),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                name,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w600,
+                  color: Color(0xff111827),
+                ),
+              ),
+              if (detail.isNotEmpty) ...[
+                const SizedBox(height: 2),
+                Text(
+                  detail,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    color: Color(0xff6b7280),
+                  ),
+                ),
+              ],
+              if (isOos) ...[
+                const SizedBox(height: 4),
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                  decoration: BoxDecoration(
+                    color: brand,
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                  child: Text(
+                    oosLabel,
+                    style: const TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      color: Colors.white,
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
         const SizedBox(width: 8),
-        Text(vnd(total), style: theme.textTheme.titleSmall),
+        Text(
+          vnd(total),
+          style: TextStyle(
+            fontSize: 13.5,
+            fontWeight: FontWeight.w700,
+            color: isOos ? const Color(0xff9ca3af) : const Color(0xff111827),
+          ),
+        ),
       ]),
     );
   }
@@ -1938,22 +2651,40 @@ class _CheckoutPageState extends State<CheckoutPage> {
     );
   }
 
-  Widget _amount(String label, int value, {bool highlight = false}) {
+  Widget _amount(
+    String label,
+    int value, {
+    bool highlight = false,
+    String? valueText,
+    Color? valueColor,
+  }) {
     final theme = Theme.of(context);
     return Padding(
-      padding: EdgeInsets.symmetric(vertical: highlight ? 4 : 2),
+      padding: EdgeInsets.symmetric(vertical: highlight ? 4 : 3),
       child: Row(children: [
         Expanded(
-            child: Text(label,
-                style: highlight
-                    ? theme.textTheme.titleSmall
-                    : theme.textTheme.bodyMedium)),
-        const SizedBox(width: 8),
-        Text(vnd(value),
+          child: Text(
+            label,
             style: highlight
-                ? theme.textTheme.titleMedium
-                    ?.copyWith(color: brand, fontWeight: FontWeight.w800)
-                : theme.textTheme.bodyMedium),
+                ? const TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                    color: Color(0xff111827))
+                : const TextStyle(fontSize: 13, color: Color(0xff4b5563)),
+          ),
+        ),
+        const SizedBox(width: 8),
+        Text(
+          valueText ?? vnd(value),
+          style: highlight
+              ? theme.textTheme.titleMedium
+                  ?.copyWith(color: brand, fontWeight: FontWeight.w800)
+              : TextStyle(
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w600,
+                  color: valueColor ?? const Color(0xff111827),
+                ),
+        ),
       ]),
     );
   }

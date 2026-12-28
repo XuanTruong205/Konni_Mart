@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 
 import 'api.dart';
 import 'catalog.dart' show ProductImage;
-import 'home.dart' show HomeDeliveryArea;
+import 'motion_ui.dart';
 import 'purchase_ui.dart';
 import 'shop.dart';
 
@@ -64,7 +64,7 @@ class ProductDetailGallery extends StatelessWidget {
                     height: boxHeight,
                     width: double.infinity,
                     child: ColoredBox(
-                      color: const Color(0xfff5f5f7),
+                      color: const Color(0xfff4f5f7),
                       child: PageView.builder(
                         controller: pageController,
                         itemCount: total,
@@ -104,22 +104,12 @@ class ProductDetailGallery extends StatelessWidget {
                       color: Colors.white,
                       shape: const CircleBorder(),
                       clipBehavior: Clip.antiAlias,
-                      child: IconButton(
-                        style: IconButton.styleFrom(
-                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                          minimumSize: Size.zero,
-                          fixedSize: const Size(34, 34),
-                          padding: EdgeInsets.zero,
-                        ),
+                      child: DuoHeartPop(
+                        isFavorite: isFavorite,
+                        onTap: onToggleFavorite,
                         tooltip: isFavorite ? 'Bỏ yêu thích' : 'Yêu thích',
-                        onPressed: onToggleFavorite,
-                        icon: Icon(
-                          isFavorite
-                              ? Icons.favorite_rounded
-                              : Icons.favorite_border_rounded,
-                          size: 18,
-                          color: isFavorite ? brand : const Color(0xff4a3f42),
-                        ),
+                        size: 18,
+                        inactiveColor: const Color(0xff374151),
                       ),
                     ),
                   ),
@@ -174,7 +164,7 @@ class ProductDetailGallery extends StatelessWidget {
                       selected: i == activeIndex,
                       button: true,
                       child: Material(
-                        color: const Color(0xfff5f5f7),
+                        color: const Color(0xfff4f5f7),
                         borderRadius: BorderRadius.circular(10),
                         clipBehavior: Clip.antiAlias,
                         child: InkWell(
@@ -189,7 +179,7 @@ class ProductDetailGallery extends StatelessWidget {
                               border: Border.all(
                                 color: i == activeIndex
                                     ? brand
-                                    : const Color(0xffeae2e4),
+                                    : const Color(0xffe5e7eb),
                                 width: i == activeIndex ? 1.5 : 1,
                               ),
                             ),
@@ -317,7 +307,7 @@ class ProductVariantCards extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Icon(Icons.inventory_2_outlined,
-                      size: 16.5, color: Color(0xff1e1618)),
+                      size: 16.5, color: Color(0xff111827)),
                   SizedBox(width: 7),
                   Flexible(
                     child: Text(
@@ -325,7 +315,7 @@ class ProductVariantCards extends StatelessWidget {
                       style: TextStyle(
                         fontSize: 14.5,
                         fontWeight: FontWeight.w700,
-                        color: Color(0xff1e1618),
+                        color: Color(0xff111827),
                       ),
                     ),
                   ),
@@ -412,11 +402,11 @@ class ProductVariantCards extends StatelessWidget {
     final subtitle = subtitleParts.join(' · ');
 
     return Material(
-      color: selected ? const Color(0xfffff8fa) : const Color(0xfffaf8f9),
+      color: selected ? const Color(0xffffffff) : const Color(0xfff4f5f7),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(12),
         side: BorderSide(
-          color: selected ? brand : const Color(0xffeae2e4),
+          color: selected ? brand : const Color(0xffe5e7eb),
           width: selected ? 1.4 : 1,
         ),
       ),
@@ -460,7 +450,7 @@ class ProductVariantCards extends StatelessWidget {
                               fontWeight: FontWeight.w700,
                               color: outOfStock && !selected
                                   ? inkMuted
-                                  : const Color(0xff1e1618),
+                                  : const Color(0xff111827),
                             ),
                           ),
                         ),
@@ -473,7 +463,7 @@ class ProductVariantCards extends StatelessWidget {
                             style: const TextStyle(
                               fontSize: 11,
                               height: 1.2,
-                              color: Color(0xff7d7376),
+                              color: Color(0xff6b7280),
                             ),
                           ),
                         ],
@@ -485,7 +475,7 @@ class ProductVariantCards extends StatelessWidget {
                           style: TextStyle(
                             fontSize: 13,
                             fontWeight: FontWeight.w700,
-                            color: selected ? brand : const Color(0xff1e1618),
+                            color: selected ? brand : const Color(0xff111827),
                           ),
                         ),
                         if (outOfStock) ...[
@@ -538,7 +528,7 @@ class ProductTrustStrip extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 12),
         decoration: BoxDecoration(
-          color: const Color(0xfffff2f5),
+          color: const Color(0xfffef3f2),
           borderRadius: BorderRadius.circular(14),
         ),
         child: LayoutBuilder(builder: (context, constraints) {
@@ -592,7 +582,7 @@ class ProductTrustStrip extends StatelessWidget {
               fontSize: 10.5,
               height: 1.25,
               fontWeight: FontWeight.w500,
-              color: Color(0xff3c2e32),
+              color: Color(0xff1f2937),
             ),
           ),
         ],
@@ -733,7 +723,6 @@ class ProductDeliveryCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          HomeDeliveryArea(shop: shop, padding: EdgeInsets.zero),
           if (zone != null) ...[
             const SizedBox(height: 6),
             Wrap(
@@ -799,19 +788,22 @@ class ProductDescriptionCard extends StatelessWidget {
     required this.expanded,
     required this.onToggleExpand,
     required this.storageText,
+    this.expiryText = '',
   });
 
   final Product item;
   final bool expanded;
   final VoidCallback onToggleExpand;
   final String storageText;
+  final String expiryText;
 
   @override
   Widget build(BuildContext context) {
     final hasAttributes = item.unit.isNotEmpty ||
         item.origin.isNotEmpty ||
         item.brand.isNotEmpty ||
-        storageText.isNotEmpty;
+        storageText.isNotEmpty ||
+        expiryText.isNotEmpty;
     if (item.description.isEmpty && !hasAttributes) {
       return const SizedBox.shrink();
     }
@@ -876,6 +868,8 @@ class ProductDescriptionCard extends StatelessWidget {
             DetailAttributeRow('Nguồn gốc', item.origin),
           if (item.brand.isNotEmpty)
             DetailAttributeRow('Thương hiệu', item.brand),
+          if (expiryText.isNotEmpty)
+            DetailAttributeRow('Hạn sử dụng', expiryText),
           if (storageText.isNotEmpty)
             DetailAttributeRow('Bảo quản', storageText),
         ],
@@ -974,10 +968,10 @@ class _ProductReviewsCardState extends State<ProductReviewsCard> {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
         decoration: BoxDecoration(
-          color: active ? const Color(0xfffff0f3) : const Color(0xfff7f5f6),
+          color: active ? const Color(0xfffef3f2) : const Color(0xfff4f5f7),
           borderRadius: BorderRadius.circular(99),
           border: Border.all(
-            color: active ? brand : const Color(0xffe6dfe1),
+            color: active ? brand : const Color(0xffe5e7eb),
           ),
         ),
         child: Text(
@@ -1104,9 +1098,9 @@ class _ProductReviewsCardState extends State<ProductReviewsCard> {
                   padding:
                       const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
                   decoration: BoxDecoration(
-                    color: const Color(0xfffaf8f9),
+                    color: const Color(0xfff4f5f7),
                     borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: const Color(0xffece7e9)),
+                    border: Border.all(color: const Color(0xffe5e7eb)),
                   ),
                   child: const Text(
                     'Chưa có đánh giá phù hợp bộ lọc này.',
@@ -1240,7 +1234,7 @@ class _ProductReviewsCardState extends State<ProductReviewsCard> {
                   padding:
                       const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
                   decoration: BoxDecoration(
-                    color: const Color(0xfff7f5f6),
+                    color: const Color(0xfff4f5f7),
                     borderRadius: BorderRadius.circular(5),
                   ),
                   child: Text(
@@ -1287,15 +1281,15 @@ class _ProductReviewsCardState extends State<ProductReviewsCard> {
             width: double.infinity,
             padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
             decoration: BoxDecoration(
-              color: const Color(0xfffaf8f9),
+              color: const Color(0xfff4f5f7),
               borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: const Color(0xffece7e9)),
+              border: Border.all(color: const Color(0xffe5e7eb)),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const Text(
-                  'Phản hồi từ Konni Mart Cam Ranh',
+                  'Phản hồi từ Konni Mart',
                   style: TextStyle(
                     fontSize: 11.5,
                     fontWeight: FontWeight.w700,

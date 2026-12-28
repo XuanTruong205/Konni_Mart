@@ -376,6 +376,44 @@ class StoreApi {
 
   Future<Json> memberNotifications() async =>
       object(await request('/member/notifications', buyer: true));
+
+  Future<Json> verifyZaloAuth({
+    required String zaloUserId,
+    required String displayName,
+    String avatar = '',
+    String zaloAccessToken = '',
+    String phoneAccessToken = '',
+    bool claimGuestOrders = true,
+  }) async =>
+      object(await request(
+        '/auth/zalo-verify',
+        method: 'POST',
+        body: {
+          if (zaloUserId.trim().isNotEmpty) 'zaloUserId': zaloUserId.trim(),
+          if (displayName.trim().isNotEmpty) 'displayName': displayName.trim(),
+          if (avatar.trim().isNotEmpty) 'avatar': avatar.trim(),
+          if (zaloAccessToken.trim().isNotEmpty)
+            'zaloAccessToken': zaloAccessToken.trim(),
+          if (phoneAccessToken.trim().isNotEmpty)
+            'phoneAccessToken': phoneAccessToken.trim(),
+          'claimGuestOrders': claimGuestOrders,
+        },
+        buyer: true,
+      ));
+
+  Future<Json> markZaloOaFollowed() async => object(await request(
+        '/member/zalo-follow',
+        method: 'POST',
+        body: const {},
+        buyer: true,
+      ));
+
+  Future<Json> createZaloPaySession(String orderId) async => object(await request(
+        '/orders/${Uri.encodeComponent(orderId)}/zalopay-create',
+        method: 'POST',
+        body: const {},
+        buyer: true,
+      ));
 }
 
 class ProductSearchPage {
@@ -422,6 +460,9 @@ class Product {
     this.importChannel = '',
     this.barcode = '',
     this.metadataVersion = '',
+    this.ageGroup = '',
+    this.nearestExpiryAt = '',
+    this.soldCount = 0,
     this.gallery = const [],
     this.tags = const [],
     this.ratingAvg = 0,
@@ -463,6 +504,12 @@ class Product {
       importChannel: str(json['import_channel']),
       barcode: str(json['barcode']),
       metadataVersion: str(json['metadataVersion'] ?? json['price_version']),
+      ageGroup: str(json['age_group'] ?? json['ageGroup']),
+      nearestExpiryAt: str(json['nearest_expiry_at'] ??
+          json['nearestExpiryAt'] ??
+          json['expiry_date'] ??
+          json['expiryDate']),
+      soldCount: integer(json['sold_count'] ?? json['soldCount']),
       gallery: json['gallery_urls'] is List
           ? (json['gallery_urls'] as List)
               .map((v) => productImageUrl(v, base))
@@ -497,7 +544,8 @@ class Product {
       stock,
       pricePerKg,
       estimatedGrams,
-      ratingCount;
+      ratingCount,
+      soldCount;
   final double ratingAvg;
   final bool byWeight, purchasable;
   final String brand,
@@ -508,7 +556,9 @@ class Product {
       targetMarket,
       importChannel,
       barcode,
-      metadataVersion;
+      metadataVersion,
+      ageGroup,
+      nearestExpiryAt;
   final Map<String, String> variantAttributes;
   final List<String> gallery, tags;
   String get displayUnit {
@@ -572,7 +622,19 @@ class Catalog {
             .toList(),
         promotions = rows(json['promotions']),
         crossSellRules = rows(json['crossSellRules']),
-        shortVideos = rows(json['shortVideos']),
+        crossSellFallbackEnabled = json['crossSellFallbackEnabled'] != null
+            ? json['crossSellFallbackEnabled'] != false
+            : object(json['thresholds'])['cross_sell_fallback_enabled'] != false,
+        shortVideos = rows(json['shortVideos'])
+            .map((item) => <String, dynamic>{
+                  ...item,
+                  'coverImageUrl': productImageUrl(
+                    item['coverImageUrl'] ?? item['cover_image_url'],
+                    base,
+                  ),
+                  'videoUrl': str(item['videoUrl'] ?? item['video_url']).trim(),
+                })
+            .toList(),
         vietqr = object(json['vietqr']),
         broadcastNotifications = rows(json['broadcastNotifications']),
         hotKeywords = rows(json['hotKeywords']),
@@ -580,6 +642,7 @@ class Catalog {
             ? object(json['activePopup'])
             : null,
         paymentConfig = object(json['paymentConfig']),
+        zaloMiniApp = object(json['zaloMiniApp']),
         cms = object(object(json['cms'])['content_json'] ?? json['storefront']),
         delivery = object(json['delivery']),
         orderRequestContractVersion =
@@ -603,12 +666,12 @@ class Catalog {
       deliveryZones,
       broadcastNotifications,
       hotKeywords;
-  final Json cms, delivery, vietqr, paymentConfig;
+  final Json cms, delivery, vietqr, paymentConfig, zaloMiniApp;
   final Json? activePopup;
   final int orderRequestContractVersion;
   final List<String> areas;
   final String branchId, branchName, storeAddress, supportPhone, pauseReason;
-  final bool hasBrowsePagination;
+  final bool hasBrowsePagination, crossSellFallbackEnabled;
   String get storeName => str(cms['storeName']).trim().isNotEmpty
       ? str(cms['storeName']).trim()
       : branchName.isNotEmpty

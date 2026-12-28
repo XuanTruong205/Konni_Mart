@@ -1,11 +1,11 @@
 {
-    "name": "konni_mart",
-    "short_name": "konni_mart",
+    "name": "KONNI MART — Siêu thị Nhật Bản",
+    "short_name": "KONNI MART",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "background_color": "#ffffff",
+    "theme_color": "#D92D20",
+    "description": "KONNI MART — Hệ thống Siêu thị Nhật Bản · Hàng nội địa Nhật · Đồ dùng Mẹ & Bé · Sữa – Bỉm – Ăn dặm.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 
@@ -12,11 +13,27 @@ class CartAddition {
   final bool persisted;
 }
 
+class VoucherEligibility {
+  const VoucherEligibility({
+    required this.eligible,
+    required this.eligibleSubtotal,
+    this.reason = '',
+    this.shortfallVnd = 0,
+  });
+
+  final bool eligible;
+  final int eligibleSubtotal;
+  final String reason;
+  final int shortfallVnd;
+}
+
 class Shop extends ChangeNotifier {
   Shop(this.api);
   final StoreApi api;
 
   Catalog? catalog;
+  VoidCallback? onRequestHomeTab;
+  void goHomeTab() => onRequestHomeTab?.call();
   String lastSearchQuery = '';
 
   void rememberSearchQuery(String value) {
@@ -38,6 +55,7 @@ class Shop extends ChangeNotifier {
   List<Json> memberAddresses = [];
   bool memberLoading = false;
   String? memberError;
+  int unreadChatCount = 0;
 
   bool get isMemberSignedIn => memberCustomer != null;
 
@@ -69,6 +87,7 @@ class Shop extends ChangeNotifier {
         memberOrdersSummary = null;
         memberAddresses = [];
         memberAddressesCount = 0;
+        unreadChatCount = 0;
       }
       memberError = null;
     } on ApiError catch (err) {
@@ -81,6 +100,7 @@ class Shop extends ChangeNotifier {
         memberOrdersSummary = null;
         memberAddresses = [];
         memberAddressesCount = 0;
+        unreadChatCount = 0;
         memberError = null;
       } else {
         memberError = err.message;
@@ -96,12 +116,63 @@ class Shop extends ChangeNotifier {
   Future<void> applyMemberAuth(Json authData) async {
     memberCustomer = object(authData['customer']);
     memberLoyalty = object(authData['loyalty']);
+    if (authData['gamification'] is Map) {
+      memberGamification = object(authData['gamification']);
+    }
     memberError = null;
     notifyListeners();
     await Future.wait([
       refreshHomeContext(),
       refreshMember(includeAddresses: true),
     ]);
+  }
+
+  Future<Json> signInWithZalo({
+    required String zaloUserId,
+    required String displayName,
+    String avatar = '',
+    String zaloAccessToken = '',
+    String phoneAccessToken = '',
+    bool claimGuestOrders = true,
+  }) async {
+    final res = await api.verifyZaloAuth(
+      zaloUserId: zaloUserId,
+      displayName: displayName,
+      avatar: avatar,
+      zaloAccessToken: zaloAccessToken,
+      phoneAccessToken: phoneAccessToken,
+      claimGuestOrders: claimGuestOrders,
+    );
+    memberCustomer = {
+      'id': str(res['customerId']),
+      'fullName': str(res['name']),
+      'avatarUrl': str(res['avatar']),
+      'memberCode': str(res['memberCode']),
+      'referralCode': str(res['referralCode']),
+      'zaloFollowedOa': res['zaloFollowedOa'] == true,
+      'zaloUserId': zaloUserId,
+    };
+    memberError = null;
+    notifyListeners();
+    await Future.wait([
+      refreshHomeContext(),
+      refreshMember(includeAddresses: true),
+    ]);
+    return res;
+  }
+
+  Future<void> markZaloOaFollowed() async {
+    if (!isMemberSignedIn) return;
+    try {
+      await api.markZaloOaFollowed();
+      if (memberCustomer != null) {
+        memberCustomer = {
+          ...memberCustomer!,
+          'zaloFollowedOa': true,
+        };
+        notifyListeners();
+      }
+    } catch (_) {}
   }
 
   Future<void> refreshMemberAddresses() async {
@@ -137,7 +208,10 @@ class Shop extends ChangeNotifier {
       fullName: fullName,
       defaultOosAction: defaultOosAction,
     );
-    memberCustomer = object(res['customer']);
+    memberCustomer = {
+      ...?memberCustomer,
+      ...object(res['customer']),
+    };
     notifyListeners();
   }
 
@@ -163,6 +237,122 @@ class Shop extends ChangeNotifier {
     return res;
   }
 
+  Json get memberLoyaltyPolicy => memberLoyalty?['policy'] is Map
+      ? object(memberLoyalty?['policy'])
+      : const <String, dynamic>{};
+
+  int get memberPointValueVnd {
+    final policy = memberLoyaltyPolicy;
+    if (policy['pointValueVnd'] is int && (policy['pointValueVnd'] as int) > 0) {
+      return policy['pointValueVnd'] as int;
+    }
+    if (memberLoyalty?['pointValueVnd'] is int &&
+        (memberLoyalty!['pointValueVnd'] as int) > 0) {
+      return memberLoyalty!['pointValueVnd'] as int;
+    }
+    return 1000;
+  }
+
+  int estimateEarnPointsForAmount(int amountVnd) {
+    if (amountVnd <= 0) return 0;
+    final policy = memberLoyaltyPolicy;
+    final rawVndPerPt = policy['onlineEarnVndPerPoint'];
+    final vndPerPt = rawVndPerPt is int && rawVndPerPt > 0 ? rawVndPerPt : 10000;
+    final tier = object(memberLoyalty?['tier']);
+    final rawMult = tier['bonusRate'];
+    final mult = rawMult is num && rawMult > 0 ? rawMult.toDouble() : 1.0;
+    return ((amountVnd ~/ vndPerPt) * mult).floor();
+  }
+
+  List<Json> get memberRewardCatalog => rows(memberLoyalty?['rewardCatalog']);
+
+  List<Json> get memberRedeemedVouchers =>
+      rows(memberLoyalty?['redeemedVouchers']);
+
+  Future<Json> redeemPointsForVoucher(String rewardId) async {
+    final res = object(await api.request(
+      '/member/loyalty/redeem-voucher',
+      method: 'POST',
+      body: {'rewardId': rewardId},
+      key: requestKey(),
+      buyer: true,
+    ));
+    if (res['loyalty'] is Map) {
+      memberLoyalty = object(res['loyalty']);
+    }
+    notifyListeners();
+    return res;
+  }
+
+  Future<void> refreshChatUnread() async {
+    if (!isMemberSignedIn) {
+      if (unreadChatCount != 0) {
+        unreadChatCount = 0;
+        notifyListeners();
+      }
+      return;
+    }
+    try {
+      final res = object(await api.request('/member/chat/unread', buyer: true));
+      final next = res['unreadCount'] is int ? res['unreadCount'] as int : 0;
+      if (next != unreadChatCount) {
+        unreadChatCount = next;
+        notifyListeners();
+      }
+    } catch (_) {
+      // Ignore transient network errors on background unread check
+    }
+  }
+
+  Future<Json> fetchChatThread({int afterId = 0, int limit = 60}) async {
+    final query = <String, String>{'limit': '$limit'};
+    if (afterId > 0) query['after_id'] = '$afterId';
+    if (catalog?.branchId.isNotEmpty == true) {
+      query['branch_id'] = catalog!.branchId;
+    }
+    return object(
+        await api.request('/member/chat/thread', query: query, buyer: true));
+  }
+
+  Future<Json> sendChatMessage({
+    String messageType = 'text',
+    String body = '',
+    String? imageDataUrl,
+    String? productId,
+    String? orderId,
+  }) async {
+    final payload = <String, dynamic>{
+      'messageType': messageType,
+      if (body.trim().isNotEmpty) 'body': body.trim(),
+      if (imageDataUrl != null && imageDataUrl.isNotEmpty)
+        'imageDataUrl': imageDataUrl,
+      if (productId != null && productId.isNotEmpty) 'productId': productId,
+      if (orderId != null && orderId.isNotEmpty) 'orderId': orderId,
+      if (catalog?.branchId.isNotEmpty == true) 'branchId': catalog!.branchId,
+    };
+    return object(await api.request(
+      '/member/chat/messages',
+      method: 'POST',
+      body: payload,
+      key: requestKey(),
+      buyer: true,
+    ));
+  }
+
+  Future<void> markChatRead() async {
+    if (!isMemberSignedIn) return;
+    if (unreadChatCount != 0) {
+      unreadChatCount = 0;
+      notifyListeners();
+    }
+    try {
+      await api.request('/member/chat/read',
+          method: 'POST', body: const {}, buyer: true);
+    } catch (_) {
+      // Ignore transient network errors
+    }
+  }
+
   Future<void> logoutMember() async {
     await api.logoutMember();
     memberCustomer = null;
@@ -172,6 +362,7 @@ class Shop extends ChangeNotifier {
     memberAddresses = [];
     memberAddressesCount = 0;
     memberError = null;
+    unreadChatCount = 0;
     notifyListeners();
     await refreshHomeContext();
   }
@@ -248,6 +439,7 @@ class Shop extends ChangeNotifier {
   String? error;
   final Map<String, int> cart = {};
   final Map<String, Json> cartBaselines = {};
+  final Map<String, String> crossSellOrigins = {};
   String? cartWarning;
   String get _cartBaselineKey =>
       'konni.cart-context.' + Uri.parse(api.base).authority;
@@ -439,6 +631,99 @@ class Shop extends ChangeNotifier {
     }
   }
 
+  Set<String> orderNotificationIds() {
+    final ids = <String>{};
+    for (final order in recentOrders) {
+      final st = str(object(order['statuses'])['order'] ?? order['status']);
+      final ful = str(object(order['statuses'])['fulfillment']);
+      if (st == 'completed' || st == 'cancelled' || ful == 'delivered') {
+        continue;
+      }
+      final id = orderId(order);
+      if (id.isNotEmpty) ids.add('order:$id:$st:$ful');
+    }
+    for (final order in reviewableCompletedOrders) {
+      final id = orderId(order);
+      if (id.isNotEmpty) ids.add('review:$id');
+    }
+    for (final ticket in notificationTickets) {
+      final tid = str(ticket['id']);
+      if (tid.isNotEmpty) {
+        ids.add('ticket:$tid:${str(ticket['status'])}:${str(ticket['updatedAt'])}');
+      }
+    }
+    for (final ret in notificationReturns) {
+      final rid = str(ret['id']);
+      if (rid.isNotEmpty) {
+        ids.add('return:$rid:${str(ret['status'])}:${str(ret['updatedAt'])}');
+      }
+    }
+    return ids;
+  }
+
+  bool _isPromoBroadcast(Json b) {
+    final cat = str(b['category']).toLowerCase();
+    return cat.isEmpty || cat == 'promo' || cat == 'promotion' || cat == 'flash_sale';
+  }
+
+  Set<String> promoNotificationIds() {
+    final ids = <String>{};
+    final current = catalog;
+    for (final n in current?.broadcastNotifications ?? const <Json>[]) {
+      if (_isPromoBroadcast(n)) {
+        final nid = str(n['id']);
+        if (nid.isNotEmpty) ids.add('broadcast:$nid');
+      }
+    }
+    for (final promo in current?.promotions ?? const <Json>[]) {
+      final code = str(promo['code']);
+      if (code.isNotEmpty) ids.add('promo:$code');
+    }
+    return ids;
+  }
+
+  Set<String> loyaltyNotificationIds() {
+    final ids = <String>{};
+    final ledger = rows(memberLoyalty?['ledger']).take(3);
+    for (final entry in ledger) {
+      final lid = str(entry['id']);
+      if (lid.isNotEmpty) ids.add('loyalty:$lid');
+    }
+    return ids;
+  }
+
+  Set<String> storeNotificationIds() {
+    final ids = <String>{};
+    final current = catalog;
+    if (current != null && !current.acceptingOrders) {
+      ids.add('pause:${current.pauseReason}');
+    }
+    final announcement = str(current?.cms['announcement']).trim();
+    if (announcement.isNotEmpty) {
+      ids.add('announcement:${announcement.hashCode}');
+    }
+    for (final item in backInStockFavorites) {
+      ids.add('restock:${item.id}');
+    }
+    for (final n in current?.broadcastNotifications ?? const <Json>[]) {
+      if (!_isPromoBroadcast(n)) {
+        final nid = str(n['id']);
+        if (nid.isNotEmpty) ids.add('broadcast:$nid');
+      }
+    }
+    return ids;
+  }
+
+  int unreadCountFor(Set<String> ids) =>
+      ids.where((id) => !readNotificationIds.contains(id)).length;
+
+  int get orderUnreadCount => unreadCountFor(orderNotificationIds());
+  int get promoUnreadCount => unreadCountFor(promoNotificationIds());
+  int get loyaltyUnreadCount => unreadCountFor(loyaltyNotificationIds());
+  int get storeUnreadCount => unreadCountFor(storeNotificationIds());
+  int get featuredUnreadCount =>
+      promoUnreadCount + loyaltyUnreadCount + storeUnreadCount;
+
   int get unreadNotificationCount => currentNotificationIds()
       .where((id) => !readNotificationIds.contains(id))
       .length;
@@ -502,6 +787,8 @@ class Shop extends ChangeNotifier {
             'qty': line.value,
             'quantity': line.value,
             'isMustHave': false,
+            if ((crossSellOrigins[line.key] ?? '').isNotEmpty)
+              'crossSellRuleId': crossSellOrigins[line.key],
           },
       ];
 
@@ -571,7 +858,11 @@ class Shop extends ChangeNotifier {
           'Không đọc được yêu cầu đặt hàng đang lưu trên thiết bị.';
     }
     restoring = false;
-    await Future.wait([refresh(), checkPending()]);
+    await Future.wait([
+      refresh(),
+      checkPending(),
+      if (unavailablePending == null) refreshMember(includeAddresses: true),
+    ]);
     if (_deliveryPreference == null) {
       try {
         final saved = await api.storage.read(key: 'konni.saved-recipient');
@@ -682,6 +973,7 @@ class Shop extends ChangeNotifier {
     required String expectedBranch,
     required int expectedPrice,
     required String expectedUnit,
+    String? crossSellRuleId,
   }) async {
     if (_addingToCart)
       throw const ApiError('Đang lưu giỏ hàng. Vui lòng chờ.',
@@ -721,6 +1013,9 @@ class Shop extends ChangeNotifier {
     try {
       if (!cart.containsKey(id)) cartBaselines[id] = _cartBaseline(item);
       cart[id] = next;
+      if (crossSellRuleId != null && crossSellRuleId.trim().isNotEmpty) {
+        crossSellOrigins[id] = crossSellRuleId.trim();
+      }
       uncheckedCartItems.remove(id);
       notifyListeners();
       final saved = await persistCart();
@@ -750,6 +1045,7 @@ class Shop extends ChangeNotifier {
     final limit = product(id)?.stock ?? 0;
     if (quantity <= 0) {
       cart.remove(id);
+      crossSellOrigins.remove(id);
       uncheckedCartItems.remove(id);
     } else if (quantity <= limit || quantity < (cart[id] ?? 0)) {
       if (!cart.containsKey(id) && product(id) != null)
@@ -783,6 +1079,24 @@ class Shop extends ChangeNotifier {
     }
   }
 
+  Future<bool> enableBackInStockAlert(String id) async {
+    if (!favorites.contains(id)) {
+      return toggleFavorite(id);
+    }
+    if ((product(id)?.stock ?? 1) <= 0) {
+      outOfStockFavoriteIds.add(id);
+      notifyListeners();
+      try {
+        return await _preferences?.setStringList(
+                'konni.oos-favorites', outOfStockFavoriteIds.toList()) ??
+            false;
+      } catch (_) {
+        return false;
+      }
+    }
+    return true;
+  }
+
   bool isVoucherSaved(String code) {
     final normalized = code.trim().toUpperCase();
     return normalized.isNotEmpty &&
@@ -813,27 +1127,139 @@ class Shop extends ChangeNotifier {
     await _preferences?.setString('konni.coupon', coupon);
   }
 
-  int estimateVoucherDiscount(Json promo, int orderSubtotal,
-      {int shippingFee = 20000}) {
-    if (orderSubtotal <= 0) return 0;
-    final minOrder =
-        integer(promo['minimum'] ?? promo['min_subtotal_vnd'] ?? promo['minOrder']);
-    if (minOrder > 0 && orderSubtotal < minOrder) return 0;
+  List<String> _stringList(Object? value) => value is List
+      ? value.map((e) => str(e).trim()).where((e) => e.isNotEmpty).toList()
+      : const <String>[];
+
+  VoucherEligibility evaluateVoucherEligibility(
+    Json promo, {
+    required int orderSubtotal,
+    Map<String, int>? quantities,
+    bool usingPoints = false,
+  }) {
+    if (orderSubtotal <= 0) {
+      return const VoucherEligibility(
+        eligible: false,
+        eligibleSubtotal: 0,
+        reason: 'Chưa có sản phẩm nào để áp dụng mã.',
+      );
+    }
+    final maxTotalUses = promo['maxTotalUses'] ?? promo['max_total_uses'];
+    if (maxTotalUses != null &&
+        integer(promo['usedCount'] ?? promo['used_count']) >=
+            integer(maxTotalUses)) {
+      return const VoucherEligibility(
+        eligible: false,
+        eligibleSubtotal: 0,
+        reason: 'Mã ưu đãi đã hết lượt sử dụng.',
+      );
+    }
+    final stackableWithPoints =
+        promo['stackableWithPoints'] ?? promo['stackable_with_points'];
+    if (usingPoints && stackableWithPoints == false) {
+      return const VoucherEligibility(
+        eligible: false,
+        eligibleSubtotal: 0,
+        reason: 'Không áp dụng đồng thời khi đổi điểm thành viên.',
+      );
+    }
+
+    final excludeDiscounted =
+        promo['excludeDiscountedItems'] == true ||
+            promo['exclude_discounted_items'] == true;
+    final catIds = _stringList(
+        promo['applicableCategoryIds'] ?? promo['applicable_category_ids']);
+    final prodIds = _stringList(
+        promo['applicableProductIds'] ?? promo['applicable_product_ids']);
+    final hasLineFilters =
+        excludeDiscounted || catIds.isNotEmpty || prodIds.isNotEmpty;
+
+    var eligibleSubtotal = orderSubtotal;
+    if (hasLineFilters && quantities != null && quantities.isNotEmpty) {
+      var filteredSubtotal = 0;
+      var matchedCount = 0;
+      for (final entry in quantities.entries) {
+        if (entry.value <= 0) continue;
+        final item = product(entry.key);
+        if (item == null) continue;
+        if (excludeDiscounted && item.originalPrice > item.price) continue;
+        if (catIds.isNotEmpty &&
+            item.categoryId.isNotEmpty &&
+            !catIds.contains(item.categoryId)) continue;
+        if (prodIds.isNotEmpty && !prodIds.contains(item.id)) continue;
+        matchedCount++;
+        filteredSubtotal += item.price * entry.value;
+      }
+      if (matchedCount == 0) {
+        return VoucherEligibility(
+          eligible: false,
+          eligibleSubtotal: 0,
+          reason: excludeDiscounted && catIds.isEmpty && prodIds.isEmpty
+              ? 'Không áp dụng cho sản phẩm đang giảm giá.'
+              : 'Sản phẩm hiện tại không đủ điều kiện áp mã này.',
+        );
+      }
+      eligibleSubtotal = filteredSubtotal;
+    }
+
+    final minOrder = integer(
+        promo['minimum'] ?? promo['min_subtotal_vnd'] ?? promo['minOrder']);
+    if (minOrder > 0 && eligibleSubtotal < minOrder) {
+      final shortfall = minOrder - eligibleSubtotal;
+      return VoucherEligibility(
+        eligible: false,
+        eligibleSubtotal: eligibleSubtotal,
+        shortfallVnd: shortfall,
+        reason:
+            'Chưa đủ điều kiện · Mua thêm ${vnd(shortfall)} (tối thiểu ${vnd(minOrder)})',
+      );
+    }
+    return VoucherEligibility(
+      eligible: true,
+      eligibleSubtotal: eligibleSubtotal,
+    );
+  }
+
+  int estimateVoucherDiscount(
+    Json promo,
+    int orderSubtotal, {
+    int shippingFee = 20000,
+    Map<String, int>? quantities,
+    bool usingPoints = false,
+  }) {
+    final check = evaluateVoucherEligibility(
+      promo,
+      orderSubtotal: orderSubtotal,
+      quantities: quantities,
+      usingPoints: usingPoints,
+    );
+    if (!check.eligible) return 0;
+    final baseSubtotal = check.eligibleSubtotal;
     final type = str(promo['type'] ?? promo['promo_type']).toLowerCase();
-    final value = integer(promo['value'] ??
-        promo['discount_value'] ??
-        promo['amount'] ??
-        promo['discount']);
+    final rawVal = (type == 'percent' || type == 'percentage')
+        ? (integer(promo['percent']) > 0
+            ? promo['percent']
+            : promo['value'] ??
+                promo['discount_value'] ??
+                promo['amount'] ??
+                promo['discount'])
+        : (integer(promo['fixedAmount']) > 0
+            ? promo['fixedAmount']
+            : promo['value'] ??
+                promo['discount_value'] ??
+                promo['amount'] ??
+                promo['discount']);
+    final value = integer(rawVal);
     final maxCap = integer(promo['maximum'] ?? promo['max_discount_vnd']);
     if (type == 'freeship' || type == 'free_shipping') {
       return shippingFee > 0 ? shippingFee : 15000;
     }
     if (type == 'percent' || type == 'percentage') {
-      final raw = (orderSubtotal * value / 100).round();
+      final raw = (baseSubtotal * value / 100).round();
       return maxCap > 0 && raw > maxCap ? maxCap : raw;
     }
     if (value > 0) {
-      return value > orderSubtotal ? orderSubtotal : value;
+      return value > baseSubtotal ? baseSubtotal : value;
     }
     // Fallback parse from title if backend didn't emit numeric value
     final title = str(promo['title']).toLowerCase();
@@ -843,8 +1269,13 @@ class Shop extends ChangeNotifier {
     return 0;
   }
 
-  Json? bestVoucherFor(int orderSubtotal,
-      {int shippingFee = 20000, bool savedOnly = false}) {
+  Json? bestVoucherFor(
+    int orderSubtotal, {
+    int shippingFee = 20000,
+    bool savedOnly = false,
+    Map<String, int>? quantities,
+    bool usingPoints = false,
+  }) {
     final promos = catalog?.promotions ?? const <Json>[];
     if (promos.isEmpty || orderSubtotal <= 0) return null;
     Json? best;
@@ -855,8 +1286,13 @@ class Shop extends ChangeNotifier {
       if (code.isEmpty) continue;
       final saved = isVoucherSaved(code);
       if (savedOnly && !saved) continue;
-      final discount = estimateVoucherDiscount(promo, orderSubtotal,
-          shippingFee: shippingFee);
+      final discount = estimateVoucherDiscount(
+        promo,
+        orderSubtotal,
+        shippingFee: shippingFee,
+        quantities: quantities,
+        usingPoints: usingPoints,
+      );
       if (discount <= 0) continue;
       if (discount > bestDiscount ||
           (discount == bestDiscount && saved && !bestIsSaved)) {
@@ -1042,6 +1478,7 @@ class Shop extends ChangeNotifier {
           final id = str(line['productId']);
           if (cart[id] == integer(line['qty'] ?? line['quantity'])) {
             cart.remove(id);
+            crossSellOrigins.remove(id);
             uncheckedCartItems.remove(id);
           }
         }
@@ -1050,6 +1487,9 @@ class Shop extends ChangeNotifier {
       await api.storage.delete(key: _pendingKey);
       pending = null;
       cleanupWarning = null;
+      if (isMemberSignedIn) {
+        unawaited(refreshMember());
+      }
     } catch (_) {
       // A committed server order remains successful. Keep its intent locked
       // until lookup/cleanup succeeds, so retry cannot create a new purchase.
@@ -1137,6 +1577,7 @@ class Shop extends ChangeNotifier {
     checkoutDraft = null;
     lastOrder = null;
     cart.clear();
+    crossSellOrigins.clear();
     favorites.clear();
     outOfStockFavoriteIds.clear();
     backInStockFavoriteIds.clear();

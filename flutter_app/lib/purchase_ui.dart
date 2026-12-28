@@ -2,22 +2,28 @@
 // ignore_for_file: deprecated_member_use
 import 'package:flutter/material.dart';
 
-const brand = Color(0xffc8102e);
-const brandDeep = Color(0xff9e0b22);
-const blush = Color(0xfffce8ec);
-const sakuraLight = Color(0xfffff5f7);
-const sakuraBorder = Color(0xfff3dce1);
-const cream = Color(0xfffffdfb);
-const purchaseTint = Color(0xfffcf2f4);
-const inkDark = Color(0xff23181b);
-const inkMuted = Color(0xff6f6064);
-const goldStar = Color(0xffe89a1c);
+import 'konni_theme.dart';
+export 'konni_theme.dart';
+
+// Backward-compatible aliases pointing to KonniColors (single source of truth).
+const brand = KonniColors.brand;
+const brandDeep = KonniColors.brandPressed;
+const blush = KonniColors.brandSoft;
+const sakuraLight = KonniColors.surfaceMuted;
+const sakuraBorder = KonniColors.border;
+const cream = KonniColors.canvas;
+const purchaseTint = KonniColors.surfaceMuted;
+const inkDark = KonniColors.ink;
+const inkMuted = KonniColors.inkMuted;
+const goldStar = KonniColors.gold;
+const saleAccent = KonniColors.brand;
+const saleTint = KonniColors.brandSoft;
 
 const konniCardShadow = [
   BoxShadow(
-    color: Color(0x0d7a1026),
-    blurRadius: 12,
-    offset: Offset(0, 4),
+    color: Color(0x08111827),
+    blurRadius: 10,
+    offset: Offset(0, 2),
   ),
 ];
 
@@ -42,13 +48,13 @@ class PurchasePanel extends StatelessWidget {
     final border = borderColor ?? sakuraBorder;
     return DecoratedBox(
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(KonniRadius.card),
         boxShadow: elevationShadow ? konniCardShadow : null,
       ),
       child: Material(
         color: color,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(KonniRadius.card),
           side: BorderSide(color: border),
         ),
         clipBehavior: Clip.antiAlias,
@@ -77,12 +83,11 @@ class PurchaseBar extends StatelessWidget {
       ),
     );
     return Material(
-      color: Colors.white,
+      color: KonniColors.canvas,
       child: DecoratedBox(
-        decoration: BoxDecoration(
+        decoration: const BoxDecoration(
           border: Border(
-            top:
-                BorderSide(color: Theme.of(context).colorScheme.outlineVariant),
+            top: BorderSide(color: KonniColors.border),
           ),
         ),
         child: safeArea ? SafeArea(top: false, child: content) : content,
@@ -232,9 +237,9 @@ class _TopCartToastState extends State<_TopCartToast>
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 460),
           child: Material(
-            color: const Color(0xff231c1e),
+            color: KonniColors.ink,
             elevation: 6,
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(KonniRadius.card),
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
               child: Row(
@@ -258,12 +263,20 @@ class _TopCartToastState extends State<_TopCartToast>
                     const SizedBox(width: 10),
                     GestureDetector(
                       onTap: widget.onAction,
-                      child: Text(
-                        widget.actionLabel!,
-                        style: const TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w700,
-                          color: Color(0xffffa8ba),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 8, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: KonniColors.brandSoft.withValues(alpha: 0.14),
+                          borderRadius: BorderRadius.circular(KonniRadius.tag),
+                        ),
+                        child: Text(
+                          widget.actionLabel!,
+                          style: const TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w700,
+                            color: KonniColors.brandSoft,
+                          ),
                         ),
                       ),
                     ),
@@ -328,8 +341,8 @@ class HomeSkeletonLoader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const bone = Color(0xfff4e7ea);
-    const cardBone = Color(0xfffcf6f7);
+    const bone = Color(0xffe2eaf5);
+    const cardBone = Color(0xfff6f8fc);
     return SingleChildScrollView(
       physics: const NeverScrollableScrollPhysics(),
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
@@ -499,77 +512,14 @@ class _ShimmerBoxState extends State<ShimmerBox>
                 begin: Alignment(slide - 0.6, -0.2),
                 end: Alignment(slide + 0.6, 0.2),
                 colors: const [
-                  Color(0xfff4eff1),
-                  Color(0xfffbf8f9),
-                  Color(0xfff4eff1),
+                  Color(0xfff1f5f9),
+                  Color(0xfff8fafc),
+                  Color(0xfff1f5f9),
                 ],
               ),
             ),
           );
         },
-      ),
-    );
-  }
-}
-
-/// Bouncy heart icon micro-interaction on favorite toggle.
-class BouncyFavoriteButton extends StatefulWidget {
-  const BouncyFavoriteButton({
-    super.key,
-    required this.active,
-    required this.onPressed,
-    this.size = 18,
-    this.tooltip,
-  });
-
-  final bool active;
-  final VoidCallback onPressed;
-  final double size;
-  final String? tooltip;
-
-  @override
-  State<BouncyFavoriteButton> createState() => _BouncyFavoriteButtonState();
-}
-
-class _BouncyFavoriteButtonState extends State<BouncyFavoriteButton>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _ctrl = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 260),
-  );
-  late final Animation<double> _scale = TweenSequence<double>([
-    TweenSequenceItem(tween: Tween(begin: 1.0, end: 1.34), weight: 45),
-    TweenSequenceItem(tween: Tween(begin: 1.34, end: 0.92), weight: 30),
-    TweenSequenceItem(tween: Tween(begin: 0.92, end: 1.0), weight: 25),
-  ]).animate(CurvedAnimation(parent: _ctrl, curve: Curves.easeOut));
-
-  @override
-  void dispose() {
-    _ctrl.dispose();
-    super.dispose();
-  }
-
-  void _handleTap() {
-    if (!MediaQuery.disableAnimationsOf(context)) {
-      _ctrl.forward(from: 0);
-    }
-    widget.onPressed();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return IconButton(
-      constraints: const BoxConstraints.tightFor(width: 32, height: 32),
-      padding: EdgeInsets.zero,
-      tooltip: widget.tooltip ?? (widget.active ? 'Bỏ yêu thích' : 'Yêu thích'),
-      onPressed: _handleTap,
-      icon: ScaleTransition(
-        scale: _scale,
-        child: Icon(
-          widget.active ? Icons.favorite_rounded : Icons.favorite_border_rounded,
-          size: widget.size,
-          color: widget.active ? brand : inkMuted,
-        ),
       ),
     );
   }

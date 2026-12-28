@@ -11,6 +11,7 @@ import 'package:konni_mart/cart.dart';
 import 'package:konni_mart/catalog.dart';
 import 'package:konni_mart/checkout.dart';
 import 'package:konni_mart/shop.dart';
+import 'package:konni_mart/vietnam_address.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_platform_interface.dart';
 
@@ -125,6 +126,9 @@ class ControlledStore extends InMemorySharedPreferencesStore {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  setUpAll(() async {
+    await VietnamAddressDirectory.load();
+  });
   setUp(() {
     SharedPreferences.setMockInitialValues({});
     FlutterSecureStorage.setMockInitialValues({});

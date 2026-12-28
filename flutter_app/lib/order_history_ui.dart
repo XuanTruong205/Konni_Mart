@@ -19,6 +19,15 @@ enum OrderGroup {
   bool matches(Json order) => this == all || orderGroup(order) == this;
 }
 
+IconData orderGroupIcon(OrderGroup group) => switch (group) {
+      OrderGroup.all => Icons.home_outlined,
+      OrderGroup.pending => Icons.verified_outlined,
+      OrderGroup.processing => Icons.inventory_2_outlined,
+      OrderGroup.shipping => Icons.local_shipping_outlined,
+      OrderGroup.delivered => Icons.check_circle_outline_rounded,
+      OrderGroup.cancelled => Icons.cancel_outlined,
+    };
+
 OrderGroup? orderGroup(Json order) {
   final s = object(order['statuses']);
   final state = str(s['order'] ?? order['status']), f = str(s['fulfillment']);
@@ -97,7 +106,7 @@ class OrderStatusBadge extends StatelessWidget {
           const Color(0xffeaf7ef),
           const Color(0xff26804b)
         ),
-      _ => (const Color(0xfff3eff0), const Color(0xff817378)),
+      _ => (const Color(0xfff3f4f6), const Color(0xff6b7280)),
     };
     return Container(
         padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
@@ -153,10 +162,10 @@ class _OrderHistoryCardState extends State<OrderHistoryCard> {
         decoration: BoxDecoration(
             color: Colors.white,
             borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: const Color(0xfff9edf0)),
+            border: Border.all(color: const Color(0xfffef3f2)),
             boxShadow: const [
               BoxShadow(
-                  color: Color(0x087c2338),
+                  color: Color(0x08d92d20),
                   blurRadius: 18,
                   offset: Offset(0, 5))
             ]),
@@ -198,7 +207,7 @@ class _OrderHistoryCardState extends State<OrderHistoryCard> {
                 child: TextButton(
                     onPressed: () => setState(() => expanded = !expanded),
                     style: TextButton.styleFrom(
-                        backgroundColor: const Color(0xffffedf2),
+                        backgroundColor: const Color(0xfffef3f2),
                         foregroundColor: brand,
                         padding: const EdgeInsets.symmetric(
                             horizontal: 10, vertical: 5),
@@ -282,7 +291,7 @@ class _OrderHistoryCardState extends State<OrderHistoryCard> {
           child: Container(
               width: 72,
               height: 62,
-              color: const Color(0xffffedf2),
+              color: const Color(0xfffef3f2),
               child: ProductImage(
                   src: str(
                       line['image'] ?? line['imageUrl'] ?? line['image_url']),
@@ -381,7 +390,7 @@ class OrderHistorySkeleton extends StatelessWidget {
       width: width,
       height: height,
       decoration: BoxDecoration(
-          color: const Color(0xfff6edef),
+          color: const Color(0xfffef3f2),
           borderRadius: BorderRadius.circular(7)));
 }
 
@@ -394,15 +403,20 @@ class OrderHistoryEmpty extends StatelessWidget {
   final bool isFiltered, isSearch;
   final VoidCallback onAction;
   @override
-  Widget build(BuildContext context) => Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 34),
-      child: Column(children: [
-        SizedBox(
-            width: 120,
-            height: 110,
-            child: CustomPaint(painter: _ParcelPainter())),
-        const SizedBox(height: 18),
-        Text(
+  Widget build(BuildContext context) {
+    final ctaLabel =
+        isFiltered || isSearch ? 'Xóa bộ lọc' : 'Khám phá sản phẩm';
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 24),
+      child: Column(
+        children: [
+          const SizedBox(
+            width: 196,
+            height: 150,
+            child: CustomPaint(painter: _ParcelPainter()),
+          ),
+          const SizedBox(height: 14),
+          Text(
             isSearch
                 ? 'Không tìm thấy mã đơn hàng'
                 : isFiltered
@@ -410,180 +424,466 @@ class OrderHistoryEmpty extends StatelessWidget {
                     : 'Bạn chưa có đơn hàng nào',
             textAlign: TextAlign.center,
             style: const TextStyle(
-                fontSize: 18, fontWeight: FontWeight.w700, color: inkDark)),
-        const SizedBox(height: 9),
-        Text(
+              fontSize: 19,
+              fontWeight: FontWeight.w800,
+              color: Color(0xff111827),
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
             isSearch
                 ? 'Kiểm tra lại mã đơn hoặc xóa bộ lọc để xem các đơn khác.'
                 : isFiltered
                     ? 'Bạn có thể chuyển sang Tất cả để xem các đơn đã đặt.'
                     : 'Khám phá những sản phẩm Nhật Bản dành cho mẹ, bé và gia đình',
             textAlign: TextAlign.center,
-            style: const TextStyle(fontSize: 13, height: 1.5, color: inkMuted)),
-        const SizedBox(height: 20),
-        FilledButton(
-            onPressed: onAction,
-            style: FilledButton.styleFrom(
-                backgroundColor: brand,
-                foregroundColor: Colors.white,
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 22, vertical: 12),
-                shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12))),
-            child: Text(
-                isFiltered || isSearch ? 'Xóa bộ lọc' : 'Khám phá sản phẩm')),
-      ]));
+            style: const TextStyle(
+              fontSize: 13,
+              height: 1.5,
+              color: Color(0xff6b7280),
+            ),
+          ),
+          const SizedBox(height: 20),
+          DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: const LinearGradient(
+                colors: [KonniColors.brand, KonniColors.brandPressed],
+              ),
+              borderRadius: BorderRadius.circular(999),
+              boxShadow: const [
+                BoxShadow(
+                  color: Color(0x2ed92d20),
+                  blurRadius: 14,
+                  offset: Offset(0, 6),
+                ),
+              ],
+            ),
+            child: Material(
+              color: Colors.transparent,
+              child: InkWell(
+                onTap: onAction,
+                borderRadius: BorderRadius.circular(999),
+                child: Padding(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 24, vertical: 13),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        isFiltered || isSearch
+                            ? Icons.filter_alt_off_outlined
+                            : Icons.shopping_cart_outlined,
+                        color: Colors.white,
+                        size: 18,
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        ctaLabel,
+                        style: const TextStyle(
+                          fontSize: 14.5,
+                          fontWeight: FontWeight.w700,
+                          color: Colors.white,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      const Icon(
+                        Icons.arrow_forward_rounded,
+                        color: Colors.white,
+                        size: 18,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 class _ParcelPainter extends CustomPainter {
+  const _ParcelPainter();
+
+  void _drawSakura(Canvas canvas, Offset center, double radius, double angle) {
+    final petalPaint = Paint()..color = const Color(0xffe5e7eb);
+    final centerPaint = Paint()..color = const Color(0xff4b5563);
+    canvas.save();
+    canvas.translate(center.dx, center.dy);
+    canvas.rotate(angle);
+    for (var i = 0; i < 5; i++) {
+      canvas.save();
+      canvas.rotate(i * 1.2566);
+      final petal = Path()
+        ..moveTo(0, 0)
+        ..cubicTo(
+          -radius * 0.45,
+          -radius * 0.55,
+          -radius * 0.3,
+          -radius,
+          0,
+          -radius * 0.92,
+        )
+        ..cubicTo(
+          radius * 0.3,
+          -radius,
+          radius * 0.45,
+          -radius * 0.55,
+          0,
+          0,
+        );
+      canvas.drawPath(petal, petalPaint);
+      canvas.restore();
+    }
+    canvas.drawCircle(Offset.zero, radius * 0.22, centerPaint);
+    canvas.restore();
+  }
+
   @override
   void paint(Canvas canvas, Size size) {
-    canvas.drawCircle(Offset(size.width * .5, size.height * .49),
-        size.width * .43, Paint()..color = const Color(0xffffedf2));
-    final fill = Paint()..color = const Color(0xfff5ced8);
-    final stroke = Paint()
-      ..color = const Color(0xffc9909f)
+    final cx = size.width * 0.5;
+    // Soft blush floor shadow
+    canvas.drawOval(
+      Rect.fromCenter(center: Offset(cx, 128), width: 132, height: 22),
+      Paint()..color = const Color(0xfffee4e2),
+    );
+
+    // Subtle sparkle rays & sakura blossoms around the gift parcel
+    _drawSakura(canvas, Offset(cx - 56, 62), 11, 0.2);
+    _drawSakura(canvas, Offset(cx - 64, 98), 7, 0.8);
+    _drawSakura(canvas, Offset(cx + 58, 74), 10, -0.4);
+    _drawSakura(canvas, Offset(cx + 66, 102), 6.5, 0.5);
+
+    final rayPaint = Paint()
+      ..color = const Color(0xffe5e7eb)
+      ..strokeWidth = 2
+      ..strokeCap = StrokeCap.round;
+    canvas.drawLine(Offset(cx - 18, 22), Offset(cx - 24, 12), rayPaint);
+    canvas.drawLine(Offset(cx, 18), Offset(cx, 6), rayPaint);
+    canvas.drawLine(Offset(cx + 18, 22), Offset(cx + 24, 12), rayPaint);
+
+    // Open parcel interior
+    final interior = Path()
+      ..moveTo(cx - 42, 60)
+      ..lineTo(cx, 46)
+      ..lineTo(cx + 42, 60)
+      ..lineTo(cx, 74)
+      ..close();
+    canvas.drawPath(interior, Paint()..color = const Color(0xff6b7280));
+
+    // Back flaps
+    final leftBackFlap = Path()
+      ..moveTo(cx - 42, 60)
+      ..lineTo(cx - 28, 38)
+      ..lineTo(cx + 6, 48)
+      ..lineTo(cx, 60)
+      ..close();
+    canvas.drawPath(leftBackFlap, Paint()..color = const Color(0xfffee4e2));
+
+    final rightBackFlap = Path()
+      ..moveTo(cx + 42, 60)
+      ..lineTo(cx + 28, 38)
+      ..lineTo(cx - 6, 48)
+      ..lineTo(cx, 60)
+      ..close();
+    canvas.drawPath(rightBackFlap, Paint()..color = const Color(0xffe5e7eb));
+
+    // Left front face
+    final leftFace = Path()
+      ..moveTo(cx - 42, 60)
+      ..lineTo(cx, 74)
+      ..lineTo(cx, 122)
+      ..lineTo(cx - 42, 106)
+      ..close();
+    canvas.drawPath(leftFace, Paint()..color = const Color(0xfffef3f2));
+
+    // Right front face
+    final rightFace = Path()
+      ..moveTo(cx, 74)
+      ..lineTo(cx + 42, 60)
+      ..lineTo(cx + 42, 106)
+      ..lineTo(cx, 122)
+      ..close();
+    canvas.drawPath(rightFace, Paint()..color = const Color(0xffe5e7eb));
+
+    // Front open flaps
+    final frontLeftFlap = Path()
+      ..moveTo(cx - 42, 60)
+      ..lineTo(cx, 74)
+      ..lineTo(cx - 8, 88)
+      ..lineTo(cx - 50, 72)
+      ..close();
+    canvas.drawPath(frontLeftFlap, Paint()..color = const Color(0xfffef3f2));
+
+    final frontRightFlap = Path()
+      ..moveTo(cx, 74)
+      ..lineTo(cx + 42, 60)
+      ..lineTo(cx + 50, 72)
+      ..lineTo(cx + 8, 88)
+      ..close();
+    canvas.drawPath(frontRightFlap, Paint()..color = const Color(0xfffef3f2));
+
+    // Subtle crisp border
+    final outline = Paint()
+      ..color = const Color(0xff9ca3af)
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.6;
-    final box = RRect.fromRectAndRadius(
-        Rect.fromLTWH(26, 35, 72, 56), const Radius.circular(5));
-    canvas.drawRRect(box, fill);
-    canvas.drawRRect(box, stroke);
-    canvas.drawPath(
-        Path()
-          ..moveTo(26, 47)
-          ..lineTo(98, 47),
-        stroke);
-    canvas.drawRect(const Rect.fromLTWH(56, 35, 13, 56),
-        Paint()..color = const Color(0xfffff7f9));
-    canvas.drawCircle(const Offset(62, 67), 10, Paint()..color = brand);
-    canvas.drawPath(
-        Path()
-          ..moveTo(57, 67)
-          ..lineTo(61, 71)
-          ..lineTo(67, 63),
-        Paint()
-          ..color = Colors.white
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 2
-          ..strokeCap = StrokeCap.round);
-    canvas.drawLine(
-        const Offset(20, 96),
-        const Offset(105, 96),
-        Paint()
-          ..color = const Color(0xffefdae1)
-          ..strokeWidth = 2
-          ..strokeCap = StrokeCap.round);
+      ..strokeWidth = 1.1;
+    canvas.drawPath(leftFace, outline);
+    canvas.drawPath(rightFace, outline);
+    canvas.drawPath(frontLeftFlap, outline);
+    canvas.drawPath(frontRightFlap, outline);
+
+    // KONNI MART label on front box face
+    final tp = TextPainter(
+      text: const TextSpan(
+        text: 'KONNI MART',
+        style: TextStyle(
+          fontSize: 8.5,
+          fontWeight: FontWeight.w800,
+          letterSpacing: 0.5,
+          color: KonniColors.brand,
+        ),
+      ),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    canvas.save();
+    canvas.translate(cx - tp.width * 0.5, 96);
+    tp.paint(canvas, Offset.zero);
+    canvas.restore();
+
+    // Floating coral-red speech bubble with cart icon at top-right
+    final bubbleCenter = Offset(cx + 40, 26);
+    final bubbleTail = Path()
+      ..moveTo(bubbleCenter.dx - 6, bubbleCenter.dy + 11)
+      ..lineTo(bubbleCenter.dx - 11, bubbleCenter.dy + 19)
+      ..lineTo(bubbleCenter.dx + 2, bubbleCenter.dy + 14)
+      ..close();
+    final bubblePaint = Paint()..color = KonniColors.brand;
+    canvas.drawPath(bubbleTail, bubblePaint);
+    canvas.drawCircle(bubbleCenter, 16, bubblePaint);
+
+    // Crisp mini cart glyph inside floating badge
+    final cartStroke = Paint()
+      ..color = Colors.white
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.6
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+    final cart = Path()
+      ..moveTo(bubbleCenter.dx - 8, bubbleCenter.dy - 5)
+      ..lineTo(bubbleCenter.dx - 5, bubbleCenter.dy - 5)
+      ..lineTo(bubbleCenter.dx - 3, bubbleCenter.dy + 3)
+      ..lineTo(bubbleCenter.dx + 6, bubbleCenter.dy + 3)
+      ..lineTo(bubbleCenter.dx + 8, bubbleCenter.dy - 2)
+      ..lineTo(bubbleCenter.dx - 4.5, bubbleCenter.dy - 2);
+    canvas.drawPath(cart, cartStroke);
+    canvas.drawCircle(
+      Offset(bubbleCenter.dx - 2, bubbleCenter.dy + 6.5),
+      1.3,
+      Paint()..color = Colors.white,
+    );
+    canvas.drawCircle(
+      Offset(bubbleCenter.dx + 5, bubbleCenter.dy + 6.5),
+      1.3,
+      Paint()..color = Colors.white,
+    );
   }
 
   @override
   bool shouldRepaint(covariant _ParcelPainter old) => false;
 }
 
-Future<void> showOrderSupport(BuildContext context, Shop shop) async {
+String _resolvedSupportPhone(Shop shop) {
   final config = object(shop.catalog?.cms['storeInfo']);
-  final phone = str(config['phone']).trim().isNotEmpty
-      ? str(config['phone'])
-      : shop.catalog?.supportPhone ?? '';
-  await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      builder: (c) => SafeArea(
-          child: Padding(
-              padding: const EdgeInsets.all(24),
-              child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text('Liên hệ KONNI MART',
-                        style: TextStyle(
-                            fontSize: 19, fontWeight: FontWeight.w700)),
-                    const SizedBox(height: 12),
-                    const Text(
-                        'Mở chi tiết đơn hàng và chọn Cần hỗ trợ để gửi yêu cầu gắn với đơn của bạn.'),
-                    const SizedBox(height: 14),
-                    if (phone.isNotEmpty) ...[
-                      SelectableText(phone,
-                          style: const TextStyle(
-                              fontSize: 20,
-                              fontWeight: FontWeight.w700,
-                              color: brand)),
-                      TextButton.icon(
-                          onPressed: () async {
-                            await Clipboard.setData(ClipboardData(text: phone));
-                            if (c.mounted)
-                              ScaffoldMessenger.of(c).showSnackBar(
-                                  const SnackBar(
-                                      content:
-                                          Text('Đã sao chép số điện thoại')));
-                          },
-                          icon: const Icon(Icons.copy_outlined, size: 18),
-                          label: const Text('Sao chép số điện thoại'))
-                    ] else
-                      const Text(
-                          'Cửa hàng chưa công bố số liên hệ. Bạn vẫn có thể gửi hỗ trợ từ chi tiết đơn.'),
-                    Align(
-                        alignment: Alignment.centerRight,
-                        child: TextButton(
-                            onPressed: () => Navigator.pop(c),
-                            child: const Text('Đóng')))
-                  ]))));
+  final raw = str(config['phone']).trim().isNotEmpty
+      ? str(config['phone']).trim()
+      : (shop.catalog?.supportPhone ?? '').trim();
+  return raw.isNotEmpty ? raw : '0906500104';
 }
 
-class OrderSupportFooter extends StatelessWidget {
-  const OrderSupportFooter({super.key, required this.shop});
-  final Shop shop;
-  @override
-  Widget build(BuildContext context) {
-    final large = MediaQuery.textScalerOf(context).scale(14) > 20;
-    final information =
-        Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
-      const Icon(Icons.headset_mic_outlined, color: brand, size: 28),
-      const SizedBox(width: 10),
-      const Expanded(
-          child:
-              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text('Cần hỗ trợ đơn hàng?',
-            style: TextStyle(
-                fontSize: 12.5, fontWeight: FontWeight.w700, color: inkDark)),
-        SizedBox(height: 4),
-        Text('Liên hệ KONNI MART để được hỗ trợ nhanh chóng.',
-            style: TextStyle(fontSize: 10.5, height: 1.3, color: inkMuted))
-      ]))
-    ]);
-    final contact = OutlinedButton(
-        onPressed: () => showOrderSupport(context, shop),
-        style: OutlinedButton.styleFrom(
-            side: const BorderSide(color: brand),
-            foregroundColor: brand,
-            backgroundColor: Colors.white,
-            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 7),
-            minimumSize: const Size(0, 30),
-            shape: const StadiumBorder()),
-        child: const Wrap(
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              Text('Liên hệ KONNI MART',
-                  style:
-                      TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700)),
-              Icon(Icons.chevron_right, size: 16)
-            ]));
-    return Container(
-        margin: const EdgeInsets.only(top: 8, bottom: 6),
-        padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(
-            color: const Color(0xffffedf3),
-            borderRadius: BorderRadius.circular(16)),
-        child: large
-            ? Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [information, const SizedBox(height: 10), contact])
-            : Row(children: [
-                Expanded(child: information),
-                const SizedBox(width: 7),
-                contact
-              ]));
+Future<void> _copySupportPhone(BuildContext context, String phone) async {
+  await Clipboard.setData(ClipboardData(text: phone));
+  if (context.mounted) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Đã sao chép số điện thoại')),
+    );
   }
+}
+
+Future<void> showOrderSupport(BuildContext context, Shop shop) async {
+  final phone = _resolvedSupportPhone(shop);
+  final config = object(shop.catalog?.cms['storeInfo']);
+  final address = str(config['address']).trim().isNotEmpty
+      ? str(config['address']).trim()
+      : 'Hệ thống cửa hàng Konni Mart';
+  await showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    backgroundColor: Colors.white,
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+    ),
+    builder: (c) => SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 10, 20, 20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Center(
+              child: Container(
+                width: 38,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: const Color(0xffe5e7eb),
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+            ),
+            const SizedBox(height: 14),
+            Row(
+              children: [
+                Container(
+                  width: 40,
+                  height: 40,
+                  decoration: const BoxDecoration(
+                    color: Color(0xfffef3f2),
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Icon(
+                    Icons.headset_mic_outlined,
+                    color: KonniColors.brand,
+                    size: 21,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                const Expanded(
+                  child: Text(
+                    'Liên hệ KONNI MART',
+                    style: TextStyle(
+                      fontSize: 17.5,
+                      fontWeight: FontWeight.w800,
+                      color: Color(0xff111827),
+                    ),
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Đóng',
+                  onPressed: () => Navigator.pop(c),
+                  icon: const Icon(Icons.close_rounded, color: inkMuted),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            const Text(
+              'Mở chi tiết đơn hàng và chọn Cần hỗ trợ để gửi yêu cầu gắn với đơn của bạn.',
+              style: TextStyle(fontSize: 13, height: 1.45, color: Color(0xff6b7280)),
+            ),
+            const SizedBox(height: 10),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              decoration: BoxDecoration(
+                color: const Color(0xffffffff),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: sakuraBorder),
+              ),
+              child: Row(
+                children: [
+                  const Icon(Icons.storefront_outlined,
+                      size: 18, color: KonniColors.brand,),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      address,
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
+                        color: inkDark,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 14),
+            Row(
+              children: [
+                Expanded(
+                  child: InkWell(
+                    onTap: () => _copySupportPhone(c, phone),
+                    borderRadius: BorderRadius.circular(999),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 14, vertical: 12),
+                      decoration: BoxDecoration(
+                        color: const Color(0xfffef3f2),
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          const Icon(Icons.phone_outlined,
+                              size: 18, color: KonniColors.brand,),
+                          const SizedBox(width: 6),
+                          Flexible(
+                            child: Text(
+                              phone,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w800,
+                                color: KonniColors.brandPressed,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: InkWell(
+                    onTap: () {
+                      _copySupportPhone(c, phone);
+                    },
+                    borderRadius: BorderRadius.circular(999),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 14, vertical: 12),
+                      decoration: BoxDecoration(
+                        gradient: const LinearGradient(
+                          colors: [KonniColors.brand, KonniColors.brandPressed],
+                        ),
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: const Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(Icons.copy_outlined,
+                              size: 17, color: Colors.white),
+                          SizedBox(width: 6),
+                          Text(
+                            'Sao chép Zalo',
+                            style: TextStyle(
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w700,
+                              color: Colors.white,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
 }
 
 class OrderTrackingTimeline extends StatelessWidget {
@@ -646,7 +946,7 @@ class OrderTrackingTimeline extends StatelessWidget {
                     : index == stage
                         ? Icons.radio_button_checked
                         : Icons.radio_button_unchecked,
-                color: index <= stage ? brand : const Color(0xffd8cdd0),
+                color: index <= stage ? brand : const Color(0xffe5e7eb),
                 size: 18),
             if (index < 4)
               Expanded(
@@ -654,7 +954,7 @@ class OrderTrackingTimeline extends StatelessWidget {
                       width: 1.5,
                       margin: const EdgeInsets.symmetric(vertical: 4),
                       color: index < stage
-                          ? const Color(0xffeebbc7)
+                          ? const Color(0xffe5e7eb)
                           : sakuraBorder))
           ])),
       const SizedBox(width: 10),
@@ -688,31 +988,47 @@ class OrderHistoryHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 12, 12, 10),
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
       child: Row(
         children: [
+          Container(
+            width: 42,
+            height: 42,
+            decoration: BoxDecoration(
+              color: const Color(0xfffef3f2),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: const Icon(
+              Icons.assignment_outlined,
+              color: KonniColors.brand,
+              size: 22,
+            ),
+          ),
+          const SizedBox(width: 12),
           const Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('Đơn hàng',
-                    style: TextStyle(
-                        fontSize: 21,
-                        height: 1.15,
-                        fontWeight: FontWeight.w800,
-                        color: inkDark)),
+                Text(
+                  'Đơn hàng',
+                  style: TextStyle(
+                    fontSize: 20,
+                    height: 1.15,
+                    fontWeight: FontWeight.w800,
+                    color: Color(0xff111827),
+                  ),
+                ),
                 SizedBox(height: 3),
-                Text('Theo dõi và quản lý đơn mua của bạn',
-                    style: TextStyle(
-                        fontSize: 12.5, height: 1.35, color: inkMuted)),
+                Text(
+                  'Theo dõi và quản lý đơn mua của bạn',
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    height: 1.35,
+                    color: Color(0xff6b7280),
+                  ),
+                ),
               ],
             ),
-          ),
-          IconButton(
-            tooltip: 'Hỗ trợ đơn hàng',
-            onPressed: () => showOrderSupport(context, shop),
-            icon:
-                const Icon(Icons.headset_mic_outlined, size: 22, color: brand),
           ),
         ],
       ),

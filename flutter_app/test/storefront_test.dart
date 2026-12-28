@@ -52,7 +52,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('KONNI MART'), findsOneWidget);
     expect(find.text('Konni lựa chọn'), findsOneWidget);
-    await tester.tap(find.text('Giỏ hàng').last);
+    await tester.tap(find.byKey(const ValueKey('konni-nav-2')));
     await tester.pumpAndSettle();
     expect(find.text('Giỏ hàng đang trống.'), findsOneWidget);
   });
@@ -127,7 +127,7 @@ void main() {
                 'fingerprint': 'test-quote-$quotes',
                 'total': quotes == 1 ? 45000 : 50000,
                 'subtotal': 30000,
-                'shipping': 15000,
+                'shipping': quotes == 1 ? 15000 : 20000,
                 'discount': 0
               });
             case '/api/v1/orders':
@@ -182,16 +182,16 @@ void main() {
     expect(find.text('Lưu cho lần sau'), findsNothing);
     expect(find.text('Kiểm tra phí và tổng tiền'), findsNothing);
     expect(quotes, 1);
-    expect(find.text('Đặt hàng · 45.000 ₫'), findsOneWidget);
+    expect(find.text('45.000 ₫'), findsWidgets);
     expect(find.text('Giảm giá'), findsNothing);
     expect(sent, 0);
-    await tester.tap(find.text('Đặt hàng · 45.000 ₫'));
+    await tester.tap(find.widgetWithText(FilledButton, 'Đặt hàng'));
     await tester.pumpAndSettle();
     expect(sent, 1);
     expect(quotes, 2);
-    expect(find.text('Đặt hàng · 50.000 ₫'), findsOneWidget);
+    expect(find.text('50.000 ₫'), findsWidgets);
     expect(find.text('Đã gửi đơn'), findsNothing);
-    await tester.tap(find.text('Đặt hàng · 50.000 ₫'));
+    await tester.tap(find.widgetWithText(FilledButton, 'Đặt hàng'));
     await tester.pumpAndSettle();
     expect(sent, 2);
     expect(find.text('Đã gửi đơn'), findsOneWidget);
@@ -287,7 +287,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(quotes, 1);
     expect(find.text('Khu vực nhận hàng'), findsOneWidget);
-    expect(find.text('Đặt hàng · 30.000 ₫'), findsOneWidget);
+    expect(find.text('30.000 ₫'), findsWidgets);
     await tester.scrollUntilVisible(find.text('Dự kiến trả khi nhận'),180,scrollable:find.byType(Scrollable).first);
     expect(find.text('Dự kiến trả khi nhận'), findsOneWidget);
   });
@@ -410,8 +410,8 @@ void main() {
     await tester.pump(const Duration(milliseconds: 600));
     await tester.pumpAndSettle();
     expect(quotes, 1);
-    expect(find.text('Đặt hàng · 45.000 ₫'), findsOneWidget);
-    await tester.tap(find.text('Đặt hàng · 45.000 ₫'));
+    expect(find.text('45.000 ₫'), findsWidgets);
+    await tester.tap(find.widgetWithText(FilledButton, 'Đặt hàng'));
     await tester.pumpAndSettle();
     expect(find.text('Tải lại khung giờ'), findsOneWidget);
     expect(find.text('Nguyễn An · 0912345678'), findsOneWidget);

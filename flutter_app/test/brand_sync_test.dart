@@ -69,14 +69,11 @@ void main() {
                       browsed = true;
                     })))));
     await tester.pumpAndSettle();
-    expect(find.text('Hàng Nhật cho mẹ, bé và gia đình'), findsOneWidget);
+    expect(find.text('Khám phá cửa hàng'), findsOneWidget);
     expect(find.text('Bỉm & tã'), findsOneWidget);
     expect(find.text('Thêm vào giỏ'), findsNothing);
-    await tester.tap(find.text('Khám phá sản phẩm'));
+    await tester.tap(find.text('Khám phá ngay'));
     expect(browsed, isTrue);
-    await tester.scrollUntilVisible(find.text('35 Đường 22/8, Cam Ranh'), 150,
-        scrollable: find.byType(Scrollable).first);
-    expect(find.text('35 Đường 22/8, Cam Ranh'), findsOneWidget);
     await tester.scrollUntilVisible(
         find.text('Cửa hàng đang cập nhật sản phẩm'), 150,
         scrollable: find.byType(Scrollable).first);
@@ -111,7 +108,7 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
   testWidgets(
-      'No delivery zones shows an explanatory sheet, never a default fee',
+      'HomePage omits redundant delivery selector at top and renders clean search bar',
       (tester) async {
     final shop = Shop(StoreApi(
         base: 'https://brand.invalid',
@@ -124,14 +121,8 @@ void main() {
                 onBrowse: (
                     {String categoryId = '', bool offers = false}) {}))));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Chọn khu vực giao hàng'));
-    await tester.pumpAndSettle();
-    expect(
-        find.text(
-            'Cửa hàng chưa công bố khu vực giao. Bạn vẫn có thể xem sản phẩm.'),
-        findsOneWidget);
-    expect(shop.deliveryPreference, isNull);
-    expect(find.text('25.000'), findsNothing);
+    expect(find.text('Chọn khu vực giao hàng'), findsNothing);
+    expect(find.text('Tìm tên, thương hiệu hoặc quy cách'), findsOneWidget);
   });
   testWidgets(
       'Cam Ranh empty content and long dynamic copy fit 320px at 200% text size',
@@ -155,8 +146,6 @@ void main() {
                 onBrowse: (
                     {String categoryId = '', bool offers = false}) {}))));
     await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(find.text('35 Đường 22/8, Cam Ranh'), 150,
-        scrollable: find.byType(Scrollable).first);
     expect(tester.takeException(), isNull);
   });
 }

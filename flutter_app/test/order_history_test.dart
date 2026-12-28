@@ -46,6 +46,7 @@ class HistoryServer {
       cancels = 0,
       rebuys = 0,
       reviews = 0,
+      tickets = 0,
       sessions = 0;
   bool fail = false;
   Completer<http.Response>? slowFirst;
@@ -102,6 +103,7 @@ class HistoryServer {
         list = [current];
       }
       if (path.endsWith('/reviews')) reviews++;
+      if (path.endsWith('/tickets')) tickets++;
       return response(current);
     }
     detailGets++;
@@ -306,6 +308,27 @@ void main() {
     expect(server.key, isNotEmpty);
     await t.pumpWidget(const SizedBox());
   });
+  testWidgets(
+      'review dialog supports star buttons, quick tags, and freshDateVerified payload',
+      (t) async {
+    final server = HistoryServer()
+      ..current = sample(state: 'completed', fulfillment: 'delivered')
+      ..list = [sample(state: 'completed', fulfillment: 'delivered')];
+    final shop = await server.make();
+    await showPage(t, shop);
+    await t.tap(find.text('Đánh giá'));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('review-star-4')));
+    await t.tap(find.text('Hạn sử dụng mới xa'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Gửi đánh giá'));
+    await t.pumpAndSettle();
+    expect(server.reviews, 1);
+    expect(server.mutation?['rating'], 4);
+    expect(server.mutation?['freshDateVerified'], isTrue);
+    expect(server.mutation?['comment'], contains('Hạn sử dụng mới xa'));
+    await t.pumpWidget(const SizedBox());
+  });
   testWidgets('timeline displays only supplied timestamps', (t) async {
     final order = sample(state: 'confirmed', fulfillment: 'out_for_delivery')
       ..['history'] = [
@@ -341,9 +364,55 @@ void main() {
           home: Scaffold(body: OrdersPage(shop: shop))));
       await t.pumpAndSettle();
       expect(t.takeException(), isNull);
-      await t.scrollUntilVisible(find.text('Liên hệ KONNI MART'), 180,
+      expect(find.text('Liên hệ KONNI MART'), findsNothing);
+      await t.scrollUntilVisible(find.byType(OrderHistoryCard).last, 180,
           scrollable: find.byType(Scrollable).last);
       await t.pumpAndSettle();
       expect(t.takeException(), isNull);
     });
+
+  testWidgets(
+      'support sheet renders white category chips, quick prompts, hotline bar, and submits ticket at 320px',
+      (t) async {
+    t.view.physicalSize = const Size(320, 844);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.resetPhysicalSize);
+    addTearDown(t.view.resetDevicePixelRatio);
+
+    final server = HistoryServer();
+    final shop = await server.make();
+    await t.pumpWidget(MaterialApp(
+      home: OrderDetailPage(
+        shop: shop,
+        id: 'KM-TEST-001',
+        initial: sample(),
+      ),
+    ));
+    await t.pumpAndSettle();
+
+    await t.tap(find.text('Cần hỗ trợ'));
+    await t.pumpAndSettle();
+
+    expect(find.text('Liên hệ hỗ trợ'), findsOneWidget);
+    expect(find.text('Đơn hàng KM-TEST-001'), findsOneWidget);
+    expect(find.text('Thiếu sản phẩm'), findsOneWidget);
+    expect(find.text('Giao chậm / Đổi giờ'), findsOneWidget);
+    expect(find.textContaining('Hotline / Zalo:'), findsOneWidget);
+    expect(t.takeException(), isNull);
+
+    await t.tap(find.text('Thiếu sản phẩm'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Nhờ cửa hàng kiểm tra tiến độ giao đơn này.'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Gửi yêu cầu'));
+    await t.pumpAndSettle();
+
+    expect(server.tickets, 1);
+    expect(server.mutation?['category'], 'missing_item');
+    expect(server.mutation?['subject'], 'Thiếu sản phẩm · KM-TEST-001');
+    expect(server.mutation?['description'],
+        'Nhờ cửa hàng kiểm tra tiến độ giao đơn này.');
+    expect(t.takeException(), isNull);
+    await t.pumpWidget(const SizedBox());
+  });
 }

@@ -18,7 +18,7 @@
 
   <meta charset="UTF-8">
   <meta content="IE=Edge" http-equiv="X-UA-Compatible">
-  <meta name="description" content="KONNI MART · Mua thực phẩm và theo dõi đơn hàng.">
+  <meta name="description" content="KONNI MART · Hệ thống Siêu thị Nhật Bản · Hàng nội địa Nhật · Đồ dùng Mẹ & Bé · Sữa – Bỉm – Ăn dặm.">
 
   <!--
     Uncomment the tag below to lay the app out underneath the parts of the
@@ -39,12 +39,183 @@
   <link rel="apple-touch-icon" href="icons/Icon-192.png">
 
   <!-- Favicon -->
-  <link rel="icon" type="image/png" href="konni-mart-logo.jpg"/>
+  <link rel="icon" type="image/jpeg" href="konni-mart-logo.jpg"/>
 
+  <meta name="theme-color" content="#D92D20">
   <title>KONNI MART</title>
   <link rel="manifest" href="manifest.json">
+  <script>
+    (function () {
+      function sdk() {
+        return window.zmp || window.ZaloMiniApp || null;
+      }
+      window.__konniZaloBridge = {
+        isAvailable: function () {
+          var s = sdk();
+          return Boolean(s && (typeof s.getUserInfo === 'function' || typeof s.login === 'function'));
+        },
+        getUserInfo: async function () {
+          var s = sdk();
+          if (!s || typeof s.getUserInfo !== 'function') {
+            return JSON.stringify({ ok: false, reason: 'NOT_IN_ZALO' });
+          }
+          try {
+            var infoRes = await s.getUserInfo({ autoRequestPermission: true });
+            var u = (infoRes && infoRes.userInfo) ? infoRes.userInfo : (infoRes || {});
+            var accessToken = '';
+            if (typeof s.getAccessToken === 'function') {
+              try {
+                var tokRes = await s.getAccessToken({});
+                accessToken = (tokRes && (tokRes.accessToken || tokRes)) || '';
+              } catch (_) {}
+            }
+            var phoneToken = '';
+            if (typeof s.getPhoneNumber === 'function') {
+              try {
+                var phRes = await s.getPhoneNumber({});
+                phoneToken = (phRes && phRes.token) ? String(phRes.token) : '';
+              } catch (_) {}
+            }
+            return JSON.stringify({
+              ok: true,
+              id: u.id ? String(u.id) : '',
+              name: u.name ? String(u.name) : '',
+              avatar: u.avatar ? String(u.avatar) : '',
+              accessToken: accessToken ? String(accessToken) : '',
+              phoneToken: phoneToken
+            });
+          } catch (e) {
+            return JSON.stringify({
+              ok: false,
+              reason: (e && e.message) ? String(e.message) : 'USER_DENIED'
+            });
+          }
+        },
+        followOA: async function (oaId) {
+          var s = sdk();
+          if (!s || typeof s.followOA !== 'function' || !oaId) {
+            return JSON.stringify({ ok: false, reason: 'NOT_IN_ZALO' });
+          }
+          try {
+            await s.followOA({ id: String(oaId) });
+            return JSON.stringify({ ok: true });
+          } catch (e) {
+            return JSON.stringify({
+              ok: false,
+              reason: (e && e.message) ? String(e.message) : 'FOLLOW_OA_FAILED'
+            });
+          }
+        },
+        openWeb: function (url) {
+          try {
+            window.open(String(url), '_blank', 'noopener,noreferrer');
+            return true;
+          } catch (_) {
+            return false;
+          }
+        }
+      };
+    })();
+  </script>
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background: #ffffff;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+    #konni-splash {
+      position: fixed;
+      inset: 0;
+      z-index: 99999;
+      background: #ffffff;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      text-align: center;
+    }
+    #konni-splash .halo {
+      width: 128px;
+      height: 128px;
+      border-radius: 50%;
+      background: #fef3f2;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 12px 32px rgba(217, 45, 32, 0.12);
+      animation: konniPop 0.5s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+    #konni-splash .halo img {
+      width: 104px;
+      height: 104px;
+      border-radius: 50%;
+      object-fit: cover;
+      display: block;
+    }
+    #konni-splash .wordmark {
+      margin-top: 20px;
+      font-size: 22px;
+      font-weight: 800;
+      letter-spacing: 2.2px;
+      color: #d92d20;
+    }
+    #konni-splash .subtitle {
+      margin-top: 6px;
+      font-size: 12.5px;
+      color: #6b7280;
+    }
+    #konni-splash .bar {
+      margin-top: 22px;
+      width: 120px;
+      height: 3px;
+      border-radius: 99px;
+      background: #e5e7eb;
+      overflow: hidden;
+      position: relative;
+    }
+    #konni-splash .bar::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      width: 48%;
+      border-radius: 99px;
+      background: #d92d20;
+      animation: konniSlide 1.1s ease-in-out infinite;
+    }
+    @keyframes konniPop {
+      from { opacity: 0.7; transform: scale(0.94); }
+      to { opacity: 1; transform: scale(1); }
+    }
+    @keyframes konniSlide {
+      0% { transform: translateX(-100%); }
+      50% { transform: translateX(110%); }
+      100% { transform: translateX(220%); }
+    }
+  </style>
 </head>
 <body>
+  <div id="konni-splash" aria-label="Đang mở KONNI MART">
+    <div class="halo">
+      <img src="konni-mart-logo.jpg" alt="KONNI MART">
+    </div>
+    <div class="wordmark">KONNI MART</div>
+    <div class="subtitle">Hệ thống Siêu thị Nhật Bản</div>
+    <div class="bar"></div>
+  </div>
+  <script>
+    (function () {
+      function removeSplash() {
+        var el = document.getElementById('konni-splash');
+        if (el && el.parentNode) el.parentNode.removeChild(el);
+      }
+      window.addEventListener('flutter-first-frame', removeSplash, { once: true });
+      setTimeout(removeSplash, 6000);
+    })();
+  </script>
   <!--
     You can customize the "flutter_bootstrap.js" script.
     This is useful to provide a custom configuration to the Flutter loader

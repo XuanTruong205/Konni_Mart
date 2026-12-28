@@ -123,11 +123,11 @@ void main() {
     await tester.pumpAndSettle();
 
     // Switch to Danh mục tab
-    await tester.tap(find.byType(NavigationDestination).at(1));
+    await tester.tap(find.byKey(const ValueKey('konni-nav-1')));
     await tester.pumpAndSettle();
 
     expect(find.text('KONNI MART'), findsOneWidget);
-    expect(find.byTooltip('Mở giỏ hàng'), findsOneWidget);
+    expect(find.byKey(const ValueKey('konni-nav-2')), findsOneWidget);
     expect(find.text('Tất cả sản phẩm'), findsOneWidget);
     expect(find.text('3 sản phẩm'), findsOneWidget);
     expect(find.byKey(const Key('catalog-category')), findsOneWidget);

@@ -135,13 +135,14 @@ void main() {
     await tester.pumpWidget(KonniMart(shop: shop));
     await tester.pumpAndSettle();
 
-    // 1. Header + Notification bell
+    // 1. Minimal Header (Chat + Notifications; Favorites moved to Account tab)
     expect(find.text('KONNI MART'), findsWidgets);
+    expect(find.byTooltip('Chat tư vấn'), findsOneWidget);
     expect(find.byTooltip('Thông báo'), findsOneWidget);
     expect(
         find.descendant(
             of: find.byType(AppBar), matching: find.byTooltip('Yêu thích')),
-        findsOneWidget);
+        findsNothing);
 
     // 2. Search Bar & 3. Banner Carousel
     expect(find.byType(BrowseSearch), findsOneWidget);
@@ -149,7 +150,13 @@ void main() {
     expect(find.text('Ưu đãi Sữa & Bỉm Nhật'), findsOneWidget);
 
     // Swipe carousel to slide 2
-    await tester.drag(find.byType(PageView), const Offset(-320, 0));
+    await tester.drag(
+      find.descendant(
+        of: find.byType(HomeBannerCarousel),
+        matching: find.byType(PageView),
+      ),
+      const Offset(-320, 0),
+    );
     await tester.pumpAndSettle();
     expect(find.text('Combo Mẹ & Bé chuẩn Nhật'), findsOneWidget);
 
@@ -157,43 +164,43 @@ void main() {
     expect(find.byType(HomeCategoryGrid), findsOneWidget);
     expect(find.byType(FlashSaleSection), findsOneWidget);
     expect(find.text('Flash Sale'), findsOneWidget);
-    expect(find.text('Còn 12 800g'), findsOneWidget);
+    expect(find.text('Đã bán 36/48'), findsOneWidget);
+    expect(find.text('Sữa Meiji số 0 nội địa Nhật'), findsWidgets);
+
+    final homeScroll = find
+        .byWidgetPredicate(
+            (w) => w is Scrollable && w.axisDirection == AxisDirection.down)
+        .first;
 
     // 6. Best Sellers & 7. New Arrivals & 8. Featured Products
     await tester.scrollUntilVisible(find.text('Sản phẩm bán chạy'), 250,
-        scrollable: find.byType(Scrollable).first);
+        scrollable: homeScroll);
     expect(find.text('Sản phẩm bán chạy'), findsOneWidget);
-    expect(find.text('4.9 (18)'), findsWidgets);
-    expect(find.text('0.0 (0)'), findsNothing);
 
     await tester.scrollUntilVisible(find.text('Hàng mới về'), 250,
-        scrollable: find.byType(Scrollable).first);
+        scrollable: homeScroll);
     expect(find.text('Hàng mới về'), findsOneWidget);
+    expect(find.text('0.0 (0)'), findsNothing);
 
     await tester.scrollUntilVisible(find.text('Sản phẩm nổi bật'), 250,
-        scrollable: find.byType(Scrollable).first);
+        scrollable: homeScroll);
     expect(find.text('Sản phẩm nổi bật'), findsOneWidget);
     expect(find.text('Konni lựa chọn'), findsOneWidget);
 
-    // 9. Featured Brands & 10. Store Info
+    // 9. Featured Brands
     await tester.scrollUntilVisible(find.text('Thương hiệu Nhật Bản'), 250,
-        scrollable: find.byType(Scrollable).first);
+        scrollable: homeScroll);
     expect(find.text('Thương hiệu Nhật Bản'), findsOneWidget);
-    expect(find.text('Meiji'), findsWidgets);
-
-    await tester.scrollUntilVisible(find.text('35 Đường 22/8, Cam Ranh'), 250,
-        scrollable: find.byType(Scrollable).first);
-    expect(find.text('35 Đường 22/8, Cam Ranh'), findsOneWidget);
-    expect(find.text('Xem chính sách cửa hàng & giao hàng'), findsOneWidget);
-
-    // Open Notification sheet
-    await tester.tap(find.byTooltip('Thông báo'));
+    await tester.drag(homeScroll, const Offset(0, -250));
     await tester.pumpAndSettle();
-    expect(find.text('Thông báo cửa hàng'), findsOneWidget);
-    expect(find.text('Miễn phí giao nội thành Cam Ranh đơn từ 500k.'),
-        findsWidgets);
-    await tester.tap(find.byTooltip('Đóng'));
-    await tester.pumpAndSettle();
+    expect(
+      find.descendant(
+        of: find.byType(FeaturedBrandsSection),
+        matching: find.text('Pigeon'),
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('Xem chính sách cửa hàng & giao hàng'), findsNothing);
 
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());

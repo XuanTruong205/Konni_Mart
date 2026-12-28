@@ -2,6 +2,7 @@
 import 'dart:convert';
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'api.dart';
 import 'catalog.dart';
 import 'cart_reference_ui.dart';
@@ -17,8 +18,13 @@ class CartRoute extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(
-            backgroundColor: const Color(0xfffff5f7),
+            backgroundColor: Colors.white,
+            surfaceTintColor: Colors.transparent,
             titleSpacing: 12,
+            bottom: const PreferredSize(
+              preferredSize: Size.fromHeight(1),
+              child: Divider(height: 1, color: sakuraBorder),
+            ),
             title: Row(children: [
               ClipOval(
                   child: Image.asset('assets/konni-mart-logo.jpg',
@@ -28,8 +34,8 @@ class CartRoute extends StatelessWidget {
                   child: Text('KONNI MART',
                       style: TextStyle(
                           color: brand,
-                          fontSize: 18,
-                          fontWeight: FontWeight.w800)))
+                          fontSize: 17,
+                          fontWeight: FontWeight.w700)))
             ]),
             actions: [
               IconButton(
@@ -157,16 +163,6 @@ class _CartPageState extends State<CartPage> {
     }
   }
 
-  Widget panel(Widget child, {EdgeInsets padding = const EdgeInsets.all(10)}) =>
-      Container(
-          padding: padding,
-          decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(18),
-              border: Border.all(color: const Color(0xfffaf2f4)),
-              boxShadow: konniCardShadow),
-          child: child);
-
   @override
   Widget build(BuildContext context) {
     final selected = shop.selectedCartIds;
@@ -215,7 +211,7 @@ class _CartPageState extends State<CartPage> {
         <Product>[];
 
     return Scaffold(
-      backgroundColor: const Color(0xfffffcfc),
+      backgroundColor: const Color(0xffffffff),
       body: CartBackdrop(
           child: Center(
         child: ConstrainedBox(
@@ -227,19 +223,20 @@ class _CartPageState extends State<CartPage> {
               padding: const EdgeInsets.fromLTRB(14, 12, 14, 24),
               children: [
                 Padding(
-                    padding: const EdgeInsets.only(bottom: 14),
+                    padding: const EdgeInsets.only(bottom: 12),
                     child: Wrap(
                         crossAxisAlignment: WrapCrossAlignment.center,
                         spacing: 6,
                         children: [
                           const Text('Giỏ hàng',
                               style: TextStyle(
-                                  fontSize: 21,
-                                  fontWeight: FontWeight.w800,
-                                  color: inkDark)),
+                                  fontSize: 20,
+                                  fontWeight: FontWeight.w700,
+                                  letterSpacing: -0.25,
+                                  color: KonniColors.ink)),
                           Text('(${shop.cart.length} sản phẩm)',
                               style: const TextStyle(
-                                  fontSize: 15, color: inkMuted)),
+                                  fontSize: 14, color: KonniColors.inkMuted)),
                         ])),
                 PendingOrderCard(shop: shop),
                 if (shop.error != null)
@@ -284,13 +281,20 @@ class _CartPageState extends State<CartPage> {
                   ],
                 ] else ...[
                   Container(
-                      margin: const EdgeInsets.only(bottom: 13),
-                      padding: const EdgeInsets.fromLTRB(13, 8, 13, 8),
+                      margin: const EdgeInsets.only(bottom: 12),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 12, vertical: 10),
                       decoration: BoxDecoration(
                           color: freeReached
-                              ? const Color(0xffeaf8f1)
-                              : const Color(0xfffdecf1),
-                          borderRadius: BorderRadius.circular(16)),
+                              ? KonniColors.successSoft
+                              : KonniColors.surfaceStage,
+                          border: Border.all(
+                            color: freeReached
+                                ? const Color(0xffbbf7d0)
+                                : KonniColors.border,
+                          ),
+                          borderRadius:
+                              BorderRadius.circular(KonniRadius.card)),
                       child: InkWell(
                           onTap: () => showModalBottomSheet<void>(
                               context: context,
@@ -371,7 +375,7 @@ class _CartPageState extends State<CartPage> {
                                             color: inkDark))),
                                 const SizedBox(width: 6),
                                 const Icon(Icons.chevron_right_rounded,
-                                    size: 20, color: Color(0xffaaa0a4)),
+                                    size: 20, color: Color(0xff9ca3af)),
                               ]),
                               if (freeThreshold != null) ...[
                                 const SizedBox(height: 6),
@@ -382,7 +386,7 @@ class _CartPageState extends State<CartPage> {
                                     minHeight: 4,
                                     backgroundColor: freeReached
                                         ? const Color(0xffc9ecd9)
-                                        : const Color(0xfff5d4de),
+                                        : const Color(0xffe5e7eb),
                                     valueColor: AlwaysStoppedAnimation(
                                       freeReached
                                           ? const Color(0xff1f8a5b)
@@ -404,15 +408,35 @@ class _CartPageState extends State<CartPage> {
                     ),
                     const SizedBox(height: 10),
                   ],
-                  for (final line in shop.cart.entries)
+                  for (final entry in shop.cart.entries.toList().asMap().entries) ...[
+                    if (entry.key > 0)
+                      const Divider(height: 1, color: KonniColors.border),
                     Padding(
-                      padding: const EdgeInsets.only(bottom: 10),
-                      key: ValueKey(line.key),
-                      child: panel(
-                          _line(context, line, selected.contains(line.key)),
-                          padding: const EdgeInsets.fromLTRB(10, 12, 12, 10)),
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      key: ValueKey(entry.value.key),
+                      child: _line(
+                        context,
+                        entry.value,
+                        selected.contains(entry.value.key),
+                      ),
                     ),
-                  const SizedBox(height: 4),
+                  ],
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: TextButton.icon(
+                      onPressed: browse,
+                      icon: const Icon(Icons.add_rounded, size: 18),
+                      label: const Text('Thêm sản phẩm khác'),
+                      style: TextButton.styleFrom(
+                        foregroundColor: KonniColors.inkSecondary,
+                        textStyle: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 6),
                   CartVoucherField(
                       controller: coupon,
                       enabled: !shop.checkoutLocked,
@@ -423,80 +447,87 @@ class _CartPageState extends State<CartPage> {
                             couponMessage = null;
                           }),
                       onApply: enabled ? applyCoupon : null),
-                  const SizedBox(height: 10),
-                  panel(Column(children: [
-                    _amount('Tạm tính (${selected.length} sản phẩm)',
-                        vnd(subtotal)),
-                    _amount(
-                        'Phí vận chuyển',
-                        currentQuote == null
-                            ? 'Tính khi thanh toán'
-                            : integer(currentQuote['shipping']) == 0
-                                ? 'Miễn phí'
-                                : vnd(integer(currentQuote['shipping'])),
-                        green: currentQuote != null &&
-                            integer(currentQuote['shipping']) == 0),
-                    if (currentQuote != null &&
-                        integer(currentQuote['discount']) > 0)
-                      _amount('Giảm giá',
-                          '−' + vnd(integer(currentQuote['discount']))),
-                    const Divider(color: sakuraBorder, height: 14),
-                    _amount(
-                        currentQuote == null ? 'Tổng tạm tính' : 'Tổng cộng',
-                        vnd(currentQuote == null
-                            ? subtotal
-                            : integer(currentQuote['total'])),
-                        strong: true),
-                  ])),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: 12),
+                  Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: KonniColors.surfaceSubtle,
+                      borderRadius: BorderRadius.circular(KonniRadius.card),
+                      border: Border.all(color: KonniColors.border),
+                    ),
+                    child: Column(children: [
+                      _amount('Tạm tính (${selected.length} sản phẩm)',
+                          vnd(subtotal)),
+                      _amount(
+                          'Phí vận chuyển',
+                          currentQuote == null
+                              ? 'Tính khi thanh toán'
+                              : integer(currentQuote['shipping']) == 0
+                                  ? 'Miễn phí'
+                                  : vnd(integer(currentQuote['shipping'])),
+                          green: currentQuote != null &&
+                              integer(currentQuote['shipping']) == 0),
+                      if (currentQuote != null &&
+                          integer(currentQuote['discount']) > 0)
+                        _amount('Giảm giá',
+                            '−' + vnd(integer(currentQuote['discount']))),
+                      const Divider(color: KonniColors.border, height: 18),
+                      _amount(
+                          currentQuote == null ? 'Tổng tạm tính' : 'Tổng cộng',
+                          vnd(currentQuote == null
+                              ? subtotal
+                              : integer(currentQuote['total'])),
+                          strong: true),
+                    ]),
+                  ),
+                  const SizedBox(height: 12),
                   SizedBox(
                       width: double.infinity,
                       child: FilledButton(
                           onPressed: enabled
-                              ? () => Navigator.of(context).push<void>(
-                                  MaterialPageRoute(
-                                      builder: (_) => CheckoutPage(
-                                          shop: shop,
-                                          selected: Set.of(selected))))
+                              ? () {
+                                  HapticFeedback.lightImpact();
+                                  Navigator.of(context).push<void>(
+                                      MaterialPageRoute(
+                                          builder: (_) => CheckoutPage(
+                                              shop: shop,
+                                              selected: Set.of(selected))));
+                                }
                               : null,
                           style: FilledButton.styleFrom(
-                              backgroundColor: brand,
+                              backgroundColor: KonniColors.brand,
                               foregroundColor: Colors.white,
                               padding: const EdgeInsets.symmetric(
-                                  horizontal: 12, vertical: 10),
-                              minimumSize: const Size(0, 40),
-                              shape: const StadiumBorder()),
-                          child: const Wrap(
-                              crossAxisAlignment: WrapCrossAlignment.center,
-                              alignment: WrapAlignment.center,
-                              spacing: 8,
-                              children: [
-                                Icon(Icons.credit_card_outlined, size: 20),
-                                Text('Tiến hành thanh toán',
-                                    style: TextStyle(
-                                        fontSize: 14,
-                                        fontWeight: FontWeight.w700)),
-                                Icon(Icons.arrow_forward, size: 21)
-                              ]))),
+                                  horizontal: 14, vertical: 12),
+                              minimumSize: const Size(0, 50),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(
+                                    KonniRadius.control),
+                              )),
+                          child: const Text('Tiến hành thanh toán',
+                              style: TextStyle(
+                                  fontSize: 14.5,
+                                  fontWeight: FontWeight.w700)))),
                   Builder(builder: (_) {
                     final cartAnchors = shop.cart.keys
                         .map(shop.product)
                         .whereType<Product>()
                         .toList();
-                    final crossSell = smartCrossSellProducts(
+                    final plan = resolveSmartCrossSell(
                       shop,
                       cartAnchors,
                       excludeIds: shop.cart.keys.toSet(),
                       limit: 6,
+                      displayScope: 'cart',
                     );
-                    if (crossSell.isEmpty) return const SizedBox.shrink();
+                    if (plan.offers.isEmpty) return const SizedBox.shrink();
                     return Padding(
                       padding: const EdgeInsets.only(top: 16),
                       child: SmartCrossSellSection(
                         shop: shop,
-                        products: crossSell,
-                        title: 'Mua kèm deal sốc',
-                        subtitle:
+                        offers: plan.offers,
+                        title: plan.title ?? 'Mua kèm deal sốc',
+                        subtitle: plan.subtitle ??
                             'Thường mua cùng các sản phẩm trong giỏ của bạn',
                       ),
                     );
@@ -532,13 +563,13 @@ class _CartPageState extends State<CartPage> {
   Widget _amount(String label, String value,
           {bool strong = false, bool green = false}) =>
       Padding(
-          padding: const EdgeInsets.symmetric(vertical: 2),
+          padding: const EdgeInsets.symmetric(vertical: 3),
           child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Expanded(
                 child: Text(label,
                     style: TextStyle(
-                        height: 1.2,
-                        color: strong ? inkDark : inkMuted,
+                        height: 1.25,
+                        color: strong ? KonniColors.ink : KonniColors.inkMuted,
                         fontSize: strong ? 15 : 13,
                         fontWeight:
                             strong ? FontWeight.w700 : FontWeight.w400))),
@@ -546,18 +577,22 @@ class _CartPageState extends State<CartPage> {
             Flexible(
                 child: Align(
                     alignment: Alignment.centerRight,
-                    child: Text(value,
-                        textAlign: TextAlign.right,
-                        style: TextStyle(
-                            height: 1.2,
-                            fontSize: strong ? 19 : 13,
-                            color: strong
-                                ? brand
-                                : green
-                                    ? const Color(0xff16a34a)
-                                    : inkDark,
-                            fontWeight:
-                                strong ? FontWeight.w800 : FontWeight.w500))))
+                    child: AnimatedSwitcher(
+                      duration: KonniMotion.fast,
+                      child: Text(value,
+                          key: ValueKey(value),
+                          textAlign: TextAlign.right,
+                          style: KonniText.price(
+                              fontSize: strong ? 18 : 13,
+                              color: strong
+                                  ? KonniColors.brand
+                                  : green
+                                      ? KonniColors.success
+                                      : KonniColors.ink,
+                              fontWeight: strong
+                                  ? FontWeight.w700
+                                  : FontWeight.w600)),
+                    )))
           ]));
 
   Widget _line(

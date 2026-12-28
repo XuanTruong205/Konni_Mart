@@ -5,6 +5,7 @@ import 'api.dart';
 import 'catalog.dart';
 import 'purchase_ui.dart';
 import 'shop.dart';
+import 'short_video_player_surface.dart';
 
 class ShortVideoItem {
   const ShortVideoItem({
@@ -13,6 +14,8 @@ class ShortVideoItem {
     required this.caption,
     required this.tag,
     required this.durationLabel,
+    this.videoUrl = '',
+    this.coverImageUrl = '',
   });
 
   final Product product;
@@ -20,6 +23,37 @@ class ShortVideoItem {
   final String caption;
   final String tag;
   final String durationLabel;
+  final String videoUrl;
+  final String coverImageUrl;
+
+  String get displayCover =>
+      coverImageUrl.isNotEmpty ? coverImageUrl : product.image;
+
+  bool get hasVideo =>
+      videoUrl.startsWith('https://') || videoUrl.startsWith('http://');
+}
+
+ShortVideoItem? findAdminShortVideoForProduct(Shop shop, Product product) {
+  for (final row in shop.catalog?.shortVideos ?? const <Json>[]) {
+    final pid = str(row['productId'] ?? row['product_id']);
+    if (pid != product.id) continue;
+    return ShortVideoItem(
+      product: product,
+      title: str(row['title']).isNotEmpty
+          ? str(row['title'])
+          : _videoTitleFor(product),
+      caption: str(row['caption']).isNotEmpty
+          ? str(row['caption'])
+          : _videoCaptionFor(product),
+      tag: str(row['tag']).isNotEmpty ? str(row['tag']) : _videoTagFor(product),
+      durationLabel: str(row['durationLabel'] ?? row['duration_label']).isNotEmpty
+          ? str(row['durationLabel'] ?? row['duration_label'])
+          : '0:15',
+      videoUrl: str(row['videoUrl'] ?? row['video_url']).trim(),
+      coverImageUrl: str(row['coverImageUrl'] ?? row['cover_image_url']).trim(),
+    );
+  }
+  return null;
 }
 
 List<ShortVideoItem> buildShortVideosForShop(Shop shop, {int limit = 6}) {
@@ -40,6 +74,8 @@ List<ShortVideoItem> buildShortVideosForShop(Shop shop, {int limit = 6}) {
       durationLabel: str(row['durationLabel'] ?? row['duration_label']).isNotEmpty
           ? str(row['durationLabel'] ?? row['duration_label'])
           : '0:15',
+      videoUrl: str(row['videoUrl'] ?? row['video_url']).trim(),
+      coverImageUrl: str(row['coverImageUrl'] ?? row['cover_image_url']).trim(),
     ));
     if (out.length >= limit) return out;
   }
@@ -98,12 +134,12 @@ String _videoTitleFor(Product p) {
 String _videoCaptionFor(Product p) {
   final lower = '${p.name} ${p.brand}'.toLowerCase();
   if (lower.contains('sữa') || lower.contains('meiji') || lower.contains('morinaga')) {
-    return 'Hàng nội địa Nhật chuẩn bill, date xa tại 35 Đường 22/8 Cam Ranh. Pha nước 70°C giữ trọn dinh dưỡng cho bé.';
+    return 'Hàng nội địa Nhật chuẩn bill, date xa chính hãng tại Konni Mart. Pha nước 70°C giữ trọn dinh dưỡng cho bé.';
   }
   if (lower.contains('bỉm') || lower.contains('merries') || lower.contains('moony')) {
-    return 'Lõi thấm thoáng khí kiểu Nhật, chống tràn đêm 12 giờ. Đủ size NB – XL giao nhanh nội thành Cam Ranh.';
+    return 'Lõi thấm thoáng khí kiểu Nhật, chống tràn đêm 12 giờ. Đủ size NB – XL giao nhanh trong ngày.';
   }
-  return 'Quay trực tiếp tại Konni Mart 35 Đường 22/8 — kiểm tra mã vạch JAN Nhật & hạn sử dụng mới trước khi giao.';
+  return 'Quay trực tiếp tại cửa hàng Konni Mart — kiểm tra mã vạch JAN Nhật & hạn sử dụng mới trước khi giao.';
 }
 
 /// Horizontal 9:16 Shoppertainment strip for HomePage.
@@ -179,7 +215,7 @@ class _ShortVideoCard extends StatelessWidget {
     return SizedBox(
       width: 124,
       child: Material(
-        color: const Color(0xff1e181a),
+        color: const Color(0xff111827),
         borderRadius: BorderRadius.circular(14),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
@@ -187,7 +223,7 @@ class _ShortVideoCard extends StatelessWidget {
           child: Stack(
             fit: StackFit.expand,
             children: [
-              ProductImage(src: item.product.image, fit: BoxFit.cover),
+              ProductImage(src: item.displayCover, fit: BoxFit.cover),
               const DecoratedBox(
                 decoration: BoxDecoration(
                   gradient: LinearGradient(
@@ -196,7 +232,7 @@ class _ShortVideoCard extends StatelessWidget {
                     colors: [
                       Color(0x44000000),
                       Color(0x11000000),
-                      Color(0xd9181214),
+                      Color(0xd9111827),
                     ],
                   ),
                 ),
@@ -284,7 +320,7 @@ class _ShortVideoCard extends StatelessWidget {
                     Text(
                       vnd(item.product.price),
                       style: const TextStyle(
-                        color: Color(0xffffd6df),
+                        color: Color(0xffe5e7eb),
                         fontSize: 11.5,
                         fontWeight: FontWeight.w800,
                       ),
@@ -313,18 +349,19 @@ class ProductShortVideoBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final item = ShortVideoItem(
-      product: product,
-      title: _videoTitleFor(product),
-      caption: _videoCaptionFor(product),
-      tag: _videoTagFor(product),
-      durationLabel: '0:15',
-    );
+    final item = findAdminShortVideoForProduct(shop, product) ??
+        ShortVideoItem(
+          product: product,
+          title: _videoTitleFor(product),
+          caption: _videoCaptionFor(product),
+          tag: _videoTagFor(product),
+          durationLabel: '0:15',
+        );
     return Material(
-      color: const Color(0xfffaf8f9),
+      color: const Color(0xfff4f5f7),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(10),
-        side: const BorderSide(color: Color(0xffece7e9)),
+        side: const BorderSide(color: Color(0xffe5e7eb)),
       ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
@@ -354,18 +391,20 @@ class ProductShortVideoBanner extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Review nhanh 15s · ${item.tag}',
+                      item.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
                         fontSize: 13,
                         fontWeight: FontWeight.w700,
                         color: inkDark,
                       ),
                     ),
-                    const Text(
-                      'Xem cận cảnh bao bì, soi Date mới & hướng dẫn dùng',
+                    Text(
+                      item.caption,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 11.5, color: inkMuted),
+                      style: const TextStyle(fontSize: 11.5, color: inkMuted),
                     ),
                   ],
                 ),
@@ -421,7 +460,10 @@ class _ShortVideoReelPlayerState extends State<_ShortVideoReelPlayer>
     vsync: this,
     duration: const Duration(seconds: 15),
   );
+  late int _currentPage = widget.initialIndex;
   bool _paused = false;
+  bool _muted = true;
+  double? _videoProgress;
 
   @override
   void initState() {
@@ -452,7 +494,11 @@ class _ShortVideoReelPlayerState extends State<_ShortVideoReelPlayer>
       body: PageView.builder(
         controller: _pageController,
         scrollDirection: Axis.vertical,
-        onPageChanged: (_) {
+        onPageChanged: (page) {
+          setState(() {
+            _currentPage = page;
+            _videoProgress = null;
+          });
           if (!_paused) _progress.forward(from: 0);
         },
         itemCount: widget.items.length,
@@ -464,18 +510,32 @@ class _ShortVideoReelPlayerState extends State<_ShortVideoReelPlayer>
             child: Stack(
               fit: StackFit.expand,
               children: [
-                AnimatedBuilder(
-                  animation: _progress,
-                  builder: (_, child) => Transform.scale(
-                    scale: 1.0 + (_progress.value * 0.08),
-                    child: child,
+                if (item.hasVideo)
+                  ShortVideoPlayerSurface(
+                    videoUrl: item.videoUrl,
+                    coverUrl: item.displayCover,
+                    paused: _paused || index != _currentPage,
+                    muted: _muted,
+                    onProgress: (p) {
+                      if (index == _currentPage && mounted) {
+                        setState(() => _videoProgress = p);
+                      }
+                    },
+                  )
+                else
+                  AnimatedBuilder(
+                    animation: _progress,
+                    builder: (_, child) => Transform.scale(
+                      scale: 1.0 + (_progress.value * 0.08),
+                      child: child,
+                    ),
+                    child: Container(
+                      color: const Color(0xff111827),
+                      alignment: Alignment.center,
+                      child: ProductImage(
+                          src: item.displayCover, fit: BoxFit.contain),
+                    ),
                   ),
-                  child: Container(
-                    color: const Color(0xff141112),
-                    alignment: Alignment.center,
-                    child: ProductImage(src: product.image, fit: BoxFit.contain),
-                  ),
-                ),
                 const DecoratedBox(
                   decoration: BoxDecoration(
                     gradient: LinearGradient(
@@ -485,7 +545,7 @@ class _ShortVideoReelPlayerState extends State<_ShortVideoReelPlayer>
                         Color(0x99000000),
                         Color(0x00000000),
                         Color(0x00000000),
-                        Color(0xe60d0a0b),
+                        Color(0xe6111827),
                       ],
                     ),
                   ),
@@ -501,7 +561,9 @@ class _ShortVideoReelPlayerState extends State<_ShortVideoReelPlayer>
                           builder: (_, __) => ClipRRect(
                             borderRadius: BorderRadius.circular(99),
                             child: LinearProgressIndicator(
-                              value: _progress.value,
+                              value: item.hasVideo && index == _currentPage
+                                  ? (_videoProgress ?? _progress.value)
+                                  : _progress.value,
                               minHeight: 3,
                               backgroundColor: Colors.white24,
                               valueColor:
@@ -526,7 +588,7 @@ class _ShortVideoReelPlayerState extends State<_ShortVideoReelPlayer>
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Text(
-                                    'Konni Mart Cam Ranh',
+                                    'Konni Mart',
                                     style: TextStyle(
                                       color: Colors.white,
                                       fontSize: 13.5,
@@ -534,7 +596,7 @@ class _ShortVideoReelPlayerState extends State<_ShortVideoReelPlayer>
                                     ),
                                   ),
                                   Text(
-                                    '35 Đường 22/8 · Hàng nội địa Nhật',
+                                    'Hệ thống siêu thị · Hàng nội địa Nhật',
                                     style: TextStyle(
                                       color: Colors.white70,
                                       fontSize: 11,
@@ -543,6 +605,18 @@ class _ShortVideoReelPlayerState extends State<_ShortVideoReelPlayer>
                                 ],
                               ),
                             ),
+                            if (item.hasVideo)
+                              IconButton(
+                                tooltip: _muted ? 'Bật tiếng' : 'Tắt tiếng',
+                                onPressed: () =>
+                                    setState(() => _muted = !_muted),
+                                icon: Icon(
+                                  _muted
+                                      ? Icons.volume_off_rounded
+                                      : Icons.volume_up_rounded,
+                                  color: Colors.white,
+                                ),
+                              ),
                             IconButton(
                               tooltip: 'Đóng',
                               onPressed: () => Navigator.pop(context),

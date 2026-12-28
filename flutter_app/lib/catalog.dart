@@ -2,14 +2,15 @@ import 'discovery_search.dart';
 // Material remains available through the Flutter SDK for older toolchains.
 // ignore_for_file: deprecated_member_use
 import 'dart:convert';
-import 'dart:math' as math;
-import 'dart:typed_data';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'api.dart';
 import 'cart.dart' show CartRoute;
+import 'motion_ui.dart' hide KonniMotion;
 import 'product_detail.dart' show ProductPage;
 import 'purchase_ui.dart';
+import 'quick_add_sheet.dart';
 import 'shop.dart';
 
 export 'home.dart' show HomePage;
@@ -28,13 +29,14 @@ class BrowseSearch extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Material(
-        color: const Color(0xfffbe9ed),
+        color: KonniColors.surfaceStage,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(99),
+          borderRadius: BorderRadius.circular(999),
+          side: const BorderSide(color: KonniColors.border),
         ),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
-          borderRadius: BorderRadius.circular(99),
+          borderRadius: BorderRadius.circular(999),
           onTap: () async {
             await showSearch<void>(
                 maintainState: true,
@@ -46,7 +48,8 @@ class BrowseSearch extends StatelessWidget {
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
             child: Row(children: [
-              const Icon(Icons.search_rounded, color: brand, size: 20),
+              const Icon(Icons.search_rounded,
+                  color: KonniColors.inkMuted, size: 20),
               const SizedBox(width: 10),
               Expanded(
                   child: Text(
@@ -61,8 +64,8 @@ class BrowseSearch extends StatelessWidget {
                               ? FontWeight.w400
                               : FontWeight.w500,
                           color: shop.lastSearchQuery.isEmpty
-                              ? const Color(0xff7a6b6f)
-                              : inkDark))),
+                              ? KonniColors.inkMuted
+                              : KonniColors.ink))),
             ]),
           ),
         ),
@@ -208,7 +211,7 @@ class ProductImage extends StatelessWidget {
         color: sakuraLight,
         child:
             Center(child: Icon(Icons.shopping_basket_outlined, color: brand)));
-    if (src.length <= 400000 &&
+    if (src.length <= 480000 &&
         RegExp(r'^data:image/(png|jpe?g|webp|gif);base64,[A-Za-z0-9+/=]+$')
             .hasMatch(src)) {
       try {
@@ -242,7 +245,7 @@ class ProductImage extends StatelessWidget {
         filterQuality: FilterQuality.low,
         loadingBuilder: (context, child, loadingProgress) {
           if (loadingProgress == null) return child;
-          return const ColoredBox(color: Color(0xfff5f0f2));
+          return const ColoredBox(color: Color(0xfff3f4f6));
         },
         errorBuilder: (context, error, stack) => placeholder);
   }
@@ -352,34 +355,28 @@ class ProductTile extends StatelessWidget {
       height: 1.28,
       letterSpacing: -0.15,
       fontWeight: FontWeight.w600,
-      color: Color(0xff1e1618),
+      color: Color(0xff111827),
     );
     const metaStyle = TextStyle(
       fontSize: 11,
       height: 1.25,
       fontWeight: FontWeight.w500,
-      color: Color(0xff7d7376),
+      color: Color(0xff6b7280),
     );
-    const priceStyle = TextStyle(
-      fontSize: 15.5,
-      height: 1.2,
-      color: brand,
-      fontWeight: FontWeight.w800,
-    );
-    const discountPillStyle = TextStyle(
-      fontSize: 10,
-      height: 1.15,
-      fontWeight: FontWeight.w700,
-      color: brand,
+    final priceStyle = KonniText.price(
+      fontSize: 15,
+      color: KonniColors.brand,
     );
     const subStyle = TextStyle(fontSize: 11.5, height: 1.25);
     final titleHeight = _lineHeight(context, titleStyle) * 2;
     final metaHeight = showMetaRow ? _lineHeight(context, metaStyle) : 0.0;
-    final priceRowHeight = math.max(
-      _lineHeight(context, priceStyle),
-      _lineHeight(context, discountPillStyle) + 5,
-    );
+    final priceRowHeight = _lineHeight(context, priceStyle);
     final subRowHeight = _lineHeight(context, subStyle) + 2;
+    final canQuickAdd = !shop.checkoutLocked &&
+        shop.catalog?.acceptingOrders == true &&
+        product.purchasable &&
+        product.stock > 0 &&
+        !(quantity > 0 && quantity >= product.stock);
     final tagLabel = () {
       for (final tag in product.tags) {
         final low = tag.toLowerCase();
@@ -401,8 +398,8 @@ class ProductTile extends StatelessWidget {
       child: Material(
         color: Colors.white,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(18),
-          side: const BorderSide(color: Color(0xffece2e5), width: 0.9),
+          borderRadius: BorderRadius.circular(16),
+          side: const BorderSide(color: KonniColors.border, width: 0.8),
         ),
         clipBehavior: Clip.antiAlias,
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -410,11 +407,11 @@ class ProductTile extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.fromLTRB(8, 8, 8, 0),
               child: ClipRRect(
-                borderRadius: BorderRadius.circular(14),
+                borderRadius: BorderRadius.circular(KonniRadius.productImage),
                 child: InkWell(
                   onTap: () => pushProduct(context, shop, product),
                   child: ColoredBox(
-                    color: const Color(0xfff5f5f7),
+                    color: KonniColors.surfaceStage,
                     child: AspectRatio(
                       aspectRatio: 1.08,
                       child: Padding(
@@ -435,7 +432,7 @@ class ProductTile extends StatelessWidget {
                   left: 14,
                   child: DecoratedBox(
                     decoration: BoxDecoration(
-                        color: const Color(0xffdc1c3c),
+                        color: brand,
                         borderRadius: BorderRadius.circular(99)),
                     child: Padding(
                         padding: const EdgeInsets.symmetric(
@@ -487,15 +484,11 @@ class ProductTile extends StatelessWidget {
                       color: Colors.white,
                       shape: const CircleBorder(),
                       clipBehavior: Clip.antiAlias,
-                      child: IconButton(
-                        style: IconButton.styleFrom(
-                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                          minimumSize: Size.zero,
-                          fixedSize: const Size(30, 30),
-                          padding: EdgeInsets.zero,
-                        ),
+                      child: DuoHeartPop(
+                        isFavorite: favorite,
+                        size: 16.5,
                         tooltip: favorite ? 'Bỏ yêu thích' : 'Yêu thích',
-                        onPressed: () {
+                        onTap: () {
                           final wasFav = favorite;
                           shop.toggleFavorite(product.id);
                           showAppToast(
@@ -507,20 +500,28 @@ class ProductTile extends StatelessWidget {
                                 ? Icons.favorite_border_rounded
                                 : Icons.favorite_rounded,
                             iconColor: wasFav
-                                ? const Color(0xffb5a9ad)
-                                : const Color(0xffff6b8a),
+                                ? KonniColors.inkSubtle
+                                : brand,
                           );
                         },
-                        icon: Icon(
-                            favorite
-                                ? Icons.favorite_rounded
-                                : Icons.favorite_border_rounded,
-                            size: 16.5,
-                            color: favorite ? brand : const Color(0xff4a3f42)),
                       ),
                     ),
                   ),
                 )),
+            if (canQuickAdd)
+              Positioned(
+                right: 10,
+                bottom: 4,
+                child: _QuickAddFab(
+                  quantity: quantity,
+                  label: 'Thêm nhanh ${product.name}',
+                  onTap: () => handleSmartQuickAdd(
+                    context,
+                    shop: shop,
+                    product: product,
+                  ),
+                ),
+              ),
             if (quantity > 0 && quantity >= product.stock)
               Positioned(
                   left: 12,
@@ -594,33 +595,14 @@ class ProductTile extends StatelessWidget {
                   const SizedBox(height: 6),
                   SizedBox(
                     height: priceRowHeight,
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.center,
-                      children: [
-                        Expanded(
-                          child: Text(
-                            vnd(product.price),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: priceStyle,
-                          ),
-                        ),
-                        if (discounted && discountPct > 0) ...[
-                          const SizedBox(width: 4),
-                          DecoratedBox(
-                            decoration: BoxDecoration(
-                              color: const Color(0xfffdecef),
-                              borderRadius: BorderRadius.circular(99),
-                            ),
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(
-                                  horizontal: 6.5, vertical: 2.5),
-                              child: Text('Giảm $discountPct%',
-                                  style: discountPillStyle),
-                            ),
-                          ),
-                        ],
-                      ],
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        vnd(product.price),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: priceStyle,
+                      ),
                     ),
                   ),
                   const SizedBox(height: 1),
@@ -633,7 +615,7 @@ class ProductTile extends StatelessWidget {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: subStyle.copyWith(
-                              color: const Color(0xff8c8285),
+                              color: const Color(0xff6b7280),
                               decoration: TextDecoration.lineThrough)),
                     ),
                   ),
@@ -664,7 +646,7 @@ class ProductTile extends StatelessWidget {
                     Container(
                         height: 44,
                         decoration: BoxDecoration(
-                          color: const Color(0xfff5eef0),
+                          color: const Color(0xfff3f4f6),
                           borderRadius: BorderRadius.circular(99),
                         ),
                         child: const Center(
@@ -678,6 +660,85 @@ class ProductTile extends StatelessWidget {
                 ]),
           )),
         ]),
+      ),
+    );
+  }
+}
+
+class _QuickAddFab extends StatefulWidget {
+  const _QuickAddFab({
+    required this.quantity,
+    required this.label,
+    required this.onTap,
+  });
+
+  final int quantity;
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  State<_QuickAddFab> createState() => _QuickAddFabState();
+}
+
+class _QuickAddFabState extends State<_QuickAddFab> {
+  bool _pressed = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final hasQty = widget.quantity > 0;
+    return Semantics(
+      button: true,
+      label: widget.label,
+      child: GestureDetector(
+        onTapDown: (_) => setState(() => _pressed = true),
+        onTapCancel: () => setState(() => _pressed = false),
+        onTapUp: (_) {
+          setState(() => _pressed = false);
+          widget.onTap();
+        },
+        behavior: HitTestBehavior.opaque,
+        child: SizedBox(
+          width: 40,
+          height: 40,
+          child: Center(
+            child: AnimatedScale(
+              scale: _pressed ? 0.88 : 1.0,
+              duration: KonniMotion.fast,
+              curve: KonniMotion.curve,
+              child: Container(
+                width: 32,
+                height: 32,
+                decoration: BoxDecoration(
+                  color: hasQty ? KonniColors.ink : KonniColors.brand,
+                  shape: BoxShape.circle,
+                  boxShadow: const [
+                    BoxShadow(
+                      color: Color(0x26111827),
+                      blurRadius: 6,
+                      offset: Offset(0, 2),
+                    ),
+                  ],
+                ),
+                alignment: Alignment.center,
+                child: hasQty
+                    ? Text(
+                        '${widget.quantity}',
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: Colors.white,
+                          fontFeatures: [FontFeature.tabularFigures()],
+                        ),
+                      )
+                    : const Icon(
+                        Icons.add_rounded,
+                        size: 19,
+                        color: Colors.white,
+                      ),
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -703,6 +764,15 @@ class QuantityControl extends StatelessWidget {
                     product.stock <= 0
                 ? null
                 : () {
+                    if (variantsForProduct(shop, product).length > 1) {
+                      showQuickAddSheet(
+                        context,
+                        shop: shop,
+                        initialProduct: product,
+                      );
+                      return;
+                    }
+                    HapticFeedback.lightImpact();
                     shop.setQuantity(product.id, 1);
                     showAddedToCartToast(
                       context,
@@ -718,8 +788,9 @@ class QuantityControl extends StatelessWidget {
               minimumSize: const Size(0, 44),
               visualDensity: VisualDensity.standard,
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
-              backgroundColor: const Color(0xfffce8ed),
+              backgroundColor: blush,
               foregroundColor: brand,
+              side: const BorderSide(color: Color(0xfffecaca)),
               textStyle:
                   const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
               shape: RoundedRectangleBorder(
@@ -751,7 +822,7 @@ class QuantityControl extends StatelessWidget {
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       DecoratedBox(
         decoration: BoxDecoration(
-          color: const Color(0xfffce8ed),
+          color: const Color(0xfffef3f2),
           borderRadius: BorderRadius.circular(99),
           border: Border.all(color: sakuraBorder),
         ),
@@ -853,7 +924,7 @@ class FavoritesPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        backgroundColor: const Color(0xfff4f2f3),
+        backgroundColor: const Color(0xfff4f5f7),
         appBar: AppBar(
           title: const Text('Sản phẩm yêu thích',
               style: TextStyle(fontSize: 16.5, fontWeight: FontWeight.w700)),
@@ -861,7 +932,7 @@ class FavoritesPage extends StatelessWidget {
           surfaceTintColor: Colors.transparent,
           bottom: const PreferredSize(
             preferredSize: Size.fromHeight(1),
-            child: Divider(height: 1, color: Color(0xffece7e9)),
+            child: Divider(height: 1, color: Color(0xffe5e7eb)),
           ),
         ),
         body: ListenableBuilder(
@@ -883,7 +954,7 @@ class FavoritesPage extends StatelessWidget {
                       child: Column(
                         children: [
                           const Icon(Icons.favorite_border_rounded,
-                              size: 32, color: Color(0xff756b6e)),
+                              size: 32, color: Color(0xff6b7280)),
                           const SizedBox(height: 10),
                           const Text(
                             'Bạn chưa lưu sản phẩm yêu thích.',
@@ -891,14 +962,14 @@ class FavoritesPage extends StatelessWidget {
                             style: TextStyle(
                                 fontSize: 15,
                                 fontWeight: FontWeight.w700,
-                                color: Color(0xff231c1e)),
+                                color: Color(0xff111827)),
                           ),
                           const SizedBox(height: 4),
                           const Text(
                             'Chạm vào biểu tượng trái tim trên sản phẩm để lưu lại.',
                             textAlign: TextAlign.center,
                             style: TextStyle(
-                                fontSize: 13, color: Color(0xff756b6e)),
+                                fontSize: 13, color: Color(0xff6b7280)),
                           ),
                           const SizedBox(height: 14),
                           OutlinedButton(
@@ -923,7 +994,7 @@ class FavoritesPage extends StatelessWidget {
                           style: TextStyle(
                               fontSize: 15,
                               fontWeight: FontWeight.w700,
-                              color: Color(0xff231c1e)),
+                              color: Color(0xff111827)),
                         ),
                       ),
                       Padding(
@@ -937,7 +1008,7 @@ class FavoritesPage extends StatelessWidget {
                       child: Text(
                         '${products.length} sản phẩm đã lưu',
                         style: const TextStyle(
-                            fontSize: 13, color: Color(0xff756b6e)),
+                            fontSize: 13, color: Color(0xff6b7280)),
                       ),
                     ),
                     Padding(

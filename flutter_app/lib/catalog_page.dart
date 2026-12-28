@@ -300,7 +300,7 @@ class _CatalogPageState extends State<CatalogPage> {
                           height: 1.22,
                           letterSpacing: -0.2,
                           fontWeight: FontWeight.w700,
-                          color: Color(0xff1e1618),
+                          color: Color(0xff111827),
                         ),
                       ),
                       const SizedBox(height: 2),
@@ -309,7 +309,7 @@ class _CatalogPageState extends State<CatalogPage> {
                         style: const TextStyle(
                           fontSize: 13,
                           fontWeight: FontWeight.w400,
-                          color: Color(0xff7c7275),
+                          color: Color(0xff6b7280),
                         ),
                       ),
                     ],
@@ -334,7 +334,7 @@ class _CatalogPageState extends State<CatalogPage> {
             const Padding(
               padding: EdgeInsets.only(bottom: 12),
               child: LinearProgressIndicator(
-                  minHeight: 2, color: brand, backgroundColor: blush),
+                  minHeight: 2, color: brand, backgroundColor: sakuraBorder),
             ),
           if (shop.error != null)
             _Notice(
@@ -627,10 +627,10 @@ class _CatalogPageState extends State<CatalogPage> {
     required VoidCallback onTap,
   }) {
     final fillColor = active
-        ? const Color(0xfffbe3e8)
+        ? const Color(0xfffef3f2)
         : (trailingIcon != null
-            ? const Color(0xfffcebed)
-            : const Color(0xfffdf2f4));
+            ? const Color(0xfffef3f2)
+            : const Color(0xfffef3f2));
     return Material(
       key: key,
       color: fillColor,
@@ -638,7 +638,7 @@ class _CatalogPageState extends State<CatalogPage> {
         borderRadius: BorderRadius.circular(99),
         side: BorderSide(
           color:
-              active ? brand.withValues(alpha: .40) : const Color(0xfff3d8de),
+              active ? brand.withValues(alpha: .40) : const Color(0xfffecaca),
         ),
       ),
       clipBehavior: Clip.antiAlias,

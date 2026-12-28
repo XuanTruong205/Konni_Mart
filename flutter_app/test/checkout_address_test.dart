@@ -9,8 +9,10 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:konni_mart/api.dart';
 import 'package:konni_mart/shop.dart';
 import 'package:konni_mart/checkout.dart';
+import 'package:konni_mart/vietnam_address.dart';
 
 void main() {
+  setUpAll(() async { await VietnamAddressDirectory.load(); });
   setUp(() {
     SharedPreferences.setMockInitialValues({});
     FlutterSecureStorage.setMockInitialValues({});
@@ -67,6 +69,8 @@ void main() {
     await t.pumpAndSettle();
     expect(find.textContaining('Nhập tên người nhận từ'), findsNothing);
     expect(find.text('Kiểm tra lại số điện thoại Việt Nam.'), findsNothing);
+    await t.tap(find.text('Giao nhanh nội khu'));
+    await t.pumpAndSettle();
     final fields = find.byType(TextFormField);
     await t.enterText(fields.at(0), 'Người nhận');
     await t.pump();

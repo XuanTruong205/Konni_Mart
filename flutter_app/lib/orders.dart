@@ -1,16 +1,21 @@
 // Material remains available through the Flutter SDK for older toolchains.
 // ignore_for_file: deprecated_member_use
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:image_picker/image_picker.dart';
 
 import 'api.dart';
 import 'catalog.dart' show ProductImage, ProductPage;
+import 'chat_page.dart' show openShopChat;
 import 'member_screens.dart' show showPhoneAuthSheet;
+import 'motion_ui.dart';
 import 'purchase_ui.dart';
 import 'shop.dart';
 import 'order_history_ui.dart';
+import 'zalo_bridge.dart';
 
 String orderStatus(Json order) {
   final statuses = object(order['statuses']);
@@ -124,22 +129,23 @@ class OrderReceiptPage extends StatelessWidget {
         paymentMethod == 'vietqr' ||
         paymentMethod == 'vietqr_sepay';
     final supportPhone = shop.catalog?.supportPhone ?? '0906 50 01 04';
-    const bgBand = Color(0xfff4f2f3);
-    const hairline = Color(0xffece7e9);
-    const charcoal = Color(0xff231c1e);
-    const subText = Color(0xff756b6e);
+    const bgBand = Color(0xfff4f5f7);
+    const hairline = Color(0xffe5e7eb);
+    const charcoal = Color(0xff111827);
+    const subText = Color(0xff6b7280);
 
     return Scaffold(
       backgroundColor: bgBand,
       appBar: AppBar(
         title: const Text('Xác nhận đặt hàng',
-            style: TextStyle(fontSize: 16.5, fontWeight: FontWeight.w700)),
-        backgroundColor: Colors.white,
+            style: TextStyle(
+                fontSize: 16.5,
+                fontWeight: FontWeight.w700,
+                color: Colors.white)),
+        backgroundColor: KonniColors.brandHero,
+        foregroundColor: Colors.white,
         surfaceTintColor: Colors.transparent,
-        bottom: const PreferredSize(
-          preferredSize: Size.fromHeight(1),
-          child: Divider(height: 1, color: hairline),
-        ),
+        elevation: 0,
       ),
       body: Center(
         child: ConstrainedBox(
@@ -148,73 +154,166 @@ class OrderReceiptPage extends StatelessWidget {
             padding: const EdgeInsets.only(bottom: 28),
             children: [
               PendingOrderCard(shop: shop),
-              Container(
-                color: Colors.white,
-                padding: const EdgeInsets.fromLTRB(16, 22, 16, 18),
-                child: Column(
-                  children: [
-                    Container(
-                      width: 44,
-                      height: 44,
-                      decoration: const BoxDecoration(
-                        color: Color(0xffe9f7f0),
-                        shape: BoxShape.circle,
-                      ),
-                      child: const Icon(Icons.check_rounded,
-                          size: 26, color: Color(0xff1f8a5b)),
+              DuoConfettiBurst(
+                autoPlay: true,
+                child: Container(
+                  decoration: const BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [
+                        KonniColors.brandHero,
+                        KonniColors.brandHeroDark,
+                      ],
                     ),
-                    const SizedBox(height: 12),
-                    const Text(
-                      'Đã gửi đơn',
-                      style: TextStyle(
-                        fontSize: 20,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: -0.2,
-                        color: charcoal,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      orderStatus(order),
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(fontSize: 13.5, color: subText),
-                    ),
-                    const SizedBox(height: 14),
-                    InkWell(
-                      onTap: () => copyOrderCode(context, id),
-                      borderRadius: BorderRadius.circular(8),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 12, vertical: 7),
-                        decoration: BoxDecoration(
-                          color: const Color(0xfff7f5f6),
-                          borderRadius: BorderRadius.circular(8),
-                          border: Border.all(color: const Color(0xffe4dde0)),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
+                  ),
+                  child: Column(
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(20, 18, 20, 22),
+                        child: Column(
                           children: [
-                            Text(
-                              'Mã đơn $id',
-                              style: const TextStyle(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w700,
-                                  color: charcoal),
+                            TweenAnimationBuilder<double>(
+                              tween: Tween<double>(
+                                begin: MediaQuery.disableAnimationsOf(context)
+                                    ? 1.0
+                                    : 0.45,
+                                end: 1.0,
+                              ),
+                              duration: const Duration(milliseconds: 540),
+                              curve: Curves.elasticOut,
+                              builder: (_, s, child) =>
+                                  Transform.scale(scale: s, child: child),
+                              child: Container(
+                                width: 62,
+                                height: 62,
+                                decoration: BoxDecoration(
+                                  color: Colors.white.withValues(alpha: 0.16),
+                                  shape: BoxShape.circle,
+                                  border: Border.all(
+                                    color: Colors.white.withValues(alpha: 0.72),
+                                    width: 1.5,
+                                  ),
+                                ),
+                                child: const Icon(Icons.check_rounded,
+                                    size: 32, color: Colors.white),
+                              ),
                             ),
-                            const SizedBox(width: 8),
-                            const Icon(Icons.copy_outlined,
-                                size: 15, color: subText),
+                            const SizedBox(height: 14),
+                            const DuoFadeSlideIn(
+                              offsetY: 10,
+                              child: Text(
+                                'Đã gửi đơn',
+                                style: TextStyle(
+                                  fontSize: 23,
+                                  fontWeight: FontWeight.w700,
+                                  letterSpacing: -0.3,
+                                  color: Colors.white,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 5),
+                            DuoFadeSlideIn(
+                              offsetY: 8,
+                              child: Text(
+                                orderStatus(order),
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                  fontSize: 13.5,
+                                  height: 1.35,
+                                  color: Colors.white.withValues(alpha: 0.86),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 16),
+                            InkWell(
+                              onTap: () => copyOrderCode(context, id),
+                              borderRadius: BorderRadius.circular(999),
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 14, vertical: 7),
+                                decoration: BoxDecoration(
+                                  color: Colors.white.withValues(alpha: 0.14),
+                                  borderRadius: BorderRadius.circular(999),
+                                  border: Border.all(
+                                    color: Colors.white.withValues(alpha: 0.28),
+                                  ),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Flexible(
+                                      child: Text(
+                                        'Mã đơn $id',
+                                        style: const TextStyle(
+                                          fontSize: 13,
+                                          fontWeight: FontWeight.w700,
+                                          color: Colors.white,
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Icon(Icons.copy_outlined,
+                                        size: 15,
+                                        color: Colors.white
+                                            .withValues(alpha: 0.88)),
+                                  ],
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 16),
+                            Container(
+                              width: double.infinity,
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 14, vertical: 10),
+                              decoration: BoxDecoration(
+                                color: Colors.black.withValues(alpha: 0.16),
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: Wrap(
+                                alignment: WrapAlignment.spaceBetween,
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                spacing: 12,
+                                runSpacing: 4,
+                                children: [
+                                  Text(
+                                    '${lines.length} sản phẩm',
+                                    style: TextStyle(
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w600,
+                                      color:
+                                          Colors.white.withValues(alpha: 0.88),
+                                    ),
+                                  ),
+                                  Text(
+                                    vnd(amount),
+                                    style: KonniText.price(
+                                      fontSize: 15,
+                                      color: Colors.white,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
                           ],
                         ),
                       ),
-                    ),
-                  ],
+                      Container(
+                        height: 20,
+                        decoration: const BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.vertical(
+                            top: Radius.circular(KonniRadius.sheetLarge),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
-              const SizedBox(height: 8),
               Container(
                 color: Colors.white,
-                padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+                padding: const EdgeInsets.fromLTRB(16, 2, 16, 14),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
@@ -279,8 +378,10 @@ class OrderReceiptPage extends StatelessWidget {
                       const Divider(height: 20, color: hairline),
                     ],
                     _OrderAmount(
-                      isBankTransfer
-                          ? 'Chuyển khoản dự kiến'
+                      isBankTransfer ||
+                              paymentMethod == 'momo' ||
+                              paymentMethod == 'zalopay'
+                          ? 'Thanh toán trực tuyến dự kiến'
                           : 'Thanh toán khi nhận hàng (COD)',
                       amount,
                       highlight: true,
@@ -300,6 +401,14 @@ class OrderReceiptPage extends StatelessWidget {
               if (paymentMethod == 'momo' && amount > 0) ...[
                 const SizedBox(height: 8),
                 _MoMoPaymentCard(
+                  orderId: id,
+                  amount: amount,
+                  shop: shop,
+                ),
+              ],
+              if (paymentMethod == 'zalopay' && amount > 0) ...[
+                const SizedBox(height: 8),
+                _ZaloPayPaymentCard(
                   orderId: id,
                   amount: amount,
                   shop: shop,
@@ -348,7 +457,7 @@ class OrderReceiptPage extends StatelessWidget {
                         leading: const Icon(Icons.workspace_premium_outlined,
                             size: 20, color: brand),
                         title: const Text(
-                          'Đăng nhập SĐT để lưu lịch sử đơn & tích điểm',
+                          'Đăng nhập thành viên để lưu lịch sử đơn & tích điểm',
                           style: TextStyle(
                               fontSize: 13.5,
                               fontWeight: FontWeight.w500,
@@ -357,6 +466,63 @@ class OrderReceiptPage extends StatelessWidget {
                         trailing: const Icon(Icons.chevron_right_rounded,
                             size: 19, color: subText),
                         onTap: () => showPhoneAuthSheet(context, shop),
+                      ),
+                    ],
+                    if (shop.memberCustomer?['zaloFollowedOa'] != true) ...[
+                      const Divider(
+                          height: 1, indent: 50, endIndent: 16, color: hairline),
+                      ListTile(
+                        dense: true,
+                        contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 16, vertical: 2),
+                        leading: const Icon(Icons.notifications_active_outlined,
+                            size: 20, color: Color(0xff0068ff)),
+                        title: const Text(
+                          'Quan tâm Zalo OA nhận thông báo đơn hàng',
+                          style: TextStyle(
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w500,
+                              color: charcoal),
+                        ),
+                        trailing: const Text('Quan tâm',
+                            style: TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w700,
+                                color: Color(0xff0068ff))),
+                        onTap: () async {
+                          final oaId = str(shop.catalog?.zaloMiniApp['oaId']);
+                          if (oaId.isNotEmpty && isZaloMiniAppRuntime()) {
+                            final res = await followZaloOfficialAccount(oaId);
+                            if (res.ok) {
+                              await shop.markZaloOaFollowed();
+                              if (context.mounted) {
+                                showAppToast(
+                                  context,
+                                  message: 'Đã quan tâm Zalo OA Konni Mart!',
+                                  icon: Icons.check_circle_rounded,
+                                );
+                              }
+                              return;
+                            }
+                          }
+                          final cleanPhone =
+                              supportPhone.replaceAll(RegExp(r'\s+'), '');
+                          await Clipboard.setData(
+                              ClipboardData(text: cleanPhone));
+                          if (oaId.isNotEmpty) {
+                            openExternalUrl('https://zalo.me/$oaId');
+                          }
+                          if (context.mounted) {
+                            showAppToast(
+                              context,
+                              message: oaId.isNotEmpty
+                                  ? 'Đang mở Zalo OA Konni Mart (đã sao chép Zalo $cleanPhone)'
+                                  : 'Đã sao chép Zalo OA Konni Mart $cleanPhone',
+                              icon: Icons.chat_outlined,
+                              iconColor: const Color(0xff0068ff),
+                            );
+                          }
+                        },
                       ),
                     ],
                   ],
@@ -378,10 +544,13 @@ class OrderReceiptPage extends StatelessWidget {
               final stack = MediaQuery.textScalerOf(context).scale(14) > 21 ||
                   constraints.maxWidth < 310;
               final backBtn = OutlinedButton(
-                onPressed: () => Navigator.of(context).pop(),
+                onPressed: () {
+                  shop.goHomeTab();
+                  Navigator.of(context).popUntil((r) => r.isFirst);
+                },
                 style: OutlinedButton.styleFrom(
                   foregroundColor: charcoal,
-                  side: const BorderSide(color: Color(0xffe0d9dc)),
+                  side: const BorderSide(color: Color(0xffe5e7eb)),
                   minimumSize: const Size(0, 46),
                   shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(10)),
@@ -458,12 +627,12 @@ class OrderReceiptPage extends StatelessWidget {
                   style: const TextStyle(
                       fontSize: 13.5,
                       fontWeight: FontWeight.w600,
-                      color: Color(0xff231c1e))),
+                      color: Color(0xff111827))),
               if (sub.isNotEmpty) ...[
                 const SizedBox(height: 2),
                 Text(sub,
                     style: const TextStyle(
-                        fontSize: 12, color: Color(0xff756b6e))),
+                        fontSize: 12, color: Color(0xff6b7280))),
               ],
             ],
           ),
@@ -474,7 +643,7 @@ class OrderReceiptPage extends StatelessWidget {
               style: const TextStyle(
                   fontSize: 13.5,
                   fontWeight: FontWeight.w700,
-                  color: Color(0xff231c1e))),
+                  color: Color(0xff111827))),
         ],
       ],
     );
@@ -531,9 +700,15 @@ String orderWindow(Json order) {
 }
 
 class OrdersPage extends StatefulWidget {
-  const OrdersPage({super.key, required this.shop, this.browse});
+  const OrdersPage({
+    super.key,
+    required this.shop,
+    this.browse,
+    this.requestedFilter,
+  });
   final Shop shop;
   final VoidCallback? browse;
+  final ValueNotifier<({int seq, OrderGroup group})?>? requestedFilter;
   @override
   State<OrdersPage> createState() => _OrdersPageState();
 }
@@ -543,6 +718,7 @@ class _OrdersPageState extends State<OrdersPage> {
   Future<List<Json>>? _inflight;
   int _generation = 0, _visibleCount = 20;
   String? _owner, _opening;
+  String _memberId = '';
   String latestOrder = '', query = '';
   final search = TextEditingController();
   Timer? _searchTimer;
@@ -550,9 +726,22 @@ class _OrdersPageState extends State<OrdersPage> {
   @override
   void initState() {
     super.initState();
+    filter = widget.requestedFilter?.value?.group ?? OrderGroup.all;
     orders = _request();
     latestOrder = orderId(widget.shop.lastOrder ?? {});
+    _memberId = str(widget.shop.memberCustomer?['id']);
     widget.shop.addListener(_onShopChange);
+    widget.requestedFilter?.addListener(_onFilterRequested);
+  }
+
+  void _onFilterRequested() {
+    final req = widget.requestedFilter?.value;
+    if (!mounted || req == null) return;
+    setState(() {
+      filter = req.group;
+      _visibleCount = 20;
+    });
+    unawaited(_reload());
   }
 
   Future<List<Json>> _request() => _inflight ??= _fetch();
@@ -576,7 +765,10 @@ class _OrdersPageState extends State<OrdersPage> {
 
   void _onShopChange() {
     if (!mounted) return;
-    if (_owner != null && _owner != widget.shop.api.currentSessionFingerprint) {
+    final nextMemberId = str(widget.shop.memberCustomer?['id']);
+    if ((_owner != null && _owner != widget.shop.api.currentSessionFingerprint) ||
+        nextMemberId != _memberId) {
+      _memberId = nextMemberId;
       _generation++;
       _inflight = null;
       setState(() {
@@ -605,6 +797,7 @@ class _OrdersPageState extends State<OrdersPage> {
   @override
   void dispose() {
     _generation++;
+    widget.requestedFilter?.removeListener(_onFilterRequested);
     widget.shop.removeListener(_onShopChange);
     search.dispose();
     _searchTimer?.cancel();
@@ -649,9 +842,88 @@ class _OrdersPageState extends State<OrdersPage> {
       Navigator.of(context).popUntil((r) => r.isFirst);
   }
 
+  bool _matchesOrderQuery(Json order) {
+    if (query.isEmpty) return true;
+    if (orderId(order).toUpperCase().contains(query)) return true;
+    final items = rows(order['lines'] ?? order['items']);
+    for (final item in items) {
+      final name = str(item['name'] ?? item['productName'] ?? item['product_name_snapshot']).toUpperCase();
+      if (name.contains(query)) return true;
+    }
+    return false;
+  }
+
+  Future<void> _openStatusFilterSheet() async {
+    final chosen = await showModalBottomSheet<OrderGroup>(
+      context: context,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (c) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 10, 20, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Center(
+                child: Container(
+                  width: 38,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: const Color(0xffe5e7eb),
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 14),
+              const Text(
+                'Lọc theo trạng thái đơn',
+                style: TextStyle(
+                  fontSize: 17,
+                  fontWeight: FontWeight.w800,
+                  color: Color(0xff111827),
+                ),
+              ),
+              const SizedBox(height: 12),
+              for (final option in OrderGroup.values)
+                ListTile(
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 6),
+                  leading: Icon(
+                    orderGroupIcon(option),
+                    color: filter == option ? brand : const Color(0xff6b7280),
+                  ),
+                  title: Text(
+                    option.label,
+                    style: TextStyle(
+                      fontWeight:
+                          filter == option ? FontWeight.w700 : FontWeight.w500,
+                      color:
+                          filter == option ? brand : const Color(0xff111827),
+                    ),
+                  ),
+                  trailing: filter == option
+                      ? const Icon(Icons.check_circle, color: brand)
+                      : null,
+                  onTap: () => Navigator.pop(c, option),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (chosen != null && mounted) {
+      setState(() {
+        filter = chosen;
+        _visibleCount = 20;
+      });
+    }
+  }
+
   @override
   Widget build(BuildContext context) => ColoredBox(
-      color: const Color(0xfffffcfc),
+      color: Colors.white,
       child: FutureBuilder<List<Json>>(
           future: orders,
           builder: (context, snapshot) {
@@ -662,9 +934,7 @@ class _OrdersPageState extends State<OrdersPage> {
             final all =
                 sameOwner ? (snapshot.data ?? const <Json>[]) : const <Json>[];
             final visible = all
-                .where((o) =>
-                    filter.matches(o) &&
-                    orderId(o).toUpperCase().contains(query))
+                .where((o) => filter.matches(o) && _matchesOrderQuery(o))
                 .toList();
             final failed = snapshot.hasError && !loading;
             return Column(children: [
@@ -675,71 +945,179 @@ class _OrdersPageState extends State<OrdersPage> {
                   child: Row(children: [
                     for (final option in OrderGroup.values)
                       Padding(
-                          padding: const EdgeInsets.only(right: 8),
-                          child: ChoiceChip(
-                              label: Text(option.label),
-                              labelStyle: TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: filter == option
-                                      ? FontWeight.w600
-                                      : FontWeight.w400,
-                                  color: filter == option ? brand : inkMuted),
-                              selected: filter == option,
-                              showCheckmark: false,
-                              selectedColor: blush,
-                              backgroundColor: Colors.white,
-                              side: BorderSide(
+                        padding: const EdgeInsets.only(right: 8),
+                        child: Material(
+                          color: Colors.transparent,
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(14),
+                            onTap: () => setState(() {
+                              filter = option;
+                              _visibleCount = 20;
+                            }),
+                            child: AnimatedContainer(
+                              duration: const Duration(milliseconds: 160),
+                              constraints: const BoxConstraints(minWidth: 74),
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 10, vertical: 10),
+                              decoration: BoxDecoration(
+                                gradient: filter == option
+                                    ? const LinearGradient(
+                                        colors: [
+                                          KonniColors.brand,
+                                          KonniColors.brandPressed,
+                                        ],
+                                        begin: Alignment.topLeft,
+                                        end: Alignment.bottomRight,
+                                      )
+                                    : null,
+                                color: filter == option ? null : Colors.white,
+                                borderRadius: BorderRadius.circular(14),
+                                border: Border.all(
                                   color: filter == option
                                       ? Colors.transparent
-                                      : const Color(0xfff3e7ea)),
-                              shape: const StadiumBorder(),
-                              padding: const EdgeInsets.symmetric(
-                                  horizontal: 10, vertical: 7),
-                              onSelected: (_) => setState(() {
-                                    filter = option;
-                                    _visibleCount = 20;
-                                  })))
+                                      : const Color(0xfffef3f2),
+                                ),
+                                boxShadow: filter == option
+                                    ? const [
+                                        BoxShadow(
+                                          color: Color(0x29d92d20),
+                                          blurRadius: 10,
+                                          offset: Offset(0, 4),
+                                        ),
+                                      ]
+                                    : const [
+                                        BoxShadow(
+                                          color: Color(0x0ad92d20),
+                                          blurRadius: 6,
+                                          offset: Offset(0, 2),
+                                        ),
+                                      ],
+                              ),
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    orderGroupIcon(option),
+                                    size: 20,
+                                    color: filter == option
+                                        ? Colors.white
+                                        : const Color(0xff111827),
+                                  ),
+                                  const SizedBox(height: 5),
+                                  Text(
+                                    option.label,
+                                    style: TextStyle(
+                                      fontSize: 11.5,
+                                      fontWeight: filter == option
+                                          ? FontWeight.w700
+                                          : FontWeight.w600,
+                                      color: filter == option
+                                          ? Colors.white
+                                          : const Color(0xff111827),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
                   ])),
               Padding(
                   padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
-                  child: TextField(
-                      controller: search,
-                      onChanged: (v) {
-                        _searchTimer?.cancel();
-                        _searchTimer =
-                            Timer(const Duration(milliseconds: 180), () {
-                          if (mounted)
-                            setState(() {
-                              query = v.trim().toUpperCase();
-                              _visibleCount = 20;
-                            });
-                        });
-                      },
-                      decoration: InputDecoration(
-                          hintText: 'Tìm mã đơn hàng',
-                          hintStyle:
-                              const TextStyle(fontSize: 13, color: inkMuted),
-                          prefixIconConstraints:
-                              const BoxConstraints(minWidth: 36, minHeight: 34),
-                          prefixIcon: const Icon(Icons.search_rounded,
-                              size: 20, color: inkMuted),
-                          suffixIcon: search.text.isEmpty
-                              ? null
-                              : IconButton(
-                                  tooltip: 'Xóa tìm kiếm',
-                                  onPressed: _clear,
-                                  icon: const Icon(Icons.close, size: 18)),
-                          filled: true,
-                          fillColor: Colors.white,
-                          isDense: true,
-                          contentPadding: const EdgeInsets.symmetric(
-                              vertical: 12, horizontal: 12),
-                          enabledBorder: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(12),
-                              borderSide:
-                                  const BorderSide(color: sakuraBorder)),
-                          border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(12))))),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(16),
+                            boxShadow: const [
+                              BoxShadow(
+                                color: Color(0x0dd92d20),
+                                blurRadius: 10,
+                                offset: Offset(0, 3),
+                              ),
+                            ],
+                          ),
+                          child: TextField(
+                              controller: search,
+                              onChanged: (v) {
+                                _searchTimer?.cancel();
+                                _searchTimer = Timer(
+                                    const Duration(milliseconds: 180), () {
+                                  if (mounted)
+                                    setState(() {
+                                      query = v.trim().toUpperCase();
+                                      _visibleCount = 20;
+                                    });
+                                });
+                              },
+                              decoration: InputDecoration(
+                                  hintText: 'Tìm mã đơn hàng, sản phẩm...',
+                                  hintStyle: const TextStyle(
+                                      fontSize: 13, color: Color(0xff6b7280)),
+                                  prefixIconConstraints: const BoxConstraints(
+                                      minWidth: 40, minHeight: 34),
+                                  prefixIcon: const Icon(Icons.search_rounded,
+                                      size: 20, color: Color(0xff111827)),
+                                  suffixIcon: search.text.isEmpty
+                                      ? null
+                                      : IconButton(
+                                          tooltip: 'Xóa tìm kiếm',
+                                          onPressed: _clear,
+                                          icon: const Icon(Icons.close,
+                                              size: 18)),
+                                  filled: true,
+                                  fillColor: Colors.white,
+                                  isDense: true,
+                                  contentPadding: const EdgeInsets.symmetric(
+                                      vertical: 13, horizontal: 14),
+                                  enabledBorder: OutlineInputBorder(
+                                      borderRadius: BorderRadius.circular(16),
+                                      borderSide: const BorderSide(
+                                          color: Color(0xfffef3f2))),
+                                  focusedBorder: OutlineInputBorder(
+                                      borderRadius: BorderRadius.circular(16),
+                                      borderSide: const BorderSide(
+                                          color: brand, width: 1.2)),
+                                  border: OutlineInputBorder(
+                                      borderRadius:
+                                          BorderRadius.circular(16)))),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Tooltip(
+                        message: 'Lọc trạng thái đơn hàng',
+                        child: Material(
+                          color: Colors.transparent,
+                          child: InkWell(
+                            onTap: _openStatusFilterSheet,
+                            borderRadius: BorderRadius.circular(14),
+                            child: Container(
+                              width: 46,
+                              height: 46,
+                              decoration: BoxDecoration(
+                                color: KonniColors.brand,
+                                borderRadius: BorderRadius.circular(14),
+                                boxShadow: const [
+                                  BoxShadow(
+                                    color: Color(0x29d92d20),
+                                    blurRadius: 10,
+                                    offset: Offset(0, 4),
+                                  ),
+                                ],
+                              ),
+                              child: const Icon(
+                                Icons.filter_alt_outlined,
+                                color: Colors.white,
+                                size: 22,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  )),
               Expanded(
                   child: RefreshIndicator(
                       onRefresh: _reload,
@@ -802,7 +1180,6 @@ class _OrdersPageState extends State<OrdersPage> {
                                         setState(() => _visibleCount += 20),
                                     child: const Text('Xem thêm đơn')),
                             ],
-                            OrderSupportFooter(shop: widget.shop),
                           ]))),
             ]);
           }));
@@ -988,31 +1365,34 @@ class _OrderDetailPageState extends State<OrderDetailPage>
     }
   }
 
-  Future<String?> _ask(String title, String label, {int minLength = 2}) async {
-    var value = '';
-    return showDialog<String>(
+  Future<String?> _ask(String title, String label, {int minLength = 2}) =>
+      showModalBottomSheet<String>(
         context: context,
-        builder: (context) => StatefulBuilder(
-              builder: (context, update) => AlertDialog(
-                title: Text(title),
-                content: TextField(
-                    maxLines: 3,
-                    maxLength: 500,
-                    decoration: InputDecoration(labelText: label),
-                    onChanged: (text) => update(() => value = text.trim())),
-                actions: [
-                  TextButton(
-                      onPressed: () => Navigator.pop(context),
-                      child: const Text('Quay lại')),
-                  FilledButton(
-                      onPressed: value.length < minLength
-                          ? null
-                          : () => Navigator.pop(context, value),
-                      child: const Text('Gửi yêu cầu')),
-                ],
-              ),
-            ));
-  }
+        isScrollControlled: true,
+        backgroundColor: Colors.white,
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+        ),
+        builder: (_) => _OrderReasonSheet(
+          orderId: widget.id,
+          title: title,
+          label: label,
+          minLength: minLength,
+        ),
+      );
+
+  Future<Json?> _showSupportSheet() => showModalBottomSheet<Json>(
+        context: context,
+        isScrollControlled: true,
+        backgroundColor: Colors.white,
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+        ),
+        builder: (_) => _OrderSupportSheet(
+          orderId: widget.id,
+          supportPhone: widget.shop.catalog?.supportPhone ?? '0906 50 01 04',
+        ),
+      );
 
   Future<void> _post(String endpoint, Json payload) => _act(() async {
         try {
@@ -1213,50 +1593,24 @@ class _OrderDetailPageState extends State<OrderDetailPage>
   }
 
   Future<void> _review(Json line) async {
-    var rating = 5;
-    var comment = '';
+    final variantLabel = str(
+      line['variantLabel'] ?? line['variant_label'] ?? line['unit'],
+    ).trim();
     final body = await showDialog<Json>(
-        context: context,
-        builder: (context) => StatefulBuilder(
-              builder: (context, update) => AlertDialog(
-                title: Text('Đánh giá ${_lineName(line)}'),
-                content: Column(mainAxisSize: MainAxisSize.min, children: [
-                  DropdownButton<int>(
-                      value: rating,
-                      onChanged: (value) => update(() => rating = value ?? 5),
-                      items: [
-                        for (var star = 1; star <= 5; star++)
-                          DropdownMenuItem(
-                              value: star, child: Text('$star sao'))
-                      ]),
-                  TextField(
-                      maxLines: 3,
-                      maxLength: 500,
-                      decoration: const InputDecoration(labelText: 'Nhận xét'),
-                      onChanged: (value) =>
-                          update(() => comment = value.trim())),
-                ]),
-                actions: [
-                  TextButton(
-                      onPressed: () => Navigator.pop(context),
-                      child: const Text('Đóng')),
-                  FilledButton(
-                      onPressed: comment.isEmpty
-                          ? null
-                          : () => Navigator.pop(context, {
-                                'productId': line['productId'],
-                                'rating': rating,
-                                'comment': comment,
-                              }),
-                      child: const Text('Gửi đánh giá')),
-                ],
-              ),
-            ));
+      context: context,
+      builder: (_) => _ReviewProductDialog(
+        productId: line['productId'],
+        productName: _lineName(line),
+        variantLabel: variantLabel,
+      ),
+    );
     if (body == null || !mounted) return;
     await _post('reviews', body);
-    if (mounted && error == null)
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('Đã gửi đánh giá.')));
+    if (mounted && error == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Đã gửi đánh giá. Chờ cửa hàng duyệt hiển thị.')),
+      );
+    }
   }
 
   @override
@@ -1286,10 +1640,10 @@ class _OrderDetailPageState extends State<OrderDetailPage>
             .contains(proposal['status']));
     final tickets = rows(support?['tickets']);
     final returns = rows(support?['returns']);
-    const bgBand = Color(0xfff4f2f3);
-    const hairline = Color(0xffece7e9);
-    const charcoal = Color(0xff231c1e);
-    const subText = Color(0xff756b6e);
+    const bgBand = Color(0xfff4f5f7);
+    const hairline = Color(0xffe5e7eb);
+    const charcoal = Color(0xff111827);
+    const subText = Color(0xff6b7280);
     final supportPhone = widget.shop.catalog?.supportPhone ?? '0906 50 01 04';
 
     return Scaffold(
@@ -1319,7 +1673,7 @@ class _OrderDetailPageState extends State<OrderDetailPage>
                       value: 0.5,
                       minHeight: 2,
                       color: brand,
-                      backgroundColor: blush),
+                      backgroundColor: sakuraBorder),
                 if (error != null) ...[
                   Container(
                     color: Colors.white,
@@ -1597,20 +1951,14 @@ class _OrderDetailPageState extends State<OrderDetailPage>
                         onPressed: busy
                             ? null
                             : () async {
-                                final message = await _ask(
-                                    'Liên hệ hỗ trợ', 'Nội dung cần hỗ trợ',
-                                    minLength: 5);
-                                if (message != null && mounted) {
-                                  await _post('tickets', {
-                                    'category': 'other',
-                                    'subject': 'Hỗ trợ đơn ${widget.id}',
-                                    'description': message,
-                                  });
+                                final payload = await _showSupportSheet();
+                                if (payload != null && mounted) {
+                                  await _post('tickets', payload);
                                 }
                               },
                         style: OutlinedButton.styleFrom(
                           foregroundColor: charcoal,
-                          side: const BorderSide(color: Color(0xffe0d9dc)),
+                          side: const BorderSide(color: Color(0xffe5e7eb)),
                           minimumSize: const Size(0, 42),
                           padding: const EdgeInsets.symmetric(horizontal: 14),
                           shape: RoundedRectangleBorder(
@@ -1625,7 +1973,7 @@ class _OrderDetailPageState extends State<OrderDetailPage>
                           onPressed: busy ? null : _cancelOrder,
                           style: OutlinedButton.styleFrom(
                             foregroundColor: charcoal,
-                            side: const BorderSide(color: Color(0xffe0d9dc)),
+                            side: const BorderSide(color: Color(0xffe5e7eb)),
                             minimumSize: const Size(0, 42),
                             padding: const EdgeInsets.symmetric(horizontal: 14),
                             shape: RoundedRectangleBorder(
@@ -1659,13 +2007,13 @@ class _OrderDetailPageState extends State<OrderDetailPage>
                           elevation: 0,
                           backgroundColor: (done || orderState == 'cancelled')
                               ? brand
-                              : const Color(0xfffff2f5),
+                              : const Color(0xfffef3f2),
                           foregroundColor: (done || orderState == 'cancelled')
                               ? Colors.white
                               : brand,
                           side: (done || orderState == 'cancelled')
                               ? BorderSide.none
-                              : const BorderSide(color: Color(0xfff0ccd5)),
+                              : const BorderSide(color: Color(0xffe5e7eb)),
                           minimumSize: const Size(0, 42),
                           padding: const EdgeInsets.symmetric(horizontal: 16),
                           shape: RoundedRectangleBorder(
@@ -1727,13 +2075,13 @@ class _OrderDetailPageState extends State<OrderDetailPage>
                 style: const TextStyle(
                     fontSize: 14,
                     fontWeight: FontWeight.w600,
-                    color: Color(0xff231c1e)),
+                    color: Color(0xff111827)),
               ),
               if (subtitle.isNotEmpty) ...[
                 const SizedBox(height: 3),
                 Text(subtitle,
                     style: const TextStyle(
-                        fontSize: 12.5, color: Color(0xff756b6e))),
+                        fontSize: 12.5, color: Color(0xff6b7280))),
               ],
             ]),
           ),
@@ -1744,7 +2092,7 @@ class _OrderDetailPageState extends State<OrderDetailPage>
               style: const TextStyle(
                   fontSize: 14,
                   fontWeight: FontWeight.w700,
-                  color: Color(0xff231c1e)),
+                  color: Color(0xff111827)),
             ),
           ],
         ]),
@@ -1811,7 +2159,7 @@ class _OrderDetailPageState extends State<OrderDetailPage>
                 style: const TextStyle(
                     fontSize: 12.5,
                     fontWeight: FontWeight.w600,
-                    color: Color(0xff756b6e)),
+                    color: Color(0xff6b7280)),
               ),
             ),
             InkWell(
@@ -1823,13 +2171,13 @@ class _OrderDetailPageState extends State<OrderDetailPage>
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Icon(Icons.copy_outlined,
-                        size: 14, color: Color(0xff756b6e)),
+                        size: 14, color: Color(0xff6b7280)),
                     SizedBox(width: 4),
                     Text('Sao chép',
                         style: TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.w600,
-                            color: Color(0xff756b6e))),
+                            color: Color(0xff6b7280))),
                   ],
                 ),
               ),
@@ -1842,7 +2190,7 @@ class _OrderDetailPageState extends State<OrderDetailPage>
               fontSize: 19,
               fontWeight: FontWeight.w700,
               letterSpacing: -0.2,
-              color: Color(0xff231c1e),
+              color: Color(0xff111827),
             ),
           ),
           const SizedBox(height: 3),
@@ -1851,7 +2199,7 @@ class _OrderDetailPageState extends State<OrderDetailPage>
               pickup ? 'Nhận tại quầy' : 'Giao tận nơi',
               if (orderWindow(data).isNotEmpty) orderWindow(data),
             ].join(' · '),
-            style: const TextStyle(fontSize: 13, color: Color(0xff756b6e)),
+            style: const TextStyle(fontSize: 13, color: Color(0xff6b7280)),
           ),
           if (status == 'cancel_requested')
             const Padding(
@@ -1871,9 +2219,9 @@ class _OrderDetailPageState extends State<OrderDetailPage>
             Container(
               padding: const EdgeInsets.fromLTRB(12, 12, 12, 10),
               decoration: BoxDecoration(
-                color: const Color(0xfffaf8f9),
+                color: const Color(0xfff4f5f7),
                 borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: const Color(0xffece7e9)),
+                border: Border.all(color: const Color(0xffe5e7eb)),
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1893,7 +2241,7 @@ class _OrderDetailPageState extends State<OrderDetailPage>
                                     ? (i == 3 && activeStep == 3
                                         ? const Color(0xff16794f)
                                         : brand)
-                                    : const Color(0xffe5dfe1),
+                                    : const Color(0xffe5e7eb),
                               ),
                               child: Icon(
                                 i < activeStep || (i == 3 && activeStep == 3)
@@ -1904,7 +2252,7 @@ class _OrderDetailPageState extends State<OrderDetailPage>
                                     : 7,
                                 color: i <= activeStep
                                     ? Colors.white
-                                    : const Color(0xffb5abae),
+                                    : const Color(0xff9ca3af),
                               ),
                             ),
                             if (i < stepLabels.length - 1)
@@ -1913,7 +2261,7 @@ class _OrderDetailPageState extends State<OrderDetailPage>
                                 height: 18,
                                 color: i < activeStep
                                     ? brand
-                                    : const Color(0xffe5dfe1),
+                                    : const Color(0xffe5e7eb),
                               ),
                           ],
                         ),
@@ -1929,8 +2277,8 @@ class _OrderDetailPageState extends State<OrderDetailPage>
                                     ? FontWeight.w700
                                     : FontWeight.w500,
                                 color: i <= activeStep
-                                    ? const Color(0xff231c1e)
-                                    : const Color(0xff8e8386),
+                                    ? const Color(0xff111827)
+                                    : const Color(0xff6b7280),
                               ),
                             ),
                           ),
@@ -1940,7 +2288,7 @@ class _OrderDetailPageState extends State<OrderDetailPage>
                             padding: const EdgeInsets.symmetric(
                                 horizontal: 7, vertical: 2),
                             decoration: BoxDecoration(
-                              color: const Color(0xfffff0f3),
+                              color: const Color(0xfffef3f2),
                               borderRadius: BorderRadius.circular(99),
                             ),
                             child: Text(
@@ -1954,7 +2302,29 @@ class _OrderDetailPageState extends State<OrderDetailPage>
                           ),
                       ],
                     ),
-                  const Divider(height: 14, color: Color(0xffece7e9)),
+                  const Divider(height: 14, color: Color(0xffe5e7eb)),
+                  const SizedBox(height: 10),
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton.icon(
+                      onPressed: () =>
+                          openShopChat(context, widget.shop, order: data),
+                      icon: const Icon(Icons.support_agent_rounded, size: 17),
+                      label: const Text(
+                        'Chat với shop về đơn này',
+                        style: TextStyle(
+                            fontSize: 12.5, fontWeight: FontWeight.w700),
+                      ),
+                      style: FilledButton.styleFrom(
+                        backgroundColor: brand,
+                        foregroundColor: Colors.white,
+                        minimumSize: const Size(double.infinity, 38),
+                        shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(10)),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
                   Row(
                     children: [
                       Expanded(
@@ -1972,8 +2342,8 @@ class _OrderDetailPageState extends State<OrderDetailPage>
                           label: const Text('Gọi cửa hàng',
                               style: TextStyle(fontSize: 12)),
                           style: OutlinedButton.styleFrom(
-                            foregroundColor: const Color(0xff231c1e),
-                            side: const BorderSide(color: Color(0xffe4dde0)),
+                            foregroundColor: const Color(0xff111827),
+                            side: const BorderSide(color: Color(0xffe5e7eb)),
                             minimumSize: const Size(0, 34),
                             padding: const EdgeInsets.symmetric(horizontal: 8),
                             shape: RoundedRectangleBorder(
@@ -1986,7 +2356,7 @@ class _OrderDetailPageState extends State<OrderDetailPage>
                         child: OutlinedButton.icon(
                           onPressed: () {
                             final msg =
-                                'Chào Konni Mart Cam Ranh, mình cần hỗ trợ đơn ${widget.id}';
+                                'Chào Konni Mart, mình cần hỗ trợ đơn ${widget.id}';
                             Clipboard.setData(ClipboardData(text: msg));
                             showAppToast(
                               context,
@@ -2001,7 +2371,7 @@ class _OrderDetailPageState extends State<OrderDetailPage>
                               style: TextStyle(fontSize: 12)),
                           style: OutlinedButton.styleFrom(
                             foregroundColor: brand,
-                            side: const BorderSide(color: Color(0xfff1c5cf)),
+                            side: const BorderSide(color: Color(0xffe5e7eb)),
                             minimumSize: const Size(0, 34),
                             padding: const EdgeInsets.symmetric(horizontal: 8),
                             shape: RoundedRectangleBorder(
@@ -2040,10 +2410,22 @@ class _OrderDetailPageState extends State<OrderDetailPage>
               onCheckPaid: _reload,
             ),
           ],
+          if (paymentMethod == 'zalopay' &&
+              paymentStatus != 'paid' &&
+              status != 'cancelled' &&
+              payableAmount > 0) ...[
+            const SizedBox(height: 12),
+            _ZaloPayPaymentCard(
+              orderId: widget.id,
+              amount: payableAmount,
+              shop: widget.shop,
+              onCheckPaid: _reload,
+            ),
+          ],
           if (shipment != null &&
               (str(shipment['carrier']).isNotEmpty ||
                   str(shipment['trackingCode']).isNotEmpty)) ...[
-            const Divider(height: 20, color: Color(0xffece7e9)),
+            const Divider(height: 20, color: Color(0xffe5e7eb)),
             if (str(shipment['carrier']).isNotEmpty)
               Text(str(shipment['carrier']),
                   style: const TextStyle(
@@ -2053,7 +2435,7 @@ class _OrderDetailPageState extends State<OrderDetailPage>
                 Expanded(
                     child: Text('Mã vận đơn · ${shipment['trackingCode']}',
                         style: const TextStyle(
-                            fontSize: 13, color: Color(0xff756b6e)))),
+                            fontSize: 13, color: Color(0xff6b7280)))),
                 IconButton(
                     tooltip: 'Sao chép mã vận đơn',
                     icon: const Icon(Icons.copy_outlined, size: 18),
@@ -2068,20 +2450,20 @@ class _OrderDetailPageState extends State<OrderDetailPage>
                     }),
               ]),
           ],
-          const Divider(height: 18, color: Color(0xffece7e9)),
+          const Divider(height: 18, color: Color(0xffe5e7eb)),
           ExpansionTile(
             shape: const Border(),
             title: const Text('Lịch sử xử lý',
                 style: TextStyle(
                     fontSize: 13.5,
                     fontWeight: FontWeight.w600,
-                    color: Color(0xff231c1e))),
+                    color: Color(0xff111827))),
             tilePadding: EdgeInsets.zero,
             childrenPadding: const EdgeInsets.only(bottom: 10),
             children: [
               if (status != 'cancelled') OrderTrackingTimeline(order: data),
               if (events.isNotEmpty) ...[
-                const Divider(height: 16, color: Color(0xffece7e9)),
+                const Divider(height: 16, color: Color(0xffe5e7eb)),
                 for (final event in events.reversed)
                   ListTile(
                     dense: true,
@@ -2103,7 +2485,7 @@ class _OrderDetailPageState extends State<OrderDetailPage>
                           str(event['reason']),
                       ].join(' · '),
                       style: const TextStyle(
-                          fontSize: 12, color: Color(0xff756b6e)),
+                          fontSize: 12, color: Color(0xff6b7280)),
                     ),
                   ),
               ],
@@ -2228,7 +2610,7 @@ class _VietQrPaymentCard extends StatelessWidget {
         ? str(qrCfg['accountName'] ??
             catalogQr['accountName'] ??
             cmsQr['accountName'])
-        : 'KONNI MART CAM RANH';
+        : 'KONNI MART';
     final prefix = str(catalogQr['transferPrefix']).isNotEmpty
         ? str(catalogQr['transferPrefix'])
         : 'KONNI';
@@ -2251,9 +2633,9 @@ class _VietQrPaymentCard extends StatelessWidget {
         child: Container(
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
-            color: const Color(0xfffaf8f9),
+            color: const Color(0xfff4f5f7),
             borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: const Color(0xffece7e9)),
+            border: Border.all(color: const Color(0xffe5e7eb)),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -2268,7 +2650,7 @@ class _VietQrPaymentCard extends StatelessWidget {
                       style: TextStyle(
                         fontSize: 14.5,
                         fontWeight: FontWeight.w700,
-                        color: Color(0xff231c1e),
+                        color: Color(0xff111827),
                       ),
                     ),
                   ),
@@ -2291,7 +2673,7 @@ class _VietQrPaymentCard extends StatelessWidget {
                   decoration: BoxDecoration(
                     color: Colors.white,
                     borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: const Color(0xffe6dfe1)),
+                    border: Border.all(color: const Color(0xffe5e7eb)),
                   ),
                   child: ProductImage(src: qrUrl, fit: BoxFit.contain),
                 ),
@@ -2303,14 +2685,14 @@ class _VietQrPaymentCard extends StatelessWidget {
                 style: const TextStyle(
                   fontSize: 12.5,
                   fontWeight: FontWeight.w700,
-                  color: Color(0xff231c1e),
+                  color: Color(0xff111827),
                 ),
               ),
               const SizedBox(height: 2),
               Text(
                 'Chủ TK: $accountName · STK: $accountNo',
                 textAlign: TextAlign.center,
-                style: const TextStyle(fontSize: 11.5, color: Color(0xff756b6e)),
+                style: const TextStyle(fontSize: 11.5, color: Color(0xff6b7280)),
               ),
               const SizedBox(height: 12),
               Row(
@@ -2355,8 +2737,8 @@ class _VietQrPaymentCard extends StatelessWidget {
                       label: const Text('Lưu mã QR',
                           style: TextStyle(fontSize: 12)),
                       style: OutlinedButton.styleFrom(
-                        foregroundColor: const Color(0xff231c1e),
-                        side: const BorderSide(color: Color(0xffe4dde0)),
+                        foregroundColor: const Color(0xff111827),
+                        side: const BorderSide(color: Color(0xffe5e7eb)),
                         minimumSize: const Size(0, 36),
                         padding: const EdgeInsets.symmetric(horizontal: 8),
                         shape: RoundedRectangleBorder(
@@ -2496,7 +2878,7 @@ class _MoMoPaymentCardState extends State<_MoMoPaymentCard> {
         child: Container(
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
-            color: const Color(0xfffdf5f9),
+            color: const Color(0xfffef3f2),
             borderRadius: BorderRadius.circular(12),
             border: Border.all(color: const Color(0xfff1cde0)),
           ),
@@ -2528,7 +2910,7 @@ class _MoMoPaymentCardState extends State<_MoMoPaymentCard> {
                       style: TextStyle(
                         fontSize: 14.5,
                         fontWeight: FontWeight.w700,
-                        color: Color(0xff231c1e),
+                        color: Color(0xff111827),
                       ),
                     ),
                   ),
@@ -2555,21 +2937,21 @@ class _MoMoPaymentCardState extends State<_MoMoPaymentCard> {
                   style: const TextStyle(
                     fontSize: 12.5,
                     fontWeight: FontWeight.w700,
-                    color: Color(0xff231c1e),
+                    color: Color(0xff111827),
                   ),
                 ),
                 const SizedBox(height: 3),
                 Text(
                   mode == 'momo_api'
                       ? 'Bấm nút bên dưới để sao chép liên kết thanh toán MoMo (tự xác nhận IPN).'
-                      : 'SĐT Ví MoMo: $momoPhone · KONNI MART CAM RANH',
-                  style: const TextStyle(fontSize: 12, color: Color(0xff756b6e)),
+                      : 'SĐT Ví MoMo: $momoPhone · KONNI MART',
+                  style: const TextStyle(fontSize: 12, color: Color(0xff6b7280)),
                 ),
                 if (_error != null) ...[
                   const SizedBox(height: 4),
                   Text(_error!,
                       style: const TextStyle(
-                          fontSize: 11.5, color: Color(0xff756b6e))),
+                          fontSize: 11.5, color: Color(0xff6b7280))),
                 ],
                 const SizedBox(height: 12),
                 Row(
@@ -2662,7 +3044,253 @@ class _MoMoPaymentCardState extends State<_MoMoPaymentCard> {
   }
 }
 
-/// Shopee-style dedicated full-screen payment page for SePay VietQR & MoMo.
+/// ZaloPay Payment Card (calls POST /orders/:id/zalopay-create for real OpenAPI v2 or quick-transfer).
+class _ZaloPayPaymentCard extends StatefulWidget {
+  const _ZaloPayPaymentCard({
+    required this.orderId,
+    required this.amount,
+    required this.shop,
+    this.onCheckPaid,
+  });
+
+  final String orderId;
+  final int amount;
+  final Shop shop;
+  final Future<void> Function()? onCheckPaid;
+
+  @override
+  State<_ZaloPayPaymentCard> createState() => _ZaloPayPaymentCardState();
+}
+
+class _ZaloPayPaymentCardState extends State<_ZaloPayPaymentCard> {
+  static const _zlpBlue = Color(0xff0068ff);
+  Json? _session;
+  bool _loading = true;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_createSession());
+  }
+
+  Future<void> _createSession() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final res = await widget.shop.api.createZaloPaySession(widget.orderId);
+      if (mounted) {
+        setState(() {
+          _session = res;
+          _loading = false;
+        });
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _error = 'Đang dùng thông tin chuyển nhanh ZaloPay.';
+          _loading = false;
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = _session ?? const <String, dynamic>{};
+    final mode = str(s['mode']);
+    final orderUrl = str(s['orderUrl']);
+    final catalogZlpPhone =
+        str(widget.shop.catalog?.paymentConfig['zalopayPhone']);
+    final zlpPhone = str(s['zalopayPhone']).isNotEmpty
+        ? str(s['zalopayPhone'])
+        : catalogZlpPhone.isNotEmpty
+            ? catalogZlpPhone
+            : '0906500104';
+    final transferContent = str(s['transferContent']).isNotEmpty
+        ? str(s['transferContent'])
+        : 'KONNI${widget.orderId.replaceAll(RegExp(r'[^A-Za-z0-9]'), '').toUpperCase()}';
+
+    return Material(
+      color: Colors.white,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+        child: Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: const Color(0xfff0f6ff),
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: const Color(0xffbfdbfe)),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    width: 22,
+                    height: 22,
+                    decoration: BoxDecoration(
+                      color: _zlpBlue,
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    alignment: Alignment.center,
+                    child: const Text(
+                      'Z',
+                      style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w800),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  const Expanded(
+                    child: Text(
+                      'Thanh toán qua Ví ZaloPay',
+                      style: TextStyle(
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w700,
+                        color: Color(0xff111827),
+                      ),
+                    ),
+                  ),
+                  Text(
+                    mode == 'zalopay_api' ? 'Cổng ZaloPay' : 'Chuyển nhanh',
+                    style: const TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      color: _zlpBlue,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              if (_loading)
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 12),
+                  child: LinearProgressIndicator(
+                      minHeight: 2, color: _zlpBlue),
+                )
+              else ...[
+                Text(
+                  'Số tiền: ${vnd(widget.amount)} · Nội dung: $transferContent',
+                  style: const TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                    color: Color(0xff111827),
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  mode == 'zalopay_api'
+                      ? 'Bấm nút bên dưới để mở cổng thanh toán ZaloPay (tự động xác nhận).'
+                      : 'SĐT Ví ZaloPay: $zlpPhone · KONNI MART',
+                  style: const TextStyle(fontSize: 12, color: Color(0xff6b7280)),
+                ),
+                if (_error != null) ...[
+                  const SizedBox(height: 4),
+                  Text(_error!,
+                      style: const TextStyle(
+                          fontSize: 11.5, color: Color(0xff6b7280))),
+                ],
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: () {
+                          Clipboard.setData(
+                              ClipboardData(text: transferContent));
+                          showAppToast(
+                            context,
+                            message: 'Đã sao chép nội dung $transferContent',
+                            icon: Icons.copy_rounded,
+                          );
+                        },
+                        icon: const Icon(Icons.copy_rounded, size: 15),
+                        label: const Text('Copy nội dung',
+                            style: TextStyle(fontSize: 12)),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: _zlpBlue,
+                          side: const BorderSide(color: Color(0xff93c5fd)),
+                          minimumSize: const Size(0, 36),
+                          shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(8)),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: FilledButton.icon(
+                        onPressed: () {
+                          if (orderUrl.isNotEmpty) {
+                            openExternalUrl(orderUrl);
+                          }
+                          final target =
+                              orderUrl.isNotEmpty ? orderUrl : zlpPhone;
+                          Clipboard.setData(ClipboardData(text: target));
+                          showAppToast(
+                            context,
+                            message: mode == 'zalopay_api'
+                                ? 'Đang mở cổng ZaloPay (đã sao chép link dự phòng)'
+                                : 'Đã sao chép SĐT ZaloPay $zlpPhone — mở ZaloPay để chuyển',
+                            icon: Icons.account_balance_wallet_outlined,
+                            iconColor: _zlpBlue,
+                          );
+                        },
+                        icon: const Icon(
+                            Icons.account_balance_wallet_outlined,
+                            size: 15),
+                        label: const Text('Mở ZaloPay',
+                            style: TextStyle(fontSize: 12)),
+                        style: FilledButton.styleFrom(
+                          backgroundColor: _zlpBlue,
+                          foregroundColor: Colors.white,
+                          elevation: 0,
+                          minimumSize: const Size(0, 36),
+                          shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(8)),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                if (widget.onCheckPaid != null) ...[
+                  const SizedBox(height: 6),
+                  TextButton.icon(
+                    onPressed: () async {
+                      await widget.onCheckPaid!();
+                      if (context.mounted) {
+                        showAppToast(
+                          context,
+                          message:
+                              'Đã kiểm tra trạng thái thanh toán ZaloPay đơn ${widget.orderId}',
+                          icon: Icons.refresh_rounded,
+                        );
+                      }
+                    },
+                    icon: const Icon(Icons.refresh_rounded, size: 16),
+                    label:
+                        const Text('Tôi đã thanh toán ZaloPay — Kiểm tra ngay'),
+                    style: TextButton.styleFrom(
+                      foregroundColor: _zlpBlue,
+                      textStyle: const TextStyle(
+                          fontSize: 12.5, fontWeight: FontWeight.w700),
+                    ),
+                  ),
+                ],
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Shopee-style dedicated full-screen payment page for SePay VietQR, MoMo & ZaloPay.
 /// Auto-polls order payment status every 4 seconds and transitions to OrderReceiptPage on paid.
 class OrderPaymentPage extends StatefulWidget {
   const OrderPaymentPage({
@@ -2688,6 +3316,7 @@ class _OrderPaymentPageState extends State<OrderPaymentPage> {
   String get _id => orderId(_order);
   String get _method => str(_order['paymentMethod']).toLowerCase();
   bool get _isMoMo => _method == 'momo';
+  bool get _isZaloPay => _method == 'zalopay';
   int get _amount {
     final agreed = object(object(_order['amounts'])['agreed'])['payableVnd'];
     return agreed is num ? agreed.toInt() : orderAmount(_order);
@@ -2782,7 +3411,7 @@ class _OrderPaymentPageState extends State<OrderPaymentPage> {
         : '0099999999678';
     final accountName = str(catalogQr['accountName']).isNotEmpty
         ? str(catalogQr['accountName'])
-        : 'KONNI MART CAM RANH';
+        : 'KONNI MART';
     final prefix = str(catalogQr['transferPrefix']).isNotEmpty
         ? str(catalogQr['transferPrefix'])
         : 'KONNI';
@@ -2797,20 +3426,24 @@ class _OrderPaymentPageState extends State<OrderPaymentPage> {
         '&template=compact';
 
     return Scaffold(
-      backgroundColor: const Color(0xfff4f2f3),
+      backgroundColor: const Color(0xfff4f5f7),
       appBar: AppBar(
         backgroundColor: Colors.white,
         surfaceTintColor: Colors.transparent,
         title: Text(
-          _isMoMo ? 'Thanh toán Ví MoMo' : 'Thanh toán chuyển khoản',
+          _isZaloPay
+              ? 'Thanh toán Ví ZaloPay'
+              : _isMoMo
+                  ? 'Thanh toán Ví MoMo'
+                  : 'Thanh toán chuyển khoản',
           style: const TextStyle(
               fontSize: 16.5,
               fontWeight: FontWeight.w700,
-              color: Color(0xff231c1e)),
+              color: Color(0xff111827)),
         ),
         bottom: const PreferredSize(
           preferredSize: Size.fromHeight(1),
-          child: Divider(height: 1, color: Color(0xffece7e9)),
+          child: Divider(height: 1, color: Color(0xffe5e7eb)),
         ),
       ),
       body: Center(
@@ -2821,7 +3454,7 @@ class _OrderPaymentPageState extends State<OrderPaymentPage> {
             children: [
               // Top countdown bar like Shopee
               Container(
-                color: const Color(0xfffff6f8),
+                color: const Color(0xffffffff),
                 padding:
                     const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
                 child: Row(
@@ -2834,7 +3467,7 @@ class _OrderPaymentPageState extends State<OrderPaymentPage> {
                         style: const TextStyle(
                           fontSize: 13,
                           fontWeight: FontWeight.w600,
-                          color: Color(0xff231c1e),
+                          color: Color(0xff111827),
                         ),
                       ),
                     ),
@@ -2850,7 +3483,14 @@ class _OrderPaymentPageState extends State<OrderPaymentPage> {
                 ),
               ),
               const SizedBox(height: 8),
-              if (_isMoMo)
+              if (_isZaloPay)
+                _ZaloPayPaymentCard(
+                  orderId: _id,
+                  amount: _amount,
+                  shop: widget.shop,
+                  onCheckPaid: () => _checkStatus(silent: false),
+                )
+              else if (_isMoMo)
                 _MoMoPaymentCard(
                   orderId: _id,
                   amount: _amount,
@@ -2871,7 +3511,7 @@ class _OrderPaymentPageState extends State<OrderPaymentPage> {
                           style: TextStyle(
                             fontSize: 15,
                             fontWeight: FontWeight.w700,
-                            color: Color(0xff231c1e),
+                            color: Color(0xff111827),
                           ),
                         ),
                         const SizedBox(height: 4),
@@ -2879,7 +3519,7 @@ class _OrderPaymentPageState extends State<OrderPaymentPage> {
                           'Tự động điền số tiền & nội dung · Tự xác nhận sau 5–15 giây',
                           textAlign: TextAlign.center,
                           style:
-                              TextStyle(fontSize: 12, color: Color(0xff756b6e)),
+                              TextStyle(fontSize: 12, color: Color(0xff6b7280)),
                         ),
                         const SizedBox(height: 14),
                         Center(
@@ -2891,7 +3531,7 @@ class _OrderPaymentPageState extends State<OrderPaymentPage> {
                               color: Colors.white,
                               borderRadius: BorderRadius.circular(14),
                               border:
-                                  Border.all(color: const Color(0xffe4dde0)),
+                                  Border.all(color: const Color(0xffe5e7eb)),
                             ),
                             child:
                                 ProductImage(src: qrUrl, fit: BoxFit.contain),
@@ -2901,13 +3541,13 @@ class _OrderPaymentPageState extends State<OrderPaymentPage> {
                         _copyRow('Số tiền cần thanh toán', vnd(_amount),
                             '$_amount',
                             highlight: true),
-                        const Divider(height: 16, color: Color(0xffece7e9)),
+                        const Divider(height: 16, color: Color(0xffe5e7eb)),
                         _copyRow('Ngân hàng', bankName, bankName),
-                        const Divider(height: 16, color: Color(0xffece7e9)),
+                        const Divider(height: 16, color: Color(0xffe5e7eb)),
                         _copyRow('Số tài khoản', accountNo, accountNo),
-                        const Divider(height: 16, color: Color(0xffece7e9)),
+                        const Divider(height: 16, color: Color(0xffe5e7eb)),
                         _copyRow('Chủ tài khoản', accountName, accountName),
-                        const Divider(height: 16, color: Color(0xffece7e9)),
+                        const Divider(height: 16, color: Color(0xffe5e7eb)),
                         _copyRow('Nội dung chuyển khoản', transferContent,
                             transferContent,
                             highlight: true),
@@ -2969,8 +3609,8 @@ class _OrderPaymentPageState extends State<OrderPaymentPage> {
                         );
                       },
                       style: OutlinedButton.styleFrom(
-                        foregroundColor: const Color(0xff231c1e),
-                        side: const BorderSide(color: Color(0xffe4dde0)),
+                        foregroundColor: const Color(0xff111827),
+                        side: const BorderSide(color: Color(0xffe5e7eb)),
                         minimumSize: const Size(double.infinity, 44),
                         shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(10)),
@@ -2997,14 +3637,14 @@ class _OrderPaymentPageState extends State<OrderPaymentPage> {
             children: [
               Text(label,
                   style: const TextStyle(
-                      fontSize: 12, color: Color(0xff756b6e))),
+                      fontSize: 12, color: Color(0xff6b7280))),
               const SizedBox(height: 2),
               Text(
                 value,
                 style: TextStyle(
                   fontSize: highlight ? 15.5 : 14,
                   fontWeight: highlight ? FontWeight.w800 : FontWeight.w600,
-                  color: highlight ? brand : const Color(0xff231c1e),
+                  color: highlight ? brand : const Color(0xff111827),
                 ),
               ),
             ],
@@ -3026,6 +3666,830 @@ class _OrderPaymentPageState extends State<OrderPaymentPage> {
           ),
           child: const Text('Sao chép',
               style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700)),
+        ),
+      ],
+    );
+  }
+}
+
+class _OrderSupportSheet extends StatefulWidget {
+  const _OrderSupportSheet({
+    required this.orderId,
+    required this.supportPhone,
+  });
+
+  final String orderId;
+  final String supportPhone;
+
+  @override
+  State<_OrderSupportSheet> createState() => _OrderSupportSheetState();
+}
+
+class _OrderSupportSheetState extends State<_OrderSupportSheet> {
+  static const _categories = <(String, String)>[
+    ('late_delivery', 'Giao chậm / Đổi giờ'),
+    ('missing_item', 'Thiếu sản phẩm'),
+    ('wrong_item', 'Nhầm sản phẩm / size'),
+    ('damaged', 'Hàng móp / hư hỏng'),
+    ('billing_mismatch', 'Sai tiền / ưu đãi'),
+    ('other', 'Vấn đề khác'),
+  ];
+
+  static const _quickPrompts = <String>[
+    'Nhờ cửa hàng kiểm tra tiến độ giao đơn này.',
+    'Tôi muốn cập nhật SĐT / địa chỉ nhận.',
+    'Cần tư vấn hạn sử dụng / cách dùng.',
+  ];
+
+  final _ctrl = TextEditingController();
+  String _category = 'other';
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  String get _categoryLabel =>
+      _categories.where((c) => c.$1 == _category).firstOrNull?.$2 ??
+      'Hỗ trợ đơn';
+
+  @override
+  Widget build(BuildContext context) {
+    final trimmed = _ctrl.text.trim();
+    final valid = trimmed.length >= 5;
+    final cleanPhone = widget.supportPhone.replaceAll(RegExp(r'\s+'), '');
+
+    return Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+      child: SafeArea(
+        child: Center(
+          heightFactor: 1,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxWidth: 640,
+              maxHeight: MediaQuery.sizeOf(context).height * 0.86,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(18, 14, 10, 10),
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 38,
+                        height: 38,
+                        decoration: const BoxDecoration(
+                          color: Color(0xfffef3f2),
+                          shape: BoxShape.circle,
+                        ),
+                        child: const Icon(Icons.support_agent_rounded,
+                            size: 20, color: brand),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              'Liên hệ hỗ trợ',
+                              style: TextStyle(
+                                fontSize: 16.5,
+                                fontWeight: FontWeight.w700,
+                                color: Color(0xff111827),
+                              ),
+                            ),
+                            Text(
+                              'Đơn hàng ${widget.orderId}',
+                              style: const TextStyle(
+                                  fontSize: 12, color: Color(0xff6b7280)),
+                            ),
+                          ],
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: 'Đóng',
+                        onPressed: () => Navigator.pop(context),
+                        icon: const Icon(Icons.close_rounded, size: 20),
+                      ),
+                    ],
+                  ),
+                ),
+                const Divider(height: 1, color: Color(0xffe5e7eb)),
+                Flexible(
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.fromLTRB(18, 14, 18, 14),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        const Text(
+                          'Chọn vấn đề cần hỗ trợ',
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700,
+                            color: Color(0xff111827),
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: [
+                            for (final cat in _categories)
+                              ChoiceChip(
+                                label: Text(cat.$2),
+                                selected: _category == cat.$1,
+                                showCheckmark: false,
+                                selectedColor: const Color(0xfffef3f2),
+                                backgroundColor: const Color(0xfff4f5f7),
+                                side: BorderSide(
+                                  color: _category == cat.$1
+                                      ? brand
+                                      : const Color(0xffe5e7eb),
+                                ),
+                                labelStyle: TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: _category == cat.$1
+                                      ? FontWeight.w700
+                                      : FontWeight.w500,
+                                  color: _category == cat.$1
+                                      ? brand
+                                      : const Color(0xff111827),
+                                ),
+                                onSelected: (_) =>
+                                    setState(() => _category = cat.$1),
+                              ),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+                        const Text(
+                          'Gợi ý nhanh',
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w600,
+                            color: Color(0xff6b7280),
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 6,
+                          children: [
+                            for (final prompt in _quickPrompts)
+                              ActionChip(
+                                label: Text(prompt,
+                                    style: const TextStyle(fontSize: 12)),
+                                backgroundColor: Colors.white,
+                                side:
+                                    const BorderSide(color: Color(0xffe5e7eb)),
+                                onPressed: () {
+                                  _ctrl.text = prompt;
+                                  _ctrl.selection = TextSelection.fromPosition(
+                                      TextPosition(offset: prompt.length));
+                                  setState(() {});
+                                },
+                              ),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+                        TextField(
+                          controller: _ctrl,
+                          minLines: 2,
+                          maxLines: 4,
+                          maxLength: 500,
+                          onChanged: (_) => setState(() {}),
+                          decoration: InputDecoration(
+                            labelText: 'Nội dung cần hỗ trợ',
+                            hintText:
+                                'Mô tả chi tiết để Konni Mart hỗ trợ nhanh nhất (tối thiểu 5 ký tự)...',
+                            alignLabelWithHint: true,
+                            filled: true,
+                            fillColor: const Color(0xfff4f5f7),
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(12),
+                              borderSide:
+                                  const BorderSide(color: Color(0xffe5e7eb)),
+                            ),
+                            enabledBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(12),
+                              borderSide:
+                                  const BorderSide(color: Color(0xffe5e7eb)),
+                            ),
+                            focusedBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(12),
+                              borderSide:
+                                  const BorderSide(color: brand, width: 1.3),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 12, vertical: 9),
+                          decoration: BoxDecoration(
+                            color: const Color(0xfff4f5f7),
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(color: const Color(0xffe5e7eb)),
+                          ),
+                          child: Row(
+                            children: [
+                              const Icon(Icons.phone_in_talk_outlined,
+                                  size: 17, color: Color(0xff6b7280)),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  'Hotline / Zalo: ${widget.supportPhone}',
+                                  style: const TextStyle(
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w600,
+                                    color: Color(0xff4b5563),
+                                  ),
+                                ),
+                              ),
+                              TextButton(
+                                onPressed: () {
+                                  Clipboard.setData(
+                                      ClipboardData(text: cleanPhone));
+                                  showAppToast(
+                                    context,
+                                    message:
+                                        'Đã sao chép Hotline / Zalo $cleanPhone',
+                                    icon: Icons.copy_rounded,
+                                  );
+                                },
+                                style: TextButton.styleFrom(
+                                  foregroundColor: brand,
+                                  padding:
+                                      const EdgeInsets.symmetric(horizontal: 8),
+                                  minimumSize: Size.zero,
+                                  tapTargetSize:
+                                      MaterialTapTargetSize.shrinkWrap,
+                                ),
+                                child: const Text('Sao chép',
+                                    style: TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w700)),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const Divider(height: 1, color: Color(0xffe5e7eb)),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(18, 12, 18, 16),
+                  child: Row(
+                    children: [
+                      OutlinedButton(
+                        onPressed: () => Navigator.pop(context),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: const Color(0xff111827),
+                          side: const BorderSide(color: Color(0xffe5e7eb)),
+                          minimumSize: const Size(100, 46),
+                          shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(10)),
+                        ),
+                        child: const Text('Quay lại'),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: FilledButton(
+                          onPressed: !valid
+                              ? null
+                              : () => Navigator.pop<Json>(context, {
+                                    'category': _category,
+                                    'subject':
+                                        '$_categoryLabel · ${widget.orderId}',
+                                    'description': trimmed,
+                                  }),
+                          style: FilledButton.styleFrom(
+                            elevation: 0,
+                            backgroundColor: brand,
+                            foregroundColor: Colors.white,
+                            minimumSize: const Size(0, 46),
+                            shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(10)),
+                          ),
+                          child: const Text(
+                            'Gửi yêu cầu',
+                            style: TextStyle(
+                                fontSize: 14.5, fontWeight: FontWeight.w700),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _OrderReasonSheet extends StatefulWidget {
+  const _OrderReasonSheet({
+    required this.orderId,
+    required this.title,
+    required this.label,
+    required this.minLength,
+  });
+
+  final String orderId;
+  final String title;
+  final String label;
+  final int minLength;
+
+  @override
+  State<_OrderReasonSheet> createState() => _OrderReasonSheetState();
+}
+
+class _OrderReasonSheetState extends State<_OrderReasonSheet> {
+  static const _quickReasons = <String>[
+    'Đặt nhầm sản phẩm / số lượng',
+    'Muốn đổi địa chỉ hoặc SĐT nhận',
+    'Muốn áp thêm mã ưu đãi / điểm',
+    'Thay đổi nhu cầu mua',
+  ];
+
+  final _ctrl = TextEditingController();
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final trimmed = _ctrl.text.trim();
+    final valid = trimmed.length >= widget.minLength;
+
+    return Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+      child: SafeArea(
+        child: Center(
+          heightFactor: 1,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxWidth: 640,
+              maxHeight: MediaQuery.sizeOf(context).height * 0.86,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(18, 14, 10, 10),
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 38,
+                        height: 38,
+                        decoration: const BoxDecoration(
+                          color: Color(0xfffef3f2),
+                          shape: BoxShape.circle,
+                        ),
+                        child: const Icon(Icons.cancel_outlined,
+                            size: 20, color: brand),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              widget.title,
+                              style: const TextStyle(
+                                fontSize: 16.5,
+                                fontWeight: FontWeight.w700,
+                                color: Color(0xff111827),
+                              ),
+                            ),
+                            Text(
+                              'Đơn hàng ${widget.orderId}',
+                              style: const TextStyle(
+                                  fontSize: 12, color: Color(0xff6b7280)),
+                            ),
+                          ],
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: 'Đóng',
+                        onPressed: () => Navigator.pop(context),
+                        icon: const Icon(Icons.close_rounded, size: 20),
+                      ),
+                    ],
+                  ),
+                ),
+                const Divider(height: 1, color: Color(0xffe5e7eb)),
+                Flexible(
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.fromLTRB(18, 14, 18, 14),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 6,
+                          children: [
+                            for (final reason in _quickReasons)
+                              ActionChip(
+                                label: Text(reason,
+                                    style: const TextStyle(fontSize: 12)),
+                                backgroundColor: Colors.white,
+                                side:
+                                    const BorderSide(color: Color(0xffe5e7eb)),
+                                onPressed: () {
+                                  _ctrl.text = reason;
+                                  _ctrl.selection = TextSelection.fromPosition(
+                                      TextPosition(offset: reason.length));
+                                  setState(() {});
+                                },
+                              ),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+                        TextField(
+                          controller: _ctrl,
+                          minLines: 2,
+                          maxLines: 4,
+                          maxLength: 500,
+                          onChanged: (_) => setState(() {}),
+                          decoration: InputDecoration(
+                            labelText: widget.label,
+                            hintText: 'Nhập nội dung chi tiết...',
+                            alignLabelWithHint: true,
+                            filled: true,
+                            fillColor: const Color(0xfff4f5f7),
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(12),
+                              borderSide:
+                                  const BorderSide(color: Color(0xffe5e7eb)),
+                            ),
+                            enabledBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(12),
+                              borderSide:
+                                  const BorderSide(color: Color(0xffe5e7eb)),
+                            ),
+                            focusedBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(12),
+                              borderSide:
+                                  const BorderSide(color: brand, width: 1.3),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const Divider(height: 1, color: Color(0xffe5e7eb)),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(18, 12, 18, 16),
+                  child: Row(
+                    children: [
+                      OutlinedButton(
+                        onPressed: () => Navigator.pop(context),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: const Color(0xff111827),
+                          side: const BorderSide(color: Color(0xffe5e7eb)),
+                          minimumSize: const Size(100, 46),
+                          shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(10)),
+                        ),
+                        child: const Text('Quay lại'),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: FilledButton(
+                          onPressed: !valid
+                              ? null
+                              : () => Navigator.pop(context, trimmed),
+                          style: FilledButton.styleFrom(
+                            elevation: 0,
+                            backgroundColor: brand,
+                            foregroundColor: Colors.white,
+                            minimumSize: const Size(0, 46),
+                            shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(10)),
+                          ),
+                          child: const Text(
+                            'Gửi yêu cầu',
+                            style: TextStyle(
+                                fontSize: 14.5, fontWeight: FontWeight.w700),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ReviewProductDialog extends StatefulWidget {
+  const _ReviewProductDialog({
+    required this.productId,
+    required this.productName,
+    required this.variantLabel,
+  });
+
+  final Object? productId;
+  final String productName;
+  final String variantLabel;
+
+  @override
+  State<_ReviewProductDialog> createState() => _ReviewProductDialogState();
+}
+
+class _ReviewProductDialogState extends State<_ReviewProductDialog> {
+  static const _quickTags = [
+    'Hạn sử dụng mới xa',
+    'Đóng gói cẩn thận',
+    'Hàng Nhật chuẩn chính hãng',
+    'Giao hàng nhanh',
+  ];
+
+  int _rating = 5;
+  bool _freshDateSelected = false;
+  bool _pickingImage = false;
+  String? _imageNotice;
+  final Set<String> _selectedTags = {};
+  final List<String> _imageUrls = [];
+  final TextEditingController _commentController = TextEditingController();
+
+  @override
+  void dispose() {
+    _commentController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _pickReviewImage() async {
+    if (_pickingImage || _imageUrls.length >= 4) return;
+    setState(() {
+      _pickingImage = true;
+      _imageNotice = null;
+    });
+    try {
+      final picker = ImagePicker();
+      final picked = await picker.pickImage(
+        source: ImageSource.gallery,
+        maxWidth: 960,
+        maxHeight: 960,
+        imageQuality: 70,
+      );
+      if (picked == null || !mounted) return;
+      final bytes = await picked.readAsBytes();
+      final lower = picked.name.toLowerCase();
+      final mime = lower.endsWith('.png')
+          ? 'image/png'
+          : lower.endsWith('.webp')
+              ? 'image/webp'
+              : 'image/jpeg';
+      final dataUrl = 'data:$mime;base64,${base64Encode(bytes)}';
+      if (dataUrl.length > 390000) {
+        if (mounted) {
+          setState(() => _imageNotice = 'Ảnh quá nặng (>280 KB). Vui lòng chọn ảnh nhẹ hơn.');
+        }
+        return;
+      }
+      if (mounted) {
+        setState(() => _imageUrls.add(dataUrl));
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() => _imageNotice = 'Chưa truy cập được thư viện ảnh.');
+      }
+    } finally {
+      if (mounted) setState(() => _pickingImage = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final text = _commentController.text.trim();
+    return AlertDialog(
+      title: Text('Đánh giá ${widget.productName}'),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (widget.variantLabel.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Text(
+                  'Phân loại: ${widget.variantLabel}',
+                  style: const TextStyle(
+                    fontSize: 12,
+                    color: Color(0xff6b7280),
+                  ),
+                ),
+              ),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                for (var star = 1; star <= 5; star++)
+                  IconButton(
+                    key: Key('review-star-$star'),
+                    tooltip: '$star sao',
+                    padding: const EdgeInsets.symmetric(horizontal: 2),
+                    constraints: const BoxConstraints(
+                      minWidth: 36,
+                      minHeight: 36,
+                    ),
+                    onPressed: () => setState(() => _rating = star),
+                    icon: Icon(
+                      star <= _rating
+                          ? Icons.star_rounded
+                          : Icons.star_border_rounded,
+                      size: 30,
+                      color: star <= _rating
+                          ? const Color(0xfff59e0b)
+                          : const Color(0xff9ca3af),
+                    ),
+                  ),
+              ],
+            ),
+            Text(
+              _rating == 5
+                  ? 'Tuyệt vời (5/5 sao)'
+                  : _rating == 4
+                      ? 'Hài lòng (4/5 sao)'
+                      : _rating == 3
+                          ? 'Bình thường (3/5 sao)'
+                          : 'Cần cải thiện ($_rating/5 sao)',
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w600,
+                color: Color(0xff374151),
+              ),
+            ),
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                for (final tag in _quickTags)
+                  FilterChip(
+                    label: Text(tag, style: const TextStyle(fontSize: 11.5)),
+                    selected: _selectedTags.contains(tag),
+                    onSelected: (picked) => setState(() {
+                      if (picked) {
+                        _selectedTags.add(tag);
+                        if (!_commentController.text.contains(tag)) {
+                          final current = _commentController.text.trim();
+                          _commentController.text =
+                              current.isEmpty ? tag : '$current, $tag';
+                        }
+                        if (tag.contains('Hạn sử dụng mới')) {
+                          _freshDateSelected = true;
+                        }
+                      } else {
+                        _selectedTags.remove(tag);
+                      }
+                    }),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            TextField(
+              controller: _commentController,
+              maxLines: 3,
+              maxLength: 500,
+              decoration: const InputDecoration(
+                labelText: 'Nhận xét của bạn',
+                hintText:
+                    'Chia sẻ cảm nhận về chất lượng, hạn dùng, đóng gói...',
+              ),
+              onChanged: (_) => setState(() {}),
+            ),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                OutlinedButton.icon(
+                  key: const Key('review-add-photo-btn'),
+                  onPressed: (_pickingImage || _imageUrls.length >= 4)
+                      ? null
+                      : _pickReviewImage,
+                  icon: _pickingImage
+                      ? const SizedBox(
+                          width: 14,
+                          height: 14,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.add_photo_alternate_outlined, size: 17),
+                  label: Text('Thêm ảnh (${_imageUrls.length}/4)',
+                      style: const TextStyle(fontSize: 12.5)),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: brand,
+                    side: BorderSide(color: brand.withOpacity(0.45)),
+                    minimumSize: const Size(0, 36),
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                const Expanded(
+                  child: Text(
+                    'Chụp bao bì / hạn dùng thực tế',
+                    style: TextStyle(fontSize: 11.5, color: Color(0xff6b7280)),
+                  ),
+                ),
+              ],
+            ),
+            if (_imageNotice != null) ...[
+              const SizedBox(height: 6),
+              Text(
+                _imageNotice!,
+                style: const TextStyle(fontSize: 11.5, color: brand),
+              ),
+            ],
+            if (_imageUrls.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (var i = 0; i < _imageUrls.length; i++)
+                    Stack(
+                      clipBehavior: Clip.none,
+                      children: [
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(8),
+                          child: SizedBox(
+                            width: 56,
+                            height: 56,
+                            child: ProductImage(
+                                src: _imageUrls[i], fit: BoxFit.cover),
+                          ),
+                        ),
+                        Positioned(
+                          top: -6,
+                          right: -6,
+                          child: InkWell(
+                            onTap: () =>
+                                setState(() => _imageUrls.removeAt(i)),
+                            child: Container(
+                              width: 20,
+                              height: 20,
+                              decoration: const BoxDecoration(
+                                color: Color(0xff111827),
+                                shape: BoxShape.circle,
+                              ),
+                              child: const Icon(Icons.close_rounded,
+                                  size: 13, color: Colors.white),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                ],
+              ),
+            ],
+            CheckboxListTile(
+              dense: true,
+              contentPadding: EdgeInsets.zero,
+              controlAffinity: ListTileControlAffinity.leading,
+              value: _freshDateSelected,
+              onChanged: (v) => setState(() => _freshDateSelected = v == true),
+              title: const Text(
+                'Xác nhận hàng giao có Date mới xa',
+                style: TextStyle(fontSize: 12.5),
+              ),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Đóng'),
+        ),
+        FilledButton(
+          onPressed: text.isEmpty
+              ? null
+              : () => Navigator.pop(context, {
+                    'productId': widget.productId,
+                    'rating': _rating,
+                    'comment': text,
+                    if (widget.variantLabel.isNotEmpty)
+                      'variantLabel': widget.variantLabel,
+                    if (_freshDateSelected) 'freshDateVerified': true,
+                    if (_imageUrls.isNotEmpty) 'imageUrls': List<String>.from(_imageUrls),
+                  }),
+          child: const Text('Gửi đánh giá'),
         ),
       ],
     );

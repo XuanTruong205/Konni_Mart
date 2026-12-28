@@ -6,9 +6,9 @@ import 'package:flutter/material.dart';
 
 import 'api.dart';
 import 'catalog.dart';
-import 'member_screens.dart' show LoyaltyPage;
-import 'orders.dart';
+import 'motion_ui.dart';
 import 'purchase_ui.dart';
+import 'quick_add_sheet.dart';
 import 'shop.dart';
 
 class HomeBannerCarousel extends StatefulWidget {
@@ -125,7 +125,7 @@ class _HomeBannerCarouselState extends State<HomeBannerCarousel>
 
     return RepaintBoundary(
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(KonniRadius.banner),
         child: SizedBox(
         height: baseHeight,
         child: Stack(
@@ -162,7 +162,7 @@ class _HomeBannerCarouselState extends State<HomeBannerCarousel>
                     index == 0 && (banners.isEmpty || widget.heroTitle.isNotEmpty);
 
                 return Material(
-                  color: const Color(0xff231c1e),
+                  color: KonniColors.brandHero,
                   child: InkWell(
                     onTap: () => banners.isNotEmpty
                         ? widget.onOpenBanner(banner)
@@ -179,9 +179,9 @@ class _HomeBannerCarouselState extends State<HomeBannerCarousel>
                                 begin: Alignment.topLeft,
                                 end: Alignment.bottomRight,
                                 colors: [
-                                  Color(0xff2c1f24),
-                                  Color(0xff5e1828),
-                                  brand,
+                                  KonniColors.brandHeroDark,
+                                  KonniColors.brandHero,
+                                  KonniColors.brand,
                                 ],
                               ),
                             ),
@@ -195,8 +195,8 @@ class _HomeBannerCarouselState extends State<HomeBannerCarousel>
                                 stops: [0.0, 0.38, 1.0],
                                 colors: [
                                   Color(0x00000000),
-                                  Color(0x1f140f11),
-                                  Color(0xd1140f11),
+                                  Color(0x1f111827),
+                                  Color(0xcc111827),
                                 ],
                               ),
                             ),
@@ -224,7 +224,7 @@ class _HomeBannerCarouselState extends State<HomeBannerCarousel>
                                     fontSize: 17.5,
                                     height: 1.2,
                                     letterSpacing: -0.2,
-                                    fontWeight: FontWeight.w800,
+                                    fontWeight: FontWeight.w700,
                                   ),
                                 ),
                                 if (subtitle.isNotEmpty) ...[
@@ -257,7 +257,7 @@ class _HomeBannerCarouselState extends State<HomeBannerCarousel>
                                           maxLines: 1,
                                           overflow: TextOverflow.ellipsis,
                                           style: const TextStyle(
-                                            color: Color(0xff231c1e),
+                                            color: Color(0xff111827),
                                             fontSize: 11.5,
                                             fontWeight: FontWeight.w700,
                                           ),
@@ -351,7 +351,7 @@ class HomeCategoryGrid extends StatelessWidget {
   static (IconData, Color, Color) _styleForCategory(Json category) {
     final key = '${str(category['id'])} ${str(category['name'])}'.toLowerCase();
     if (key.contains('sua') || key.contains('an dam') || key.contains('baby-food')) {
-      return (Icons.child_care_rounded, const Color(0xffffeff2), brand);
+      return (Icons.child_care_rounded, const Color(0xfffef3f2), brand);
     }
     if (key.contains('bim') || key.contains('ta') || key.contains('bottle')) {
       return (Icons.baby_changing_station_rounded, const Color(0xfffff2ec), const Color(0xffc75b28));
@@ -420,60 +420,135 @@ class HomeCategoryGrid extends StatelessWidget {
     final maxCap = configuredMax > 0 ? configuredMax.clamp(1, 16) : 6;
 
     final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: sakuraBorder),
-        boxShadow: konniCardShadow,
-      ),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(10, 10, 10, 10),
-        child: LayoutBuilder(builder: (context, constraints) {
-          final isWide = constraints.maxWidth >= 640;
-          final isLargeText = scale > 1.35;
-          final columns = isLargeText
-              ? 2
-              : isWide
-                  ? (categories.length <= 5 ? categories.length + 1 : 7)
-                  : (categories.length <= 3 ? categories.length : 4);
-          final maxItems = isLargeText
-              ? 6
-              : isWide
-                  ? maxCap
-                  : maxCap.clamp(1, 6);
-          final visible = categories.take(maxItems).toList();
-          const gap = 8.0;
-          final tileWidth =
-              (constraints.maxWidth - (columns - 1) * gap) / columns;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(0, 6, 0, 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+            if (scale > 1.35)
+              Wrap(
+                spacing: 8,
+                runSpacing: 4,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                alignment: WrapAlignment.spaceBetween,
+                children: [
+                  const Text(
+                    'Danh mục sản phẩm',
+                    style: TextStyle(
+                      fontSize: 14.5,
+                      fontWeight: FontWeight.w800,
+                      color: inkDark,
+                    ),
+                  ),
+                  InkWell(
+                    onTap: () => onBrowse(),
+                    borderRadius: BorderRadius.circular(8),
+                    child: const Padding(
+                      padding:
+                          EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Flexible(
+                            child: Text(
+                              'Xem tất cả',
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w700,
+                                color: brand,
+                              ),
+                            ),
+                          ),
+                          SizedBox(width: 2),
+                          Icon(
+                            Icons.chevron_right_rounded,
+                            size: 16,
+                            color: brand,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              )
+            else
+              Row(
+                children: [
+                  const Expanded(
+                    child: Text(
+                      'Danh mục sản phẩm',
+                      style: TextStyle(
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w800,
+                        color: inkDark,
+                      ),
+                    ),
+                  ),
+                  InkWell(
+                    onTap: () => onBrowse(),
+                    borderRadius: BorderRadius.circular(8),
+                    child: const Padding(
+                      padding: EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            'Xem tất cả',
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w700,
+                              color: brand,
+                            ),
+                          ),
+                          SizedBox(width: 2),
+                          Icon(
+                            Icons.chevron_right_rounded,
+                            size: 16,
+                            color: brand,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            const SizedBox(height: 12),
+            LayoutBuilder(builder: (context, constraints) {
+              final isWide = constraints.maxWidth >= 640;
+              final isLargeText = scale > 1.35;
+              final columns = isLargeText
+                  ? 2
+                  : isWide
+                      ? (categories.length <= 6 ? categories.length : 6)
+                      : 3;
+              final maxItems = isLargeText
+                  ? 6
+                  : isWide
+                      ? maxCap
+                      : maxCap.clamp(1, 6);
+              final visible = categories.take(maxItems).toList();
+              const gap = 10.0;
+              final tileWidth =
+                  (constraints.maxWidth - (columns - 1) * gap) / columns;
 
-          // Match mockup: 2 rows of 4 cols on mobile when >= 4 categories, with double-width "Xem tất cả"
-          final showWideAllTile = !isLargeText && !isWide && categories.length >= 4 && visible.length == 6;
-          final allTileWidth = showWideAllTile ? tileWidth * 2 + gap : tileWidth;
-
-          return Wrap(
-            spacing: gap,
-            runSpacing: 8,
-            children: [
-              for (final category in visible)
-                _CategoryTile(
-                  width: tileWidth,
-                  name: str(category['name']),
-                  image: _imageForCategory(category),
-                  style: _styleForCategory(category),
-                  compact: scale <= 1.2,
-                  onTap: () => onBrowse(categoryId: str(category['id'])),
-                ),
-              if (categories.length >= 4 || isWide)
-                _AllCategoriesTile(
-                  width: allTileWidth,
-                  wide: showWideAllTile,
-                  onTap: () => onBrowse(),
-                ),
-            ],
-          );
-        }),
-      ),
+              return Wrap(
+                spacing: gap,
+                runSpacing: 12,
+                children: [
+                  for (final category in visible)
+                    _CategoryTile(
+                      width: tileWidth,
+                      name: str(category['name']),
+                      image: _imageForCategory(category),
+                      style: _styleForCategory(category),
+                      compact: scale <= 1.2,
+                      onTap: () => onBrowse(categoryId: str(category['id'])),
+                    ),
+                ],
+              );
+            }),
+          ],
+        ),
     );
   }
 }
@@ -503,118 +578,39 @@ class _CategoryTile extends StatelessWidget {
         onTap: onTap,
         borderRadius: BorderRadius.circular(14),
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 4),
+          padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 2),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               Container(
-                width: 42,
-                height: 42,
+                width: 54,
+                height: 54,
                 decoration: BoxDecoration(
-                  color: style.$2,
-                  borderRadius: BorderRadius.circular(13),
-                  border: Border.all(color: sakuraBorder.withValues(alpha: .7)),
+                  color: KonniColors.surfaceStage,
+                  borderRadius: BorderRadius.circular(16),
                 ),
                 clipBehavior: Clip.antiAlias,
                 child: image.isNotEmpty
-                    ? Padding(
-                        padding: const EdgeInsets.all(4),
-                        child: ProductImage(src: image, fit: BoxFit.contain),
+                    ? ClipRRect(
+                        borderRadius: BorderRadius.circular(16),
+                        child: ProductImage(src: image, fit: BoxFit.cover),
                       )
-                    : Icon(style.$1, color: style.$3, size: 22),
+                    : Icon(style.$1, color: KonniColors.inkSecondary, size: 24),
               ),
-              const SizedBox(height: 5),
+              const SizedBox(height: 7),
               Text(
                 name,
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 textAlign: TextAlign.center,
                 style: TextStyle(
-                  fontSize: compact ? 11.5 : 12,
-                  height: 1.2,
+                  fontSize: compact ? 12 : 12.5,
+                  height: 1.25,
                   color: inkDark,
                   fontWeight: FontWeight.w600,
                 ),
               ),
             ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _AllCategoriesTile extends StatelessWidget {
-  const _AllCategoriesTile({
-    required this.width,
-    required this.wide,
-    required this.onTap,
-  });
-
-  final double width;
-  final bool wide;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return SizedBox(
-      width: width,
-      child: Material(
-        color: sakuraLight,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(14),
-          side: const BorderSide(color: sakuraBorder),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: onTap,
-          child: Container(
-            constraints: const BoxConstraints(minHeight: 68),
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-            child: wide
-                ? const Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Flexible(
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(Icons.grid_view_rounded,
-                                color: brand, size: 20),
-                            SizedBox(height: 3),
-                            Text(
-                              'Xem tất cả',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: 12,
-                                color: brand,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      SizedBox(width: 4),
-                      Icon(Icons.chevron_right_rounded, color: brand, size: 18),
-                    ],
-                  )
-                : const Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(Icons.grid_view_rounded, color: brand, size: 22),
-                      SizedBox(height: 4),
-                      Text(
-                        'Tất cả',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          fontSize: 11.5,
-                          color: brand,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ],
-                  ),
           ),
         ),
       ),
@@ -654,7 +650,7 @@ class FlashSaleSection extends StatelessWidget {
         gradient: const LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: [Color(0xffffeef2), Color(0xfffff9fa)],
+          colors: [Color(0xfffef3f2), Color(0xfff4f5f7)],
         ),
         boxShadow: konniCardShadow,
       ),
@@ -868,7 +864,7 @@ class _FlashCountdownState extends State<_FlashCountdown> {
   Widget _digitBox(String value) => Container(
         padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
         decoration: BoxDecoration(
-          color: const Color(0xff231c1e),
+          color: const Color(0xff111827),
           borderRadius: BorderRadius.circular(5),
         ),
         child: Text(
@@ -910,13 +906,13 @@ class _FlashCountdownState extends State<_FlashCountdown> {
         _digitBox(hours),
         const Text(':',
             style: TextStyle(
-                color: Color(0xff231c1e),
+                color: Color(0xff111827),
                 fontSize: 10.5,
                 fontWeight: FontWeight.w800)),
         _digitBox(mins),
         const Text(':',
             style: TextStyle(
-                color: Color(0xff231c1e),
+                color: Color(0xff111827),
                 fontSize: 10.5,
                 fontWeight: FontWeight.w800)),
         _digitBox(secs),
@@ -960,7 +956,7 @@ class _FlashSaleCard extends StatelessWidget {
               InkWell(
                 onTap: () => pushProduct(context, shop, product),
                 child: ColoredBox(
-                  color: const Color(0xfffff9fa),
+                  color: const Color(0xfff4f5f7),
                   child: SizedBox(
                     height: 74,
                     width: double.infinity,
@@ -998,10 +994,11 @@ class _FlashSaleCard extends StatelessWidget {
               Positioned(
                 top: 2,
                 right: 2,
-                child: BouncyFavoriteButton(
-                  active: favorite,
-                  size: 16,
-                  onPressed: () {
+                child: DuoHeartPop(
+                  isFavorite: favorite,
+                  size: 17,
+                  tooltip: favorite ? 'Bỏ yêu thích' : 'Yêu thích',
+                  onTap: () {
                     shop.toggleFavorite(product.id);
                     showAppToast(
                       context,
@@ -1075,14 +1072,17 @@ class _FlashSaleCard extends StatelessWidget {
                       child: Stack(
                         fit: StackFit.expand,
                         children: [
-                          const ColoredBox(color: Color(0xfffbe3e8)),
+                          const ColoredBox(color: Color(0xffffe4e6)),
                           FractionallySizedBox(
                             alignment: Alignment.centerLeft,
                             widthFactor: soldRatio,
                             child: const DecoratedBox(
                               decoration: BoxDecoration(
                                 gradient: LinearGradient(
-                                  colors: [Color(0xffe11d48), brand],
+                                  colors: [
+                                    KonniColors.brand,
+                                    KonniColors.brandPressed,
+                                  ],
                                 ),
                               ),
                             ),
@@ -1347,820 +1347,135 @@ class FeaturedBrandsSection extends StatelessWidget {
   }
 }
 
-class StoreInfoCard extends StatelessWidget {
-  const StoreInfoCard({
+/// Compact "Order again" horizontal strip driven by real order history.
+class OrderAgainStrip extends StatelessWidget {
+  const OrderAgainStrip({
     super.key,
-    required this.catalog,
-    required this.cms,
-    required this.onOpenPolicies,
+    required this.shop,
+    required this.products,
   });
 
-  final Catalog catalog;
-  final Json cms;
-  final VoidCallback onOpenPolicies;
+  final Shop shop;
+  final List<Product> products;
+
+  Future<void> _quickAdd(BuildContext context, Product product) =>
+      handleSmartQuickAdd(context, shop: shop, product: product);
 
   @override
   Widget build(BuildContext context) {
-    final storeCfg = object(cms['storeInfo']);
-    final storeTitle = str(storeCfg['storeName']).trim().isNotEmpty
-        ? str(storeCfg['storeName']).trim()
-        : catalog.storeName;
-    final storeAddress = str(storeCfg['address']).trim().isNotEmpty
-        ? str(storeCfg['address']).trim()
-        : catalog.storeAddress;
-    final storePhone = str(storeCfg['phone']).trim().isNotEmpty
-        ? str(storeCfg['phone']).trim()
-        : catalog.supportPhone;
-    final introText = str(storeCfg['introText']).trim().isNotEmpty
-        ? str(storeCfg['introText']).trim()
-        : 'Hệ thống Siêu thị Nhật Bản chính hãng';
-    final deliveryNote = str(storeCfg['deliveryPolicyNote']).trim().isNotEmpty
-        ? str(storeCfg['deliveryPolicyNote']).trim()
-        : str(cms['deliveryPolicyNote']).trim().isNotEmpty
-            ? str(cms['deliveryPolicyNote']).trim()
-            : 'Phí giao và tổng tiền được xác nhận trước khi đặt đơn.';
-    final announcement = str(storeCfg['announcement']).trim().isNotEmpty
-        ? str(storeCfg['announcement']).trim()
-        : str(cms['announcement']).trim();
-    final privacyNote = str(storeCfg['privacyPolicyNote']).trim().isNotEmpty
-        ? str(storeCfg['privacyPolicyNote']).trim()
-        : str(cms['privacyPolicyNote']).trim();
-
-    return PurchasePanel(
-      color: Colors.white,
-      elevationShadow: true,
-      padding: const EdgeInsets.all(16),
+    if (products.isEmpty) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(top: 10, bottom: 4),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              ClipOval(
-                child: Image.asset(
-                  'assets/konni-mart-logo.jpg',
-                  width: 40,
-                  height: 40,
-                  fit: BoxFit.cover,
-                ),
+          const Padding(
+            padding: EdgeInsets.only(bottom: 10),
+            child: Text(
+              'Mua lại nhanh',
+              style: TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.w700,
+                letterSpacing: -0.2,
+                color: KonniColors.ink,
               ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      storeTitle,
-                      style: const TextStyle(
-                        fontSize: 16,
-                        color: inkDark,
-                        fontWeight: FontWeight.w800,
+            ),
+          ),
+          SizedBox(
+            height: 76,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              itemCount: products.length,
+              separatorBuilder: (_, __) => const SizedBox(width: 10),
+              itemBuilder: (context, index) {
+                final product = products[index];
+                return Material(
+                  color: KonniColors.surfaceStage,
+                  borderRadius: BorderRadius.circular(KonniRadius.productImage),
+                  clipBehavior: Clip.antiAlias,
+                  child: InkWell(
+                    onTap: () => pushProduct(context, shop, product),
+                    child: SizedBox(
+                      width: 224,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 10, vertical: 10),
+                        child: Row(
+                          children: [
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(10),
+                              child: SizedBox(
+                                width: 52,
+                                height: 52,
+                                child: ProductImage(
+                                  src: product.image,
+                                  fit: BoxFit.cover,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Column(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    product.name,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w600,
+                                      color: KonniColors.ink,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 3),
+                                  Text(
+                                    vnd(product.price),
+                                    maxLines: 1,
+                                    style: KonniText.price(
+                                      fontSize: 13,
+                                      color: KonniColors.brand,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            Semantics(
+                              button: true,
+                              label: 'Thêm ${product.name}',
+                              child: InkWell(
+                                customBorder: const CircleBorder(),
+                                onTap: () => _quickAdd(context, product),
+                                child: const SizedBox(
+                                  width: 34,
+                                  height: 34,
+                                  child: DecoratedBox(
+                                    decoration: BoxDecoration(
+                                      color: KonniColors.brand,
+                                      shape: BoxShape.circle,
+                                    ),
+                                    child: Icon(
+                                      Icons.add_rounded,
+                                      size: 19,
+                                      color: Colors.white,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
-                    Text(
-                      introText,
-                      style: const TextStyle(fontSize: 12, color: inkMuted),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          const Divider(color: sakuraBorder, height: 1),
-          const SizedBox(height: 12),
-          if (storeAddress.isNotEmpty) ...[
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Icon(Icons.storefront_outlined, size: 18, color: brand),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: SelectableText(
-                    storeAddress,
-                    style: const TextStyle(
-                      fontSize: 13.5,
-                      color: inkDark,
-                      height: 1.4,
-                      fontWeight: FontWeight.w500,
-                    ),
                   ),
-                ),
-              ],
+                );
+              },
             ),
-            const SizedBox(height: 8),
-          ],
-          if (storePhone.isNotEmpty) ...[
-            Row(
-              children: [
-                const Icon(Icons.phone_in_talk_outlined,
-                    size: 18, color: brand),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: SelectableText(
-                    'Liên hệ cửa hàng  $storePhone',
-                    style: const TextStyle(
-                      fontSize: 13.5,
-                      color: inkDark,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-          ],
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Icon(Icons.local_shipping_outlined, size: 18, color: brand),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  deliveryNote,
-                  style: const TextStyle(
-                      fontSize: 13, color: inkMuted, height: 1.45),
-                ),
-              ),
-            ],
-          ),
-          if (catalog.deliveryZones.isEmpty) ...[
-            const SizedBox(height: 6),
-            const Text(
-              'Cửa hàng chưa công bố khu vực giao. Liên hệ cửa hàng để được hỗ trợ.',
-              style: TextStyle(fontSize: 12.5, color: inkMuted, height: 1.4),
-            ),
-          ],
-          if (announcement.isNotEmpty) ...[
-            const SizedBox(height: 8),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-              decoration: BoxDecoration(
-                color: sakuraLight,
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: sakuraBorder),
-              ),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Icon(Icons.campaign_outlined, size: 17, color: brand),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      announcement,
-                      style: const TextStyle(
-                          fontSize: 12.5, color: inkDark, height: 1.4),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-          if (privacyNote.isNotEmpty) ...[
-            const SizedBox(height: 8),
-            Text(
-              privacyNote,
-              style: const TextStyle(fontSize: 12, color: inkMuted, height: 1.4),
-            ),
-          ],
-          const SizedBox(height: 12),
-          OutlinedButton.icon(
-            onPressed: onOpenPolicies,
-            style: OutlinedButton.styleFrom(
-              foregroundColor: brand,
-              side: const BorderSide(color: sakuraBorder),
-              minimumSize: const Size(double.infinity, 42),
-            ),
-            icon: const Icon(Icons.policy_outlined, size: 18),
-            label: const Text('Xem chính sách cửa hàng & giao hàng'),
           ),
         ],
       ),
     );
   }
-}
-
-void showHomeNotificationsSheet(BuildContext context, Shop shop) {
-  unawaited(shop.refreshSupportNotifications());
-  showModalBottomSheet<void>(
-    context: context,
-    isScrollControlled: true,
-    backgroundColor: Colors.white,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
-    ),
-    builder: (context) => SafeArea(
-      child: ConstrainedBox(
-        constraints: BoxConstraints(
-          maxHeight: MediaQuery.sizeOf(context).height * 0.82,
-        ),
-        child: ListenableBuilder(
-          listenable: shop,
-          builder: (context, _) {
-            final catalog = shop.catalog;
-            final cms = catalog?.cms ?? const <String, dynamic>{};
-            final announcement = str(cms['announcement']).trim();
-            final activeOrders = shop.recentOrders
-                .where((order) => !orderIsClosed(order))
-                .toList();
-            final reviewOrders = shop.reviewableCompletedOrders;
-            final restocked = shop.backInStockFavorites;
-            final tickets = shop.notificationTickets;
-            final returns = shop.notificationReturns;
-            final promos = catalog?.promotions ?? const <Json>[];
-            final ledger = rows(shop.memberLoyalty?['ledger']).take(3).toList();
-            final broadcasts = catalog?.broadcastNotifications ?? const <Json>[];
-            final unread = shop.unreadNotificationCount;
-            final isEmpty = broadcasts.isEmpty &&
-                activeOrders.isEmpty &&
-                reviewOrders.isEmpty &&
-                restocked.isEmpty &&
-                tickets.isEmpty &&
-                returns.isEmpty &&
-                announcement.isEmpty &&
-                promos.isEmpty &&
-                ledger.isEmpty &&
-                (catalog?.acceptingOrders ?? true);
-
-            Widget dot(bool isUnread) => isUnread
-                ? Container(
-                    width: 7,
-                    height: 7,
-                    margin: const EdgeInsets.only(right: 6),
-                    decoration: const BoxDecoration(
-                      color: brand,
-                      shape: BoxShape.circle,
-                    ),
-                  )
-                : const SizedBox.shrink();
-
-            return Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 16, 12, 10),
-                  child: Row(
-                    children: [
-                      const Expanded(
-                        child: Text(
-                          'Thông báo cửa hàng',
-                          style: TextStyle(
-                            fontSize: 17.5,
-                            color: Color(0xff231c1e),
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      ),
-                      if (unread > 0)
-                        TextButton(
-                          onPressed: shop.markAllNotificationsRead,
-                          style: TextButton.styleFrom(
-                            foregroundColor: brand,
-                            padding: const EdgeInsets.symmetric(horizontal: 8),
-                            minimumSize: Size.zero,
-                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                          ),
-                          child: const Text(
-                            'Đọc tất cả',
-                            style: TextStyle(
-                                fontSize: 12.5, fontWeight: FontWeight.w600),
-                          ),
-                        ),
-                      IconButton(
-                        tooltip: 'Đóng',
-                        onPressed: () => Navigator.pop(context),
-                        icon: const Icon(Icons.close_rounded, size: 20),
-                      ),
-                    ],
-                  ),
-                ),
-                const Divider(height: 1, color: Color(0xffece7e9)),
-                Flexible(
-                  child: isEmpty
-                      ? const Padding(
-                          padding: EdgeInsets.all(28),
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(Icons.notifications_none_rounded,
-                                  size: 32, color: Color(0xff756b6e)),
-                              SizedBox(height: 10),
-                              Text(
-                                'Chưa có thông báo mới',
-                                style: TextStyle(
-                                    fontSize: 15,
-                                    fontWeight: FontWeight.w700,
-                                    color: Color(0xff231c1e)),
-                              ),
-                              SizedBox(height: 4),
-                              Text(
-                                'Đơn hàng đang xử lý, điểm thành viên và ưu đãi mới sẽ hiển thị tại đây.',
-                                textAlign: TextAlign.center,
-                                style: TextStyle(
-                                    fontSize: 13, color: Color(0xff756b6e)),
-                              ),
-                            ],
-                          ),
-                        )
-                      : SingleChildScrollView(
-                          padding: const EdgeInsets.only(bottom: 16),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              if (catalog != null && !catalog.acceptingOrders) ...[
-                                Builder(builder: (_) {
-                                  final nid = 'pause:${catalog.pauseReason}';
-                                  final isUnread =
-                                      !shop.readNotificationIds.contains(nid);
-                                  return ListTile(
-                                    onTap: () => shop.markNotificationRead(nid),
-                                    leading: const Icon(
-                                        Icons.pause_circle_outline,
-                                        color: brand),
-                                    title: Row(children: [
-                                      dot(isUnread),
-                                      const Expanded(
-                                        child: Text('Tạm ngưng nhận đơn',
-                                            style: TextStyle(
-                                                fontSize: 14,
-                                                fontWeight: FontWeight.w600)),
-                                      ),
-                                    ]),
-                                    subtitle: Text(
-                                      catalog.pauseReason.isEmpty
-                                          ? 'Cửa hàng đang tạm ngưng nhận đơn mới.'
-                                          : catalog.pauseReason,
-                                      style: const TextStyle(fontSize: 12.5),
-                                    ),
-                                  );
-                                }),
-                                const Divider(
-                                    height: 1,
-                                    indent: 56,
-                                    color: Color(0xffece7e9)),
-                              ],
-                              if (announcement.isNotEmpty) ...[
-                                Builder(builder: (_) {
-                                  final nid =
-                                      'announcement:${announcement.hashCode}';
-                                  final isUnread =
-                                      !shop.readNotificationIds.contains(nid);
-                                  return ListTile(
-                                    onTap: () => shop.markNotificationRead(nid),
-                                    leading: const Icon(Icons.campaign_outlined,
-                                        color: Color(0xff231c1e)),
-                                    title: Row(children: [
-                                      dot(isUnread),
-                                      const Expanded(
-                                        child: Text('Tin từ Konni Mart',
-                                            style: TextStyle(
-                                                fontSize: 14,
-                                                fontWeight: FontWeight.w600)),
-                                      ),
-                                    ]),
-                                    subtitle: Text(announcement,
-                                        style: const TextStyle(
-                                            fontSize: 12.5, height: 1.4)),
-                                  );
-                                }),
-                                const Divider(
-                                    height: 1,
-                                    indent: 56,
-                                    color: Color(0xffece7e9)),
-                              ],
-                              for (final b in broadcasts) ...[
-                                Builder(builder: (_) {
-                                  final bid = str(b['id']);
-                                  final nid = 'broadcast:$bid';
-                                  final isUnread =
-                                      !shop.readNotificationIds.contains(nid);
-                                  final cat = str(b['category']);
-                                  final icon = switch (cat) {
-                                    'restock' => Icons.inventory_2_outlined,
-                                    'holiday' => Icons.event_available_outlined,
-                                    'order' => Icons.local_shipping_outlined,
-                                    _ => Icons.local_offer_outlined,
-                                  };
-                                  return ListTile(
-                                    onTap: () {
-                                      shop.markNotificationRead(nid);
-                                      final target = str(b['actionTarget']);
-                                      if (target.startsWith('product:')) {
-                                        final p = shop.product(target.substring(8));
-                                        if (p != null) {
-                                          Navigator.pop(context);
-                                          pushProduct(context, shop, p);
-                                        }
-                                      }
-                                    },
-                                    leading: Icon(icon, color: brand),
-                                    title: Row(children: [
-                                      dot(isUnread),
-                                      Expanded(
-                                        child: Text(
-                                          str(b['title']),
-                                          style: const TextStyle(
-                                              fontSize: 14,
-                                              fontWeight: FontWeight.w700),
-                                        ),
-                                      ),
-                                    ]),
-                                    subtitle: str(b['body']).isEmpty
-                                        ? null
-                                        : Text(
-                                            str(b['body']),
-                                            style: const TextStyle(
-                                                fontSize: 12.5, height: 1.4),
-                                          ),
-                                  );
-                                }),
-                                const Divider(
-                                    height: 1,
-                                    indent: 56,
-                                    color: Color(0xffece7e9)),
-                              ],
-                              for (final order in activeOrders) ...[
-                                Builder(builder: (_) {
-                                  final st = str(
-                                      object(order['statuses'])['order'] ??
-                                          order['status']);
-                                  final ful = str(
-                                      object(order['statuses'])['fulfillment']);
-                                  final nid = 'order:${orderId(order)}:$st:$ful';
-                                  final isUnread =
-                                      !shop.readNotificationIds.contains(nid);
-                                  final needsConfirm =
-                                      st == 'awaiting_customer_confirmation';
-                                  return ListTile(
-                                    leading: Icon(
-                                      needsConfirm
-                                          ? Icons.warning_amber_rounded
-                                          : Icons.local_shipping_outlined,
-                                      color: needsConfirm
-                                          ? brand
-                                          : const Color(0xff231c1e),
-                                    ),
-                                    title: Row(children: [
-                                      dot(isUnread),
-                                      Expanded(
-                                        child: Text(
-                                          orderStatus(order),
-                                          style: TextStyle(
-                                            fontSize: 14,
-                                            fontWeight: FontWeight.w600,
-                                            color: needsConfirm
-                                                ? brand
-                                                : const Color(0xff231c1e),
-                                          ),
-                                        ),
-                                      ),
-                                    ]),
-                                    subtitle: Text(
-                                      'Đơn ${orderId(order)}${needsConfirm ? ' · Cần bạn xác nhận' : ''}',
-                                      style: const TextStyle(fontSize: 12),
-                                    ),
-                                    trailing: const Icon(
-                                        Icons.chevron_right_rounded,
-                                        size: 19),
-                                    onTap: () {
-                                      shop.markNotificationRead(nid);
-                                      Navigator.pop(context);
-                                      Navigator.push<void>(
-                                        context,
-                                        MaterialPageRoute(
-                                          builder: (_) => OrderDetailPage(
-                                            shop: shop,
-                                            id: orderId(order),
-                                            initial: order,
-                                          ),
-                                        ),
-                                      );
-                                    },
-                                  );
-                                }),
-                                const Divider(
-                                    height: 1,
-                                    indent: 56,
-                                    color: Color(0xffece7e9)),
-                              ],
-                              for (final ticket in tickets) ...[
-                                Builder(builder: (_) {
-                                  final tid = str(ticket['id']);
-                                  final oid = str(ticket['orderId']);
-                                  final nid =
-                                      'ticket:$tid:${str(ticket['status'])}:${str(ticket['updatedAt'])}';
-                                  final isUnread =
-                                      !shop.readNotificationIds.contains(nid);
-                                  final reply = str(ticket['latestStaffReply']);
-                                  return ListTile(
-                                    leading: const Icon(
-                                        Icons.support_agent_outlined,
-                                        color: brand),
-                                    title: Row(children: [
-                                      dot(isUnread),
-                                      Expanded(
-                                        child: Text(
-                                          reply.isNotEmpty
-                                              ? 'CSKH vừa phản hồi ($oid)'
-                                              : str(ticket['subject']).isNotEmpty
-                                                  ? str(ticket['subject'])
-                                                  : 'Hỗ trợ đơn $oid',
-                                          style: const TextStyle(
-                                              fontSize: 14,
-                                              fontWeight: FontWeight.w600),
-                                        ),
-                                      ),
-                                    ]),
-                                    subtitle: Text(
-                                      reply.isNotEmpty
-                                          ? reply
-                                          : 'Trạng thái: ${statusLabel(ticket['status'])}',
-                                      maxLines: 2,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(fontSize: 12),
-                                    ),
-                                    trailing: const Icon(
-                                        Icons.chevron_right_rounded,
-                                        size: 19),
-                                    onTap: () {
-                                      shop.markNotificationRead(nid);
-                                      Navigator.pop(context);
-                                      if (oid.isNotEmpty) {
-                                        Navigator.push<void>(
-                                          context,
-                                          MaterialPageRoute(
-                                            builder: (_) => OrderDetailPage(
-                                              shop: shop,
-                                              id: oid,
-                                            ),
-                                          ),
-                                        );
-                                      }
-                                    },
-                                  );
-                                }),
-                                const Divider(
-                                    height: 1,
-                                    indent: 56,
-                                    color: Color(0xffece7e9)),
-                              ],
-                              for (final ret in returns) ...[
-                                Builder(builder: (_) {
-                                  final rid = str(ret['id']);
-                                  final oid = str(ret['orderId']);
-                                  final st = str(ret['status']);
-                                  final nid =
-                                      'return:$rid:$st:${str(ret['updatedAt'])}';
-                                  final isUnread =
-                                      !shop.readNotificationIds.contains(nid);
-                                  final label = switch (st) {
-                                    'approved' => 'Đã duyệt đổi trả / hoàn tiền',
-                                    'completed' || 'refunded' => 'Đã hoàn tiền',
-                                    _ => statusLabel(st),
-                                  };
-                                  return ListTile(
-                                    leading: const Icon(
-                                        Icons.assignment_return_outlined,
-                                        color: brand),
-                                    title: Row(children: [
-                                      dot(isUnread),
-                                      Expanded(
-                                        child: Text(
-                                          'Đổi trả đơn $oid',
-                                          style: const TextStyle(
-                                              fontSize: 14,
-                                              fontWeight: FontWeight.w600),
-                                        ),
-                                      ),
-                                    ]),
-                                    subtitle: Text(label,
-                                        style: const TextStyle(fontSize: 12)),
-                                    trailing: const Icon(
-                                        Icons.chevron_right_rounded,
-                                        size: 19),
-                                    onTap: () {
-                                      shop.markNotificationRead(nid);
-                                      Navigator.pop(context);
-                                      if (oid.isNotEmpty) {
-                                        Navigator.push<void>(
-                                          context,
-                                          MaterialPageRoute(
-                                            builder: (_) => OrderDetailPage(
-                                              shop: shop,
-                                              id: oid,
-                                            ),
-                                          ),
-                                        );
-                                      }
-                                    },
-                                  );
-                                }),
-                                const Divider(
-                                    height: 1,
-                                    indent: 56,
-                                    color: Color(0xffece7e9)),
-                              ],
-                              for (final item in restocked) ...[
-                                Builder(builder: (_) {
-                                  final nid = 'restock:${item.id}';
-                                  final isUnread =
-                                      !shop.readNotificationIds.contains(nid);
-                                  return ListTile(
-                                    leading: const Icon(
-                                        Icons.inventory_2_outlined,
-                                        color: Color(0xff1f8a5b)),
-                                    title: Row(children: [
-                                      dot(isUnread),
-                                      Expanded(
-                                        child: Text(
-                                          '${item.name} đã có hàng lại',
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: const TextStyle(
-                                              fontSize: 14,
-                                              fontWeight: FontWeight.w600),
-                                        ),
-                                      ),
-                                    ]),
-                                    subtitle: Text(
-                                      'Món bạn yêu thích vừa về kho · ${vnd(item.price)}',
-                                      style: const TextStyle(fontSize: 12),
-                                    ),
-                                    trailing: const Icon(
-                                        Icons.chevron_right_rounded,
-                                        size: 19),
-                                    onTap: () {
-                                      shop.dismissBackInStock(item.id);
-                                      Navigator.pop(context);
-                                      pushProduct(context, shop, item);
-                                    },
-                                  );
-                                }),
-                                const Divider(
-                                    height: 1,
-                                    indent: 56,
-                                    color: Color(0xffece7e9)),
-                              ],
-                              for (final order in reviewOrders) ...[
-                                Builder(builder: (_) {
-                                  final oid = orderId(order);
-                                  final nid = 'review:$oid';
-                                  final isUnread =
-                                      !shop.readNotificationIds.contains(nid);
-                                  return ListTile(
-                                    leading: const Icon(
-                                        Icons.star_outline_rounded,
-                                        color: Color(0xffd98a00)),
-                                    title: Row(children: [
-                                      dot(isUnread),
-                                      Expanded(
-                                        child: Text(
-                                          'Đánh giá đơn $oid',
-                                          style: const TextStyle(
-                                              fontSize: 14,
-                                              fontWeight: FontWeight.w600),
-                                        ),
-                                      ),
-                                    ]),
-                                    subtitle: const Text(
-                                      'Đơn đã hoàn tất · Chia sẻ cảm nhận về sản phẩm',
-                                      style: TextStyle(fontSize: 12),
-                                    ),
-                                    trailing: const Icon(
-                                        Icons.chevron_right_rounded,
-                                        size: 19),
-                                    onTap: () {
-                                      shop.markNotificationRead(nid);
-                                      Navigator.pop(context);
-                                      Navigator.push<void>(
-                                        context,
-                                        MaterialPageRoute(
-                                          builder: (_) => OrderDetailPage(
-                                            shop: shop,
-                                            id: oid,
-                                            initial: order,
-                                          ),
-                                        ),
-                                      );
-                                    },
-                                  );
-                                }),
-                                const Divider(
-                                    height: 1,
-                                    indent: 56,
-                                    color: Color(0xffece7e9)),
-                              ],
-                              for (final entry in ledger) ...[
-                                Builder(builder: (_) {
-                                  final nid = 'loyalty:${str(entry['id'])}';
-                                  final isUnread =
-                                      !shop.readNotificationIds.contains(nid);
-                                  final delta = entry['pointsDelta'] is int
-                                      ? entry['pointsDelta'] as int
-                                      : (entry['points_delta'] is int
-                                          ? entry['points_delta'] as int
-                                          : 0);
-                                  return ListTile(
-                                    leading: const Icon(
-                                        Icons.workspace_premium_outlined,
-                                        color: brand),
-                                    title: Row(children: [
-                                      dot(isUnread),
-                                      Expanded(
-                                        child: Text(
-                                          '${delta >= 0 ? '+' : ''}$delta điểm thành viên',
-                                          style: const TextStyle(
-                                              fontSize: 14,
-                                              fontWeight: FontWeight.w600),
-                                        ),
-                                      ),
-                                    ]),
-                                    subtitle: Text(
-                                      str(entry['reason']).isEmpty
-                                          ? 'Biến động điểm Konni Member'
-                                          : str(entry['reason']),
-                                      style: const TextStyle(fontSize: 12),
-                                    ),
-                                    trailing: const Icon(
-                                        Icons.chevron_right_rounded,
-                                        size: 19),
-                                    onTap: () {
-                                      shop.markNotificationRead(nid);
-                                      Navigator.pop(context);
-                                      Navigator.push<void>(
-                                        context,
-                                        MaterialPageRoute(
-                                          builder: (_) =>
-                                              LoyaltyPage(shop: shop),
-                                        ),
-                                      );
-                                    },
-                                  );
-                                }),
-                                const Divider(
-                                    height: 1,
-                                    indent: 56,
-                                    color: Color(0xffece7e9)),
-                              ],
-                              for (final promo in promos) ...[
-                                Builder(builder: (_) {
-                                  final code = str(promo['code']);
-                                  final nid = 'promo:$code';
-                                  final isUnread =
-                                      !shop.readNotificationIds.contains(nid);
-                                  final saved = shop.coupon == code;
-                                  return ListTile(
-                                    leading: const Icon(
-                                        Icons.confirmation_number_outlined,
-                                        color: Color(0xff231c1e)),
-                                    title: Row(children: [
-                                      dot(isUnread),
-                                      Expanded(
-                                        child: Text(
-                                          str(promo['title']).isNotEmpty
-                                              ? str(promo['title'])
-                                              : str(promo['name']),
-                                          style: const TextStyle(
-                                              fontSize: 14,
-                                              fontWeight: FontWeight.w600),
-                                        ),
-                                      ),
-                                    ]),
-                                    subtitle: Text('Mã $code',
-                                        style: const TextStyle(fontSize: 12)),
-                                    trailing: TextButton(
-                                      onPressed: shop.checkoutLocked || saved
-                                          ? null
-                                          : () {
-                                              shop.markNotificationRead(nid);
-                                              shop.setCoupon(code);
-                                              showAppToast(
-                                                context,
-                                                message:
-                                                    'Đã lưu mã $code vào giỏ hàng',
-                                              );
-                                            },
-                                      style: TextButton.styleFrom(
-                                        foregroundColor: brand,
-                                      ),
-                                      child: Text(saved ? 'Đã lưu' : 'Lưu mã'),
-                                    ),
-                                  );
-                                }),
-                                const Divider(
-                                    height: 1,
-                                    indent: 56,
-                                    color: Color(0xffece7e9)),
-                              ],
-                            ],
-                          ),
-                        ),
-                ),
-              ],
-            );
-          },
-        ),
-      ),
-    ),
-  );
 }

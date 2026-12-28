@@ -2,6 +2,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'api.dart';
+import 'konni_theme.dart';
 import 'shop.dart';
 
 /// A route-local search session. Query, mode and branch changes invalidate all
@@ -122,10 +123,10 @@ class _DiscoverySearchResultsState extends State<DiscoverySearchResults> {
 
   @override
   Widget build(BuildContext context) {
-    const bgBand = Color(0xfff4f2f3);
-    const hairline = Color(0xffece7e9);
-    const charcoal = Color(0xff231c1e);
-    const subText = Color(0xff756b6e);
+    const bgBand = Color(0xfff4f5f7);
+    const hairline = Color(0xffe5e7eb);
+    const charcoal = Color(0xff111827);
+    const subText = Color(0xff6b7280);
 
     if (input.isEmpty) {
       final hotKeywords = widget.shop.catalog?.hotKeywords ?? const <Json>[];
@@ -148,7 +149,7 @@ class _DiscoverySearchResultsState extends State<DiscoverySearchResults> {
                     const Row(
                       children: [
                         Icon(Icons.local_fire_department_rounded,
-                            size: 18, color: Color(0xffc8102e)),
+                            size: 18, color: KonniColors.brand),
                         SizedBox(width: 6),
                         Text(
                           'Tìm kiếm nổi bật',
@@ -175,9 +176,9 @@ class _DiscoverySearchResultsState extends State<DiscoverySearchResults> {
                               padding: const EdgeInsets.symmetric(
                                   horizontal: 12, vertical: 7),
                               decoration: BoxDecoration(
-                                color: const Color(0xfffff5f7),
+                                color: const Color(0xfff4f5f7),
                                 borderRadius: BorderRadius.circular(99),
-                                border: Border.all(color: const Color(0xfff3dce1)),
+                                border: Border.all(color: const Color(0xffe5e7eb)),
                               ),
                               child: Row(
                                 mainAxisSize: MainAxisSize.min,
@@ -196,7 +197,7 @@ class _DiscoverySearchResultsState extends State<DiscoverySearchResults> {
                                       padding: const EdgeInsets.symmetric(
                                           horizontal: 6, vertical: 1.5),
                                       decoration: BoxDecoration(
-                                        color: const Color(0xffc8102e),
+                                        color: KonniColors.brand,
                                         borderRadius: BorderRadius.circular(99),
                                       ),
                                       child: Text(
@@ -269,7 +270,7 @@ class _DiscoverySearchResultsState extends State<DiscoverySearchResults> {
           ),
           if (_loading)
             const LinearProgressIndicator(
-                minHeight: 2, color: Color(0xffc8102e)),
+                minHeight: 2, color: KonniColors.brand),
           if (_error != null)
             Container(
               color: Colors.white,
@@ -334,7 +335,7 @@ class _DiscoverySearchResultsState extends State<DiscoverySearchResults> {
                               child: Container(
                                 width: 54,
                                 height: 54,
-                                color: const Color(0xfff5f5f7),
+                                color: const Color(0xfff4f5f7),
                                 padding: const EdgeInsets.all(4),
                                 child: widget.imageBuilder(_items[i].image),
                               ),
@@ -387,7 +388,7 @@ class _DiscoverySearchResultsState extends State<DiscoverySearchResults> {
                                       color: !_items[i].purchasable ||
                                               _items[i].stock <= 0
                                           ? subText
-                                          : const Color(0xffc8102e),
+                                          : KonniColors.brand,
                                     ),
                                   ),
                                 ],
@@ -396,7 +397,7 @@ class _DiscoverySearchResultsState extends State<DiscoverySearchResults> {
                             const Padding(
                               padding: EdgeInsets.only(top: 14),
                               child: Icon(Icons.chevron_right_rounded,
-                                  size: 19, color: Color(0xffaba2a5)),
+                                  size: 19, color: Color(0xff9ca3af)),
                             ),
                           ],
                         ),
@@ -413,8 +414,8 @@ class _DiscoverySearchResultsState extends State<DiscoverySearchResults> {
               child: OutlinedButton(
                 onPressed: widget.onSubmit,
                 style: OutlinedButton.styleFrom(
-                  foregroundColor: const Color(0xffc8102e),
-                  side: const BorderSide(color: Color(0xffe4dde0)),
+                  foregroundColor: KonniColors.brand,
+                  side: const BorderSide(color: Color(0xffe5e7eb)),
                   shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(10)),
                 ),
@@ -429,8 +430,8 @@ class _DiscoverySearchResultsState extends State<DiscoverySearchResults> {
                 onPressed: _loading ? null : () => _load(more: true),
                 style: OutlinedButton.styleFrom(
                   backgroundColor: Colors.white,
-                  foregroundColor: const Color(0xffc8102e),
-                  side: const BorderSide(color: Color(0xffe4dde0)),
+                  foregroundColor: KonniColors.brand,
+                  side: const BorderSide(color: Color(0xffe5e7eb)),
                   shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(10)),
                 ),

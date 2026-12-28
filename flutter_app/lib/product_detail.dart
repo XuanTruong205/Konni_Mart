@@ -2,12 +2,15 @@
 import 'dart:async';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'api.dart';
 import 'cart.dart';
 import 'catalog.dart' show FavoritesPage, ProductGrid, ProductSearch;
+import 'chat_page.dart' show openShopChat;
 import 'checkout.dart';
 import 'growth_widgets.dart';
+import 'konni_icons.dart';
 import 'orders.dart' show PendingOrderCard;
 import 'product_detail_sections.dart';
 import 'purchase_ui.dart';
@@ -219,6 +222,24 @@ class _ProductPageState extends State<ProductPage> {
     if (mounted) setState(() => navigating = false);
   }
 
+  Future<void> _shareProduct(Product item) async {
+    final skuPart = item.skuCode.isNotEmpty ? ' (Mã: ${item.skuCode})' : '';
+    final originUrl = Uri.base.scheme.startsWith('http')
+        ? '${Uri.base.origin}/storefront/'
+        : '';
+    final msg = originUrl.isNotEmpty
+        ? '${item.name} · ${vnd(item.price)}$skuPart\n$originUrl'
+        : '${item.name} · ${vnd(item.price)}$skuPart';
+    await Clipboard.setData(ClipboardData(text: msg));
+    if (!mounted) return;
+    showAppToast(
+      context,
+      message: 'Đã sao chép thông tin sản phẩm để chia sẻ',
+      icon: Icons.share_rounded,
+      iconColor: brand,
+    );
+  }
+
   Future<void> _openSearch() async {
     if (busy || navigating) return;
     await showSearch<void>(
@@ -241,7 +262,7 @@ class _ProductPageState extends State<ProductPage> {
             : 'Đã lưu "$name" vào Yêu thích',
         icon: wasFav ? Icons.favorite_border_rounded : Icons.favorite_rounded,
         iconColor:
-            wasFav ? const Color(0xffb5a9ad) : const Color(0xffff6b8a),
+            wasFav ? KonniColors.inkSubtle : KonniColors.brand,
       );
     }
   }
@@ -327,7 +348,7 @@ class _ProductPageState extends State<ProductPage> {
                 gradient: LinearGradient(
                   begin: Alignment.topCenter,
                   end: Alignment.bottomCenter,
-                  colors: [Color(0xffffe9ef), Color(0xfffff7f9)],
+                  colors: [Color(0xffffffff), Color(0xffffffff)],
                 ),
               ),
             ),
@@ -366,6 +387,11 @@ class _ProductPageState extends State<ProductPage> {
               ],
             ),
             actions: [
+              IconButton(
+                tooltip: 'Chia sẻ sản phẩm',
+                onPressed: () => _shareProduct(item),
+                icon: const Icon(Icons.share_outlined, size: 21, color: inkDark),
+              ),
               IconButton(
                 tooltip: 'Tìm kiếm sản phẩm',
                 onPressed: busy || navigating ? null : _openSearch,
@@ -417,7 +443,7 @@ class _ProductPageState extends State<ProductPage> {
                       const LinearProgressIndicator(
                         minHeight: 2,
                         color: brand,
-                        backgroundColor: blush,
+                        backgroundColor: sakuraBorder,
                       ),
                     if (shop.checkoutLocked)
                       Padding(
@@ -458,7 +484,7 @@ class _ProductPageState extends State<ProductPage> {
                                 if (item.brand.isNotEmpty)
                                   DecoratedBox(
                                     decoration: BoxDecoration(
-                                      color: const Color(0xfffdecef),
+                                      color: const Color(0xfffef3f2),
                                       borderRadius: BorderRadius.circular(5),
                                     ),
                                     child: Padding(
@@ -480,7 +506,7 @@ class _ProductPageState extends State<ProductPage> {
                                     'Mã SP: ${item.skuCode}',
                                     style: const TextStyle(
                                       fontSize: 11,
-                                      color: Color(0xff9a8f92),
+                                      color: Color(0xff6b7280),
                                       fontWeight: FontWeight.w400,
                                     ),
                                   ),
@@ -495,7 +521,7 @@ class _ProductPageState extends State<ProductPage> {
                               height: 1.28,
                               letterSpacing: -0.2,
                               fontWeight: FontWeight.w700,
-                              color: Color(0xff1e1618),
+                              color: Color(0xff111827),
                             ),
                           ),
                           if (item.ratingCount > 0) ...[
@@ -512,7 +538,7 @@ class _ProductPageState extends State<ProductPage> {
                                     style: const TextStyle(
                                       fontSize: 12.5,
                                       fontWeight: FontWeight.w600,
-                                      color: Color(0xff524649),
+                                      color: Color(0xff4b5563),
                                     ),
                                   ),
                                 ),
@@ -539,14 +565,14 @@ class _ProductPageState extends State<ProductPage> {
                                   vnd(item.originalPrice),
                                   style: const TextStyle(
                                     fontSize: 14,
-                                    color: Color(0xff8c8285),
+                                    color: Color(0xff6b7280),
                                     decoration: TextDecoration.lineThrough,
                                   ),
                                 ),
                               if (discount && discountPct > 0)
                                 DecoratedBox(
                                   decoration: BoxDecoration(
-                                    color: const Color(0xfffdecef),
+                                    color: const Color(0xfffef3f2),
                                     borderRadius: BorderRadius.circular(8),
                                   ),
                                   child: Padding(
@@ -566,8 +592,46 @@ class _ProductPageState extends State<ProductPage> {
                           ),
                           const SizedBox(height: 8),
                           _stockBadge(item),
+                          Builder(builder: (_) {
+                            final earnPts = shop.estimateEarnPointsForAmount(
+                                item.price * quantity);
+                            if (earnPts <= 0) return const SizedBox.shrink();
+                            return Padding(
+                              padding: const EdgeInsets.only(top: 8),
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 10, vertical: 6),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xffeef9f3),
+                                  borderRadius: BorderRadius.circular(8),
+                                  border: Border.all(
+                                      color: const Color(0xffb8e6cd)),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    const Konni3dGlyph(
+                                      kind: KonniIconKind.coin,
+                                      size: 15,
+                                    ),
+                                    const SizedBox(width: 6),
+                                    Flexible(
+                                      child: Text(
+                                        'Tích +$earnPts điểm thành viên khi hoàn tất đơn',
+                                        style: const TextStyle(
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w600,
+                                          color: Color(0xff16794f),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            );
+                          }),
                           const SizedBox(height: 12),
-                          const Divider(height: 1, color: Color(0xfff3ecef)),
+                          const Divider(height: 1, color: Color(0xfff3f4f6)),
                           ProductVariantCards(
                             item: item,
                             options: variantOptions,
@@ -627,6 +691,8 @@ class _ProductPageState extends State<ProductPage> {
                           shop: shop,
                           title: 'Mã ưu đãi áp dụng',
                           compact: true,
+                          product: item,
+                          productQty: quantity,
                         ),
                       ),
                     ProductDescriptionCard(
@@ -635,6 +701,7 @@ class _ProductPageState extends State<ProductPage> {
                       onToggleExpand: () =>
                           setState(() => expanded = !expanded),
                       storageText: _storage(item.storageMode),
+                      expiryText: _formatExpiry(item.nearestExpiryAt),
                     ),
                     _profileFacts(item),
                     ProductDeliveryCard(shop: shop),
@@ -646,16 +713,21 @@ class _ProductPageState extends State<ProductPage> {
                       }),
                     ),
                     Builder(builder: (_) {
-                      final crossSell =
-                          smartCrossSellProducts(shop, [item], limit: 6);
-                      if (crossSell.isEmpty) return const SizedBox.shrink();
+                      final plan = resolveSmartCrossSell(
+                        shop,
+                        [item],
+                        excludeIds: {for (final r in related) r.id},
+                        limit: 6,
+                        displayScope: 'product_detail',
+                      );
+                      if (plan.offers.isEmpty) return const SizedBox.shrink();
                       return Padding(
                         padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
                         child: SmartCrossSellSection(
                           shop: shop,
-                          products: crossSell,
-                          title: 'Thường mua cùng nhau',
-                          subtitle:
+                          offers: plan.offers,
+                          title: plan.title ?? 'Thường mua cùng nhau',
+                          subtitle: plan.subtitle ??
                               'Gợi ý ghép đơn tiện lợi cho mẹ & bé',
                         ),
                       );
@@ -704,9 +776,9 @@ class _ProductPageState extends State<ProductPage> {
                   visualDensity: VisualDensity.standard,
                   padding: EdgeInsets.symmetric(
                       horizontal: compactRow ? 8 : 10, vertical: 10),
-                  backgroundColor: const Color(0xfffff6f8),
+                  backgroundColor: Colors.white,
                   foregroundColor: brand,
-                  side: const BorderSide(color: Color(0xffe4bcc5)),
+                  side: const BorderSide(color: Color(0xfffca5a5)),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(12),
                   ),
@@ -783,6 +855,23 @@ class _ProductPageState extends State<ProductPage> {
                 ),
               );
 
+              final chatBtn = IconButton.outlined(
+                key: const Key('detail-chat'),
+                tooltip: 'Chat tư vấn',
+                onPressed: () =>
+                    openShopChat(context, shop, product: current ?? widget.product),
+                style: IconButton.styleFrom(
+                  minimumSize: const Size(44, 46),
+                  foregroundColor: brand,
+                  backgroundColor: Colors.white,
+                  side: const BorderSide(color: Color(0xffe5e7eb)),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+                icon: const Icon(Icons.chat_bubble_outline_rounded, size: 19),
+              );
+
               return Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -801,7 +890,7 @@ class _ProductPageState extends State<ProductPage> {
                               style: TextStyle(
                                 fontSize: 11.5,
                                 fontWeight: FontWeight.w500,
-                                color: Color(0xff7d7376),
+                                color: Color(0xff6b7280),
                               ),
                             ),
                             Text(
@@ -814,7 +903,9 @@ class _ProductPageState extends State<ProductPage> {
                             ),
                           ],
                         ),
-                        const SizedBox(width: 10),
+                        const SizedBox(width: 8),
+                        chatBtn,
+                        const SizedBox(width: 8),
                         Expanded(flex: 11, child: addBtn),
                         const SizedBox(width: 8),
                         Expanded(flex: 10, child: buyBtn),
@@ -857,6 +948,34 @@ class _ProductPageState extends State<ProductPage> {
                         ],
                       ),
                     ),
+                    const SizedBox(height: 8),
+                    OutlinedButton(
+                      key: const Key('detail-chat-wide'),
+                      onPressed: () => openShopChat(context, shop,
+                          product: current ?? widget.product),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: brand,
+                        side: const BorderSide(color: Color(0xffe5e7eb)),
+                        minimumSize: const Size(double.infinity, 40),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                      child: const Row(
+                        mainAxisSize: MainAxisSize.min,
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(Icons.chat_bubble_outline_rounded, size: 16),
+                          SizedBox(width: 8),
+                          Flexible(
+                            child: Text(
+                              'Chat tư vấn sản phẩm này',
+                              textAlign: TextAlign.center,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
                   ],
                 ],
               );
@@ -868,31 +987,144 @@ class _ProductPageState extends State<ProductPage> {
   Widget _stockBadge(Product item) {
     final unavailable = current == null;
     final outOfStock = item.stock <= 0;
+    final lowStock = !unavailable && !outOfStock && item.stock <= 10;
     final label = unavailable
         ? 'Ngừng bán'
         : outOfStock
             ? 'Hết hàng'
-            : 'Còn hàng';
-    final color = unavailable || outOfStock ? brand : const Color(0xff249e6b);
-    return Row(
-      mainAxisSize: MainAxisSize.min,
+            : (lowStock ? 'Chỉ còn ${item.stock} sản phẩm' : 'Còn hàng');
+    final color = unavailable || outOfStock
+        ? brand
+        : (lowStock ? const Color(0xffb45309) : const Color(0xff16794f));
+    final expiryText = _formatExpiry(item.nearestExpiryAt);
+    final expirySoon = _isExpiryWithinDays(item.nearestExpiryAt, 60);
+    final alertEnabled = shop.outOfStockFavoriteIds.contains(item.id);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Icon(
-          unavailable || outOfStock
-              ? Icons.error_outline_rounded
-              : Icons.check_circle_rounded,
-          size: 15,
-          color: color,
+        Wrap(
+          spacing: 8,
+          runSpacing: 6,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  unavailable || outOfStock
+                      ? Icons.error_outline_rounded
+                      : (lowStock
+                          ? Icons.inventory_2_outlined
+                          : Icons.check_circle_rounded),
+                  size: 15,
+                  color: color,
+                ),
+                const SizedBox(width: 5),
+                Flexible(
+                  child: Text(
+                    label,
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                      color: color,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            if (item.soldCount > 0)
+              Text(
+                '· Đã bán ${item.soldCount}',
+                style: const TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w500,
+                  color: inkMuted,
+                ),
+              ),
+            if (expiryText.isNotEmpty)
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 8, vertical: 2.5),
+                decoration: BoxDecoration(
+                  color: expirySoon
+                      ? const Color(0xfffff7ea)
+                      : const Color(0xffeef9f3),
+                  borderRadius: BorderRadius.circular(999),
+                  border: Border.all(
+                    color: expirySoon
+                        ? const Color(0xfffde68a)
+                        : const Color(0xffb8e6cd),
+                  ),
+                ),
+                child: Text(
+                  'HSD $expiryText',
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    color: expirySoon
+                        ? const Color(0xffb45309)
+                        : const Color(0xff16794f),
+                  ),
+                ),
+              ),
+          ],
         ),
-        const SizedBox(width: 5),
-        Text(
-          label,
-          style: TextStyle(
-            fontSize: 13,
-            fontWeight: FontWeight.w600,
-            color: color,
+        if (!unavailable && outOfStock) ...[
+          const SizedBox(height: 8),
+          InkWell(
+            onTap: () async {
+              await shop.enableBackInStockAlert(item.id);
+              if (!mounted) return;
+              showAppToast(
+                context,
+                message: 'Đã bật thông báo khi "${item.name}" có hàng lại!',
+                icon: Icons.notifications_active_outlined,
+                iconColor: const Color(0xff16794f),
+              );
+            },
+            borderRadius: BorderRadius.circular(999),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              decoration: BoxDecoration(
+                color: alertEnabled
+                    ? const Color(0xffeef9f3)
+                    : const Color(0xfffef3f2),
+                borderRadius: BorderRadius.circular(999),
+                border: Border.all(
+                  color: alertEnabled
+                      ? const Color(0xffb8e6cd)
+                      : const Color(0xfffecaca),
+                ),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    alertEnabled
+                        ? Icons.notifications_active_rounded
+                        : Icons.notifications_none_rounded,
+                    size: 15,
+                    color: alertEnabled ? const Color(0xff16794f) : brand,
+                  ),
+                  const SizedBox(width: 5),
+                  Flexible(
+                    child: Text(
+                      alertEnabled
+                          ? 'Đã bật nhắc khi có hàng lại'
+                          : 'Báo tôi khi có hàng lại',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: alertEnabled ? const Color(0xff16794f) : brand,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
           ),
-        ),
+        ],
       ],
     );
   }
@@ -980,9 +1212,13 @@ class _ProductPageState extends State<ProductPage> {
       );
 
   Widget _profileFacts(Product item) {
+    final ageLabel = _ageGroupLabel(item.ageGroup);
+    final hasAgeAttr = item.variantAttributes.keys.any((k) =>
+        k.toLowerCase().contains('age') || k.toLowerCase().contains('tuổi'));
     if (item.targetMarket.isEmpty &&
         item.importChannel.isEmpty &&
         item.barcode.isEmpty &&
+        (ageLabel.isEmpty || hasAgeAttr) &&
         item.variantAttributes.isEmpty) {
       return const SizedBox.shrink();
     }
@@ -1007,6 +1243,8 @@ class _ProductPageState extends State<ProductPage> {
           DetailAttributeRow('Nguồn nhập', item.importChannel),
         if (item.barcode.isNotEmpty)
           DetailAttributeRow('Mã vạch', item.barcode),
+        if (ageLabel.isNotEmpty && !hasAgeAttr)
+          DetailAttributeRow('Độ tuổi phù hợp', ageLabel),
         for (final entry in item.variantAttributes.entries)
           DetailAttributeRow(label(entry.key), entry.value),
       ]),
@@ -1016,7 +1254,7 @@ class _ProductPageState extends State<ProductPage> {
   Widget _quantityPicker(bool locked, Product item) {
     final picker = DecoratedBox(
       decoration: BoxDecoration(
-        color: const Color(0xfff6f3f4),
+        color: const Color(0xfff4f5f7),
         borderRadius: BorderRadius.circular(99),
       ),
       child: Row(mainAxisSize: MainAxisSize.min, children: [
@@ -1043,7 +1281,7 @@ class _ProductPageState extends State<ProductPage> {
               style: const TextStyle(
                 fontSize: 15,
                 fontWeight: FontWeight.w700,
-                color: Color(0xff1e1618),
+                color: Color(0xff111827),
               ),
             ),
           ),
@@ -1069,7 +1307,7 @@ class _ProductPageState extends State<ProductPage> {
                 style: TextStyle(
                     fontSize: 14.5,
                     fontWeight: FontWeight.w700,
-                    color: Color(0xff1e1618))),
+                    color: Color(0xff111827))),
             const SizedBox(height: 10),
             picker,
           ])
@@ -1079,7 +1317,7 @@ class _ProductPageState extends State<ProductPage> {
                   style: TextStyle(
                       fontSize: 14.5,
                       fontWeight: FontWeight.w700,
-                      color: Color(0xff1e1618))),
+                      color: Color(0xff111827))),
             ),
             const SizedBox(width: 10),
             picker,
@@ -1093,3 +1331,31 @@ String _storage(String value) => switch (value) {
       'frozen' => 'Bảo quản đông',
       _ => '',
     };
+
+String _ageGroupLabel(String value) => switch (value.trim().toLowerCase()) {
+      '0-3y' => 'Từ sơ sinh – 3 tuổi',
+      '0m+' => 'Từ sơ sinh (0M+)',
+      '6m+' => 'Bé từ 6 tháng+',
+      '9m+' => 'Bé từ 9 tháng+',
+      '12m+' => 'Bé từ 12 tháng+',
+      'mom' => 'Dành cho Mẹ',
+      'family' => 'Cả gia đình',
+      _ => value.trim(),
+    };
+
+String _formatExpiry(String raw) {
+  final text = raw.trim();
+  if (text.isEmpty) return '';
+  final dt = DateTime.tryParse(text);
+  if (dt == null) return '';
+  final local = dt.toUtc().add(const Duration(hours: 7));
+  final dd = local.day.toString().padLeft(2, '0');
+  final mm = local.month.toString().padLeft(2, '0');
+  return '$dd/$mm/${local.year}';
+}
+
+bool _isExpiryWithinDays(String raw, int days) {
+  final dt = DateTime.tryParse(raw.trim());
+  if (dt == null) return false;
+  return dt.difference(DateTime.now().toUtc()).inDays <= days;
+}

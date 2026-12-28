@@ -1,6 +1,7 @@
 // ignore_for_file: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'api.dart';
+import 'konni_theme.dart';
 import 'shop.dart';
 
 /// Read-only comparison; never derives stage, suitability or an alternative SKU.
@@ -14,11 +15,11 @@ class VariantComparison extends StatelessWidget {
   final String groupId, currentId;
   @override
   Widget build(BuildContext context) {
-    const bgBand = Color(0xfff4f2f3);
-    const hairline = Color(0xffece7e9);
-    const charcoal = Color(0xff231c1e);
-    const subText = Color(0xff756b6e);
-    const brandRed = Color(0xffc8102e);
+    const bgBand = Color(0xfff4f5f7);
+    const hairline = Color(0xffe5e7eb);
+    const charcoal = Color(0xff111827);
+    const subText = Color(0xff6b7280);
+    const brandRed = KonniColors.brand;
 
     return Scaffold(
       backgroundColor: bgBand,

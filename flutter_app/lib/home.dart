@@ -9,7 +9,6 @@ import 'api.dart';
 import 'catalog.dart';
 import 'growth_widgets.dart';
 import 'home_sections.dart';
-import 'main.dart' show PolicyPage;
 import 'orders.dart';
 import 'purchase_ui.dart';
 import 'shop.dart';
@@ -275,15 +274,6 @@ class _HomePageState extends State<HomePage> {
     shop.rememberSearchQuery(shop.lastSearchQuery);
   }
 
-  void _openPolicies() {
-    Navigator.push<void>(
-      context,
-      MaterialPageRoute(
-        builder: (_) => PolicyPage(future: shop.api.request('/policies')),
-      ),
-    );
-  }
-
   List<Product> _bestSellers(List<Product> stocked, List<Product> discounts) {
     final nonDiscounted = stocked
         .where((p) => !discounts.any((d) => d.id == p.id))
@@ -464,11 +454,7 @@ class _HomePageState extends State<HomePage> {
         ? resolveGroup('new_arrivals', _newArrivals(stocked, bestSellers))
         : resolveGroup('new_arrivals', const []);
 
-    final favoritesGroup = object(productGroups['favorites']);
     final recommendedGroup = object(productGroups['recommended']);
-    final favoritesList = favoritesGroup['visible'] == true
-        ? resolveGroup('favorites', const [])
-        : const <Product>[];
     final recommendedList = recommendedGroup['visible'] == true
         ? resolveGroup('recommended', const [])
         : const <Product>[];
@@ -481,21 +467,6 @@ class _HomePageState extends State<HomePage> {
         !shop.recentOrders.any((order) => orderId(order) == orderId(latest))) {
       activeOrders.insert(0, latest);
     }
-    final boughtIds = <String>{};
-    for (final order in shop.recentOrders.where((order) =>
-        orderIsClosed(order) &&
-        object(order['statuses'])['order'] != 'cancelled' &&
-        order['status'] != 'cancelled')) {
-      for (final line in rows(order['lines'] ?? order['items'])) {
-        boughtIds.add(str(line['productId'] ?? line['product_id']));
-      }
-    }
-    final rebuy = boughtIds
-        .map(shop.product)
-        .whereType<Product>()
-        .where((product) => product.stock > 0)
-        .take(8)
-        .toList();
 
     final banners = rows(cms['banners'])
         .where((banner) => banner['active'] == true)
@@ -507,6 +478,42 @@ class _HomePageState extends State<HomePage> {
             str(cms['heroTitle']).isNotEmpty ||
             str(cms['heroSubtitle']).isNotEmpty);
 
+    final hasExplicitVouchers =
+        sectionsList?.any((s) => str(s['id']) == 'vouchers') ?? false;
+    final hasExplicitVideos =
+        sectionsList?.any((s) => str(s['id']) == 'short_videos') ?? false;
+    final comboProducts = shop.products
+        .where((p) =>
+            p.name.toLowerCase().contains('combo') ||
+            p.categoryId.toLowerCase().contains('combo') ||
+            p.tags.any((t) => t.toLowerCase().contains('combo')))
+        .take(sectionLimit('combos', 6))
+        .toList();
+
+    final orderAgainProducts = <Product>[];
+    final seenRebuyIds = <String>{};
+    for (final order in shop.recentOrders) {
+      for (final line in rows(order['lines'] ?? order['items'])) {
+        final pid = str(line['productId'] ?? line['product_id'] ?? line['id']);
+        if (pid.isEmpty || !seenRebuyIds.add(pid)) continue;
+        final product = shop.product(pid);
+        if (product != null && product.stock > 0 && product.purchasable) {
+          orderAgainProducts.add(product);
+          if (orderAgainProducts.length >= 6) break;
+        }
+      }
+      if (orderAgainProducts.length >= 6) break;
+    }
+
+    final fullName = str(
+      shop.memberCustomer?['name'] ?? shop.memberCustomer?['fullName'],
+    ).trim();
+    final firstName =
+        fullName.isNotEmpty ? fullName.split(RegExp(r'\s+')).last : '';
+    final greetingText = firstName.isNotEmpty
+        ? 'Chào $firstName, hôm nay mua gì?'
+        : 'Hôm nay tìm gì cho gia đình?';
+
     List<Widget> buildOrderedSections() {
       final orderIds = sectionsList != null
           ? sectionsList
@@ -514,16 +521,20 @@ class _HomePageState extends State<HomePage> {
               .map((s) => str(s['id']))
               .toList()
           : const [
-              'banners',
               'categories',
+              'banners',
               'flash_sale',
+              'vouchers',
               'best_sellers',
+              'short_videos',
+              'combos',
               'new_arrivals',
               'featured',
               'brands',
             ];
 
       final out = <Widget>[];
+      var placedOrderAgain = false;
       for (final id in orderIds) {
         switch (id) {
           case 'banners':
@@ -537,6 +548,12 @@ class _HomePageState extends State<HomePage> {
                 onBrowseAll: () => widget.onBrowse(),
               ));
               out.add(const SizedBox(height: 12));
+            }
+            if (!placedOrderAgain &&
+                !orderIds.contains('flash_sale') &&
+                orderAgainProducts.isNotEmpty) {
+              placedOrderAgain = true;
+              out.add(OrderAgainStrip(shop: shop, products: orderAgainProducts));
             }
             break;
           case 'categories':
@@ -559,9 +576,23 @@ class _HomePageState extends State<HomePage> {
               ));
               out.add(const SizedBox(height: 8));
             }
-            if (blockVisible('sale') && catalog.promotions.isNotEmpty) {
+            if (!placedOrderAgain && orderAgainProducts.isNotEmpty) {
+              placedOrderAgain = true;
+              out.add(OrderAgainStrip(shop: shop, products: orderAgainProducts));
+            }
+            if (!hasExplicitVouchers &&
+                blockVisible('sale') &&
+                catalog.promotions.isNotEmpty) {
               out.add(Padding(
                 padding: const EdgeInsets.only(top: 6),
+                child: HomePromotions(shop: shop),
+              ));
+            }
+            break;
+          case 'vouchers':
+            if (catalog.promotions.isNotEmpty) {
+              out.add(Padding(
+                padding: const EdgeInsets.only(top: 6, bottom: 4),
                 child: HomePromotions(shop: shop),
               ));
             }
@@ -578,9 +609,29 @@ class _HomePageState extends State<HomePage> {
                 shop: shop,
                 onSeeAll: () => widget.onBrowse(),
               ));
-              out.add(Padding(
-                padding: const EdgeInsets.only(top: 10),
-                child: ShortVideoShelf(shop: shop),
+              if (!hasExplicitVideos) {
+                out.add(Padding(
+                  padding: const EdgeInsets.only(top: 10),
+                  child: ShortVideoShelf(shop: shop),
+                ));
+              }
+            }
+            break;
+          case 'short_videos':
+            out.add(Padding(
+              padding: const EdgeInsets.only(top: 10),
+              child: ShortVideoShelf(shop: shop),
+            ));
+            break;
+          case 'combos':
+            if (comboProducts.isNotEmpty) {
+              out.add(HorizontalProductShelf(
+                title: sectionTitle('combos', 'Combo đi sinh & Gói tiết kiệm'),
+                icon: Icons.card_giftcard_rounded,
+                products: comboProducts,
+                shop: shop,
+                badgeText: 'Combo',
+                onSeeAll: () => widget.onBrowse(),
               ));
             }
             break;
@@ -647,20 +698,34 @@ class _HomePageState extends State<HomePage> {
           controller: _scroll,
           physics: const AlwaysScrollableScrollPhysics(),
           slivers: [
-            if (showHeaderSearch) ...[
-              SliverToBoxAdapter(
-                child: Center(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 1120),
-                    child: HomeDeliveryArea(shop: shop),
+            SliverToBoxAdapter(
+              child: wrapSection(
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 6, 16, 0),
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      greetingText,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: -0.3,
+                        height: 1.2,
+                        color: KonniColors.ink,
+                      ),
+                    ),
                   ),
                 ),
               ),
+            ),
+            if (showHeaderSearch) ...[
               SliverAppBar(
                 primary: false,
                 automaticallyImplyLeading: false,
                 pinned: true,
-                toolbarHeight: 62,
+                toolbarHeight: 54,
                 titleSpacing: 16,
                 backgroundColor: cream,
                 surfaceTintColor: Colors.transparent,
@@ -676,7 +741,7 @@ class _HomePageState extends State<HomePage> {
               ),
             ],
             SliverPadding(
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 28),
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 28),
               sliver: SliverList.list(children: [
                 wrapSection(PendingOrderCard(shop: shop)),
                 if (shop.pending == null &&
@@ -714,16 +779,6 @@ class _HomePageState extends State<HomePage> {
                       : 'Tạm ngưng nhận đơn. ${catalog.pauseReason}')),
                 for (final section in buildOrderedSections())
                   section is SizedBox ? section : wrapSection(section),
-                if (favoritesList.isNotEmpty)
-                  wrapSection(HorizontalProductShelf(
-                    title: str(favoritesGroup['title']).trim().isNotEmpty
-                        ? str(favoritesGroup['title']).trim()
-                        : 'Sản phẩm được yêu thích',
-                    icon: Icons.favorite_outline_rounded,
-                    products: favoritesList,
-                    shop: shop,
-                    onSeeAll: () => widget.onBrowse(),
-                  )),
                 if (recommendedList.isNotEmpty)
                   wrapSection(HorizontalProductShelf(
                     title: str(recommendedGroup['title']).trim().isNotEmpty
@@ -734,11 +789,6 @@ class _HomePageState extends State<HomePage> {
                     shop: shop,
                     onSeeAll: () => widget.onBrowse(),
                   )),
-                if (rebuy.isNotEmpty) ...[
-                  wrapSection(const SectionHeading('Sản phẩm đã mua',
-                      icon: Icons.history_rounded)),
-                  wrapSection(ProductGrid(products: rebuy, shop: shop)),
-                ],
                 if (shop.products.isEmpty)
                   wrapSection(Padding(
                     padding: const EdgeInsets.only(top: 8),
@@ -752,16 +802,6 @@ class _HomePageState extends State<HomePage> {
                         icon: const Icon(Icons.refresh_rounded, size: 18),
                         label: const Text('Tải lại'),
                       ),
-                    ),
-                  )),
-                // Store Information & Delivery Policy
-                if (blockVisible('benefits'))
-                  wrapSection(Padding(
-                    padding: const EdgeInsets.only(top: 18),
-                    child: StoreInfoCard(
-                      catalog: catalog,
-                      cms: cms,
-                      onOpenPolicies: _openPolicies,
                     ),
                   )),
               ]),
@@ -809,150 +849,6 @@ class _HomePageState extends State<HomePage> {
                   ),
                 ))),
     ]);
-  }
-}
-
-class HomeDeliveryArea extends StatelessWidget {
-  const HomeDeliveryArea(
-      {super.key,
-      required this.shop,
-      this.padding = const EdgeInsets.symmetric(horizontal: 16)});
-  final Shop shop;
-  final EdgeInsetsGeometry padding;
-
-  Future<void> _choose(BuildContext context) => showModalBottomSheet<void>(
-        context: context,
-        isScrollControlled: true,
-        showDragHandle: true,
-        builder: (context) => _DeliveryAreaSheet(shop: shop),
-      );
-
-  @override
-  Widget build(BuildContext context) {
-    final zone = shop.deliveryPreference;
-    return Padding(
-      padding: padding,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(12),
-        onTap: () => _choose(context),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
-          child: Row(children: [
-            Container(
-              width: 24,
-              height: 24,
-              decoration: const BoxDecoration(
-                color: sakuraLight,
-                shape: BoxShape.circle,
-              ),
-              child: const Icon(Icons.location_on_rounded,
-                  size: 15, color: brand),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-                child: Text(
-                    zone == null
-                        ? 'Chọn khu vực giao hàng'
-                        : 'Giao đến · ${zone['name']}',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                        fontSize: 13,
-                        color: inkDark,
-                        fontWeight: FontWeight.w600))),
-            const Icon(Icons.keyboard_arrow_down_rounded,
-                size: 18, color: inkMuted),
-          ]),
-        ),
-      ),
-    );
-  }
-}
-
-class _DeliveryAreaSheet extends StatefulWidget {
-  const _DeliveryAreaSheet({required this.shop});
-  final Shop shop;
-  @override
-  State<_DeliveryAreaSheet> createState() => _DeliveryAreaSheetState();
-}
-
-class _DeliveryAreaSheetState extends State<_DeliveryAreaSheet> {
-  String? error;
-  bool saving = false;
-  Future<void> _select(Json zone) async {
-    setState(() {
-      saving = true;
-      error = null;
-    });
-    try {
-      await widget.shop.selectDeliveryArea(zone);
-      if (mounted) Navigator.pop(context);
-    } catch (cause) {
-      if (mounted)
-        setState(() {
-          error = cause.toString();
-          saving = false;
-        });
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final zones = widget.shop.catalog?.deliveryZones
-            .where((zone) => zone['active'] != false)
-            .toList() ??
-        [];
-    final selected = widget.shop.deliveryPreference;
-    return SafeArea(
-        child: Padding(
-      padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
-      child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(children: [
-              const Expanded(
-                  child: Text('Bạn nhận hàng ở đâu?',
-                      style: TextStyle(
-                          fontSize: 20, fontWeight: FontWeight.w700))),
-              IconButton(
-                  tooltip: 'Đóng',
-                  onPressed: saving ? null : () => Navigator.pop(context),
-                  icon: const Icon(Icons.close)),
-            ]),
-            const Text(
-                'Chọn khu vực trước. Địa chỉ chi tiết được điền khi đặt hàng.',
-                style: TextStyle(color: inkMuted, height: 1.5)),
-            const SizedBox(height: 12),
-            if (error != null)
-              Padding(
-                  padding: const EdgeInsets.only(bottom: 10),
-                  child: Text(error!, style: const TextStyle(color: brand))),
-            if (zones.isEmpty)
-              const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 16),
-                  child: Text(
-                      'Cửa hàng chưa công bố khu vực giao. Bạn vẫn có thể xem sản phẩm.')),
-            Flexible(
-                child: SingleChildScrollView(
-                    child: Column(children: [
-              for (final zone in zones)
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(str(zone['name'])),
-                  trailing: zone['id'] == selected?['id'] &&
-                          zone['name'] == selected?['name']
-                      ? const Icon(Icons.check, color: brand)
-                      : null,
-                  onTap: saving ? null : () => _select(zone),
-                ),
-            ]))),
-            const Divider(),
-            TextButton(
-                onPressed: saving ? null : () => Navigator.pop(context),
-                child: const Text('Tiếp tục xem sản phẩm')),
-          ]),
-    ));
   }
 }
 

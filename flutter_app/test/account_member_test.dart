@@ -8,6 +8,7 @@ import 'package:http/testing.dart';
 import 'package:konni_mart/account_page.dart';
 import 'package:konni_mart/api.dart';
 import 'package:konni_mart/shop.dart';
+import 'package:konni_mart/vietnam_address.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 http.Response _json(Object body, [int status = 200]) =>
@@ -200,6 +201,10 @@ Future<void> _pumpAccount(
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
+  setUpAll(() async {
+    await VietnamAddressDirectory.load();
+  });
+
   setUp(() {
     SharedPreferences.setMockInitialValues({});
     FlutterSecureStorage.setMockInitialValues({});
@@ -254,15 +259,20 @@ void main() {
 
     await tester.tap(find.byKey(const Key('member-add-address-btn')));
     await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('address-province')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).last, 'Khanh Hoa');
+    await tester.pumpAndSettle();
+    await tester.tap(find.textContaining('Khánh Hòa').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('address-ward')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).last, 'Cam Linh');
+    await tester.pumpAndSettle();
+    await tester.tap(find.textContaining('Cam Linh').last);
+    await tester.pumpAndSettle();
     await tester.enterText(
         find.byKey(const Key('addr-street-line')), '35 Đường 22/8');
-    await tester.enterText(
-        find.byKey(const Key('addr-ward-name')), 'Phường Cam Linh');
-    await tester.scrollUntilVisible(
-      find.byKey(const Key('addr-save-btn')),
-      200,
-      scrollable: find.byType(Scrollable).last,
-    );
     await tester.tap(find.byKey(const Key('addr-save-btn')));
     await tester.pumpAndSettle();
 

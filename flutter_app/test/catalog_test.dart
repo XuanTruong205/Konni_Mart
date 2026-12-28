@@ -303,7 +303,7 @@ void main() {
         }));
     await tester.pumpWidget(KonniMart(shop: shop));
     await tester.pumpAndSettle();
-    await tester.tap(find.byType(NavigationDestination).at(1));
+    await tester.tap(find.byKey(const ValueKey('konni-nav-1')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('catalog-category')));
     await tester.pumpAndSettle();
@@ -321,9 +321,9 @@ void main() {
     await tester.pumpAndSettle();
     final offset = state.offset;
     expect(offset, greaterThan(100));
-    await tester.tap(find.byType(NavigationDestination).at(2));
+    await tester.tap(find.byKey(const ValueKey('konni-nav-2')));
     await tester.pumpAndSettle();
-    await tester.tap(find.byType(NavigationDestination).at(1));
+    await tester.tap(find.byKey(const ValueKey('konni-nav-1')));
     await tester.pumpAndSettle();
     expect(state.query.category, 'veg');
     expect(state.query.inStock, isTrue);
