@@ -15,6 +15,7 @@ class RetainedTabView extends StatefulWidget {
     required this.children,
     this.onIndexChanged,
     this.onPrepareIndex,
+    this.pagePosition,
   });
 
   final int index;
@@ -27,6 +28,10 @@ class RetainedTabView extends StatefulWidget {
   /// Notifies the parent as soon as an adjacent tab starts sliding into view so
   /// lazy tab content mounts before the user's finger reveals it.
   final ValueChanged<int>? onPrepareIndex;
+
+  /// Optional live page position notifier (`0.0 .. children.length - 1`) so
+  /// external tab bars can track continuous finger-swipe progress in real time.
+  final ValueNotifier<double>? pagePosition;
 
   @override
   State<RetainedTabView> createState() => _RetainedTabViewState();
@@ -64,18 +69,23 @@ class _RetainedTabViewState extends State<RetainedTabView>
   void initState() {
     super.initState();
     _pages[widget.index] = _page(widget.index, true);
+    widget.pagePosition?.value = widget.index.toDouble();
     _controller.addListener(_onScrollPosition);
   }
 
   void _onScrollPosition() {
-    if (widget.onIndexChanged == null ||
-        _programmaticAnim ||
-        !_controller.hasClients ||
+    if (!_controller.hasClients ||
         !_controller.position.hasContentDimensions) {
       return;
     }
     final page = _controller.page;
     if (page == null) return;
+    widget.pagePosition?.value =
+        page.clamp(0.0, (widget.children.length - 1).toDouble());
+
+    if (widget.onIndexChanged == null || _programmaticAnim) {
+      return;
+    }
     final diff = page - widget.index;
     if (diff.abs() < 0.03) return;
     final candidate =
@@ -186,6 +196,12 @@ class _RetainedTabViewState extends State<RetainedTabView>
     }
     _preparedNeighbor = null;
 
+    if (oldWidget.pagePosition != widget.pagePosition) {
+      widget.pagePosition?.value = _controller.hasClients
+          ? (_controller.page ?? widget.index.toDouble())
+          : widget.index.toDouble();
+    }
+
     if (oldWidget.index != widget.index && _controller.hasClients) {
       _direction = widget.index > oldWidget.index ? 1 : -1;
       final currentPage = _controller.page ?? oldWidget.index.toDouble();
@@ -193,28 +209,44 @@ class _RetainedTabViewState extends State<RetainedTabView>
       final reduceMotion = MediaQuery.disableAnimationsOf(context);
 
       // Already swiped there interactively
-      if (distance < 0.02) return;
+      if (distance < 0.02) {
+        widget.pagePosition?.value = widget.index.toDouble();
+        return;
+      }
 
-    // Smooth horizontal slide whenever switching tabs (up to 4 tabs across the bar)
+      // Smooth horizontal slide whenever switching tabs (up to 4 tabs across the bar)
       if (widget.onIndexChanged != null && !reduceMotion) {
         _programmaticAnim = true;
+        final expectedIndex = widget.index;
         unawaited(
           _controller
               .animateToPage(
-                widget.index,
+                expectedIndex,
                 duration: Duration(
                   milliseconds: distance > 1.5 ? 320 : 270,
                 ),
                 curve: Curves.easeOutCubic,
               )
-              .whenComplete(() => _programmaticAnim = false),
+              .whenComplete(() {
+            if (!mounted || widget.index != expectedIndex) return;
+            _programmaticAnim = false;
+            final settledPage = _controller.hasClients
+                ? (_controller.page ?? expectedIndex.toDouble())
+                : expectedIndex.toDouble();
+            if ((settledPage - expectedIndex).abs() < 0.05) {
+              widget.pagePosition?.value = expectedIndex.toDouble();
+            }
+          }),
         );
       } else {
         _controller.jumpToPage(widget.index);
+        widget.pagePosition?.value = widget.index.toDouble();
         if (!reduceMotion) {
           _switchCtrl.forward(from: 0.0);
         }
       }
+    } else if (oldWidget.index != widget.index) {
+      widget.pagePosition?.value = widget.index.toDouble();
     }
   }
 

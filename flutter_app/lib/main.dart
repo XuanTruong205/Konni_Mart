@@ -3,6 +3,7 @@
 import 'dart:async';
 import 'dart:ui' show PointerDeviceKind;
 
+import 'package:flutter/gestures.dart' show DragStartBehavior;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -124,6 +125,7 @@ class _StoreShellState extends State<StoreShell> {
       ValueNotifier(null);
   final GlobalKey _cartFabKey = GlobalKey();
   final ValueNotifier<int> _cartLandingTick = ValueNotifier<int>(0);
+  final ValueNotifier<double> _tabProgress = ValueNotifier<double>(0.0);
 
   @override
   void initState() {
@@ -140,6 +142,7 @@ class _StoreShellState extends State<StoreShell> {
     }
     _ordersFilterRequest.dispose();
     _cartLandingTick.dispose();
+    _tabProgress.dispose();
     super.dispose();
   }
 
@@ -345,6 +348,7 @@ class _StoreShellState extends State<StoreShell> {
                 bottom: false,
                 child: RetainedTabView(
                   index: index,
+                  pagePosition: _tabProgress,
                   onPrepareIndex: _prepareTab,
                   onIndexChanged: _selectTab,
                   children: [
@@ -392,9 +396,11 @@ class _StoreShellState extends State<StoreShell> {
                 )),
             bottomNavigationBar: _KonniBottomNav(
               currentIndex: index,
+              tabProgress: _tabProgress,
               cartCount: shop.count,
               cartFabKey: _cartFabKey,
               landingTick: _cartLandingTick,
+              onPrepare: _prepareTab,
               onSelect: _selectTab,
             ),
           ),
@@ -461,16 +467,20 @@ class _HeaderCircleAction extends StatelessWidget {
 class _KonniBottomNav extends StatefulWidget {
   const _KonniBottomNav({
     required this.currentIndex,
+    required this.tabProgress,
     required this.cartCount,
     required this.cartFabKey,
     required this.landingTick,
+    required this.onPrepare,
     required this.onSelect,
   });
 
   final int currentIndex;
+  final ValueNotifier<double> tabProgress;
   final int cartCount;
   final GlobalKey cartFabKey;
   final ValueNotifier<int> landingTick;
+  final ValueChanged<int> onPrepare;
   final ValueChanged<int> onSelect;
 
   static const _pillItems = <({
@@ -505,6 +515,28 @@ class _KonniBottomNav extends StatefulWidget {
     ),
   ];
 
+  /// Maps continuous PageView position (`0.0 .. 4.0`, where `2` is the Cart FAB)
+  /// onto `(pillSlot: 0.0 .. 3.0, pillOpacity: 0.0 .. 1.0)`.
+  static ({double slot, double opacity}) _resolvePillMetrics(double page) {
+    final p = page.clamp(0.0, 4.0);
+    if (p <= 1.0) {
+      return (slot: p, opacity: 1.0);
+    }
+    if (p < 2.0) {
+      final t = p - 1.0; // 1 -> 2 (sliding from Danh mục into Cart)
+      return (slot: 1.0 + 0.5 * t, opacity: (1.0 - t).clamp(0.0, 1.0));
+    }
+    if (p == 2.0) {
+      return (slot: 1.5, opacity: 0.0);
+    }
+    if (p < 3.0) {
+      final t = p - 2.0; // 2 -> 3 (sliding from Cart into Đơn hàng)
+      return (slot: 1.5 + 0.5 * t, opacity: t.clamp(0.0, 1.0));
+    }
+    // 3 -> 4 (Đơn hàng <-> Tài khoản)
+    return (slot: p - 1.0, opacity: 1.0);
+  }
+
   @override
   State<_KonniBottomNav> createState() => _KonniBottomNavState();
 }
@@ -512,6 +544,23 @@ class _KonniBottomNav extends StatefulWidget {
 class _KonniBottomNavState extends State<_KonniBottomNav>
     with SingleTickerProviderStateMixin {
   late final AnimationController _impactCtrl;
+  double? _scrubSlot;
+  double? _scrubDownRawSlot;
+  int? _scrubDownActiveSlot;
+  int? _scrubPointer;
+  Offset? _scrubDownLocal;
+  Timer? _scrubHoldTimer;
+  int? _lastScrubTab;
+  bool _isScrubbing = false;
+  bool _scrubMoved = false;
+  bool _scrubOverCart = false;
+  bool _suppressTap = false;
+
+  static const double _cartFabSize = 58.0;
+  static const double _barGap = 10.0;
+  static const double _pillInnerPad = 5.0;
+  static const double _scrubStartSlop = 6.0;
+  static const Duration _scrubHoldDelay = Duration(milliseconds: 140);
 
   @override
   void initState() {
@@ -537,8 +586,208 @@ class _KonniBottomNavState extends State<_KonniBottomNav>
     _impactCtrl.forward(from: 0.0);
   }
 
+  int? _activePillSlot() {
+    final items = _KonniBottomNav._pillItems;
+    for (var i = 0; i < items.length; i++) {
+      if (items[i].tabIndex == widget.currentIndex) return i;
+    }
+    return null;
+  }
+
+  double _unclampedSlotForDx(
+      double localDx, double pillInnerWidth, int slotCount) {
+    final slotWidth = pillInnerWidth / slotCount;
+    final innerDx = (localDx - _pillInnerPad).clamp(0.0, pillInnerWidth);
+    return (innerDx - slotWidth * 0.5) / slotWidth;
+  }
+
+  void _handleBarPointerDown(PointerDownEvent event, double totalBarWidth) {
+    if (_scrubPointer != null) return;
+    _scrubPointer = event.pointer;
+    _scrubDownLocal = event.localPosition;
+    _scrubMoved = false;
+    _suppressTap = false;
+
+    final pillOuterWidth = totalBarWidth - _cartFabSize - _barGap;
+    final pillInnerWidth = pillOuterWidth - _pillInnerPad * 2;
+    final slotCount = _KonniBottomNav._pillItems.length;
+    final activeSlot = _activePillSlot();
+
+    // Record touch-down inside the currently active pill slot so dragging the
+    // indicator capsule tracks 1:1 with the finger even when grabbed off-center.
+    _scrubDownRawSlot = null;
+    _scrubDownActiveSlot = null;
+    if (activeSlot != null &&
+        pillInnerWidth > 0 &&
+        event.localPosition.dx < pillOuterWidth) {
+      final slotWidth = pillInnerWidth / slotCount;
+      final slotLeft = _pillInnerPad + activeSlot * slotWidth;
+      final slotRight = slotLeft + slotWidth;
+      if (event.localPosition.dx >= slotLeft - 4 &&
+          event.localPosition.dx <= slotRight + 4) {
+        _scrubDownRawSlot = _unclampedSlotForDx(
+            event.localPosition.dx, pillInnerWidth, slotCount);
+        _scrubDownActiveSlot = activeSlot;
+      }
+    }
+
+    _scrubHoldTimer?.cancel();
+    _scrubHoldTimer = Timer(_scrubHoldDelay, () {
+      if (!mounted || _scrubPointer == null || _scrubDownLocal == null) return;
+      if (!_isScrubbing) {
+        _updateScrubAt(_scrubDownLocal!.dx, totalBarWidth);
+      }
+    });
+  }
+
+  void _handleBarPointerMove(PointerMoveEvent event, double totalBarWidth) {
+    if (event.pointer != _scrubPointer) return;
+    final down = _scrubDownLocal;
+    if (down != null) {
+      final dx = (event.localPosition.dx - down.dx).abs();
+      final dy = (event.localPosition.dy - down.dy).abs();
+      if (!_scrubMoved) {
+        if (dx < _scrubStartSlop && (dx + dy * 0.35) < _scrubStartSlop) {
+          return;
+        }
+        _scrubMoved = true;
+        _suppressTap = true;
+        _scrubHoldTimer?.cancel();
+      }
+    }
+    _updateScrubAt(event.localPosition.dx, totalBarWidth);
+  }
+
+  void _handleBarPointerUp(PointerUpEvent event) {
+    if (event.pointer != _scrubPointer) return;
+    _scrubHoldTimer?.cancel();
+    _scrubPointer = null;
+    _scrubDownLocal = null;
+    final shouldSuppressTap = _scrubMoved;
+    _endScrub();
+    if (shouldSuppressTap) {
+      _suppressTap = true;
+      scheduleMicrotask(() {
+        if (mounted) {
+          _suppressTap = false;
+        }
+      });
+    }
+  }
+
+  void _handleBarPointerCancel(PointerCancelEvent event) {
+    if (event.pointer != _scrubPointer) return;
+    _scrubHoldTimer?.cancel();
+    _scrubPointer = null;
+    _scrubDownLocal = null;
+    _suppressTap = false;
+    _endScrub();
+  }
+
+  void _updateScrubAt(double localDx, double totalBarWidth) {
+    final pillOuterWidth = totalBarWidth - _cartFabSize - _barGap;
+    final pillInnerWidth = pillOuterWidth - _pillInnerPad * 2;
+    if (pillInnerWidth <= 0) return;
+
+    final slotCount = _KonniBottomNav._pillItems.length;
+    final overCart = localDx >= pillOuterWidth + _barGap * 0.4;
+
+    if (overCart) {
+      // Clear initial pill grab offset once thumb crosses onto the detached Cart FAB
+      _scrubDownRawSlot = null;
+      _scrubDownActiveSlot = null;
+      setState(() {
+        _isScrubbing = true;
+        _scrubOverCart = true;
+        _scrubSlot = (slotCount - 1).toDouble();
+      });
+      if (_lastScrubTab != 2) {
+        _lastScrubTab = 2;
+        widget.onPrepare(2);
+        if (widget.currentIndex != 2) {
+          widget.onSelect(2);
+        }
+      }
+      return;
+    }
+
+    final rawFingerUnclamped =
+        _unclampedSlotForDx(localDx, pillInnerWidth, slotCount);
+    final slotWidth = pillInnerWidth / slotCount;
+    final fingerSlotIndex =
+        ((localDx - _pillInnerPad) / slotWidth).floor().clamp(0, slotCount - 1);
+    final double rawSlot;
+    if (_scrubDownRawSlot != null && _scrubDownActiveSlot != null) {
+      final deltaSlots = rawFingerUnclamped - _scrubDownRawSlot!;
+      final relativeSlot = _scrubDownActiveSlot! + deltaSlots;
+      final clampedFinger =
+          rawFingerUnclamped.clamp(0.0, (slotCount - 1).toDouble());
+      // Use whichever advances further in the drag direction so both:
+      // 1) grabbing the left edge of the active pill and dragging +0.75 slot switches tab, AND
+      // 2) grabbing the right edge of the active pill and dragging 15px across the slot divider
+      //    into the neighbor slot immediately lands inside that neighbor slot!
+      if (deltaSlots >= 0) {
+        final minTarget = fingerSlotIndex > _scrubDownActiveSlot!
+            ? (fingerSlotIndex - 0.35).clamp(0.0, (slotCount - 1).toDouble())
+            : 0.0;
+        rawSlot = [relativeSlot, clampedFinger, minTarget]
+            .reduce((a, b) => a > b ? a : b)
+            .clamp(0.0, (slotCount - 1).toDouble());
+      } else {
+        final maxTarget = fingerSlotIndex < _scrubDownActiveSlot!
+            ? (fingerSlotIndex + 0.35).clamp(0.0, (slotCount - 1).toDouble())
+            : (slotCount - 1).toDouble();
+        rawSlot = [relativeSlot, clampedFinger, maxTarget]
+            .reduce((a, b) => a < b ? a : b)
+            .clamp(0.0, (slotCount - 1).toDouble());
+      }
+    } else {
+      rawSlot = rawFingerUnclamped.clamp(0.0, (slotCount - 1).toDouble());
+    }
+    final nearestSlot = rawSlot.round().clamp(0, slotCount - 1);
+    final targetTab = _KonniBottomNav._pillItems[nearestSlot].tabIndex;
+
+    setState(() {
+      _isScrubbing = true;
+      _scrubOverCart = false;
+      _scrubSlot = rawSlot;
+    });
+
+    if (_lastScrubTab != targetTab) {
+      _lastScrubTab = targetTab;
+      widget.onPrepare(targetTab);
+      if (targetTab != widget.currentIndex) {
+        widget.onSelect(targetTab);
+      }
+    }
+  }
+
+  void _endScrub() {
+    _scrubHoldTimer?.cancel();
+    _scrubDownRawSlot = null;
+    _scrubDownActiveSlot = null;
+    _scrubMoved = false;
+    if (!_isScrubbing && _scrubSlot == null) return;
+    final slotCount = _KonniBottomNav._pillItems.length;
+    final targetTab = _scrubOverCart
+        ? 2
+        : _KonniBottomNav
+            ._pillItems[(_scrubSlot ?? 0.0).round().clamp(0, slotCount - 1)]
+            .tabIndex;
+    setState(() {
+      _isScrubbing = false;
+      _scrubOverCart = false;
+      _scrubSlot = null;
+      _lastScrubTab = null;
+    });
+    if (targetTab != widget.currentIndex) {
+      widget.onSelect(targetTab);
+    }
+  }
+
   @override
   void dispose() {
+    _scrubHoldTimer?.cancel();
     widget.landingTick.removeListener(_onCartLanding);
     _impactCtrl.dispose();
     super.dispose();
@@ -547,9 +796,6 @@ class _KonniBottomNavState extends State<_KonniBottomNav>
   @override
   Widget build(BuildContext context) {
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
-    final cartSelected = widget.currentIndex == 2;
-    final activePillSlot = _KonniBottomNav._pillItems
-        .indexWhere((it) => it.tabIndex == widget.currentIndex);
 
     return DecoratedBox(
       decoration: const BoxDecoration(
@@ -574,228 +820,287 @@ class _KonniBottomNavState extends State<_KonniBottomNav>
               constraints: const BoxConstraints(maxWidth: 560),
               child: SizedBox(
                 height: 58,
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          color: const Color(0xfaffffff),
-                          borderRadius: BorderRadius.circular(999),
-                          border: Border.all(
-                            color: const Color(0x14111827),
-                            width: 1,
-                          ),
-                          boxShadow: const [
-                            BoxShadow(
-                              color: Color(0x1c111827),
-                              blurRadius: 24,
-                              offset: Offset(0, 8),
-                            ),
-                            BoxShadow(
-                              color: Color(0x08111827),
-                              blurRadius: 6,
-                              offset: Offset(0, 2),
-                            ),
-                          ],
-                        ),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 5, vertical: 5),
-                          child: LayoutBuilder(
-                            builder: (context, pillConstraints) {
-                              final slotCount =
-                                  _KonniBottomNav._pillItems.length;
-                              final slotWidth =
-                                  pillConstraints.maxWidth / slotCount;
-                              final alignX = activePillSlot < 0
-                                  ? 0.0
-                                  : -1.0 +
-                                      (2.0 * activePillSlot) / (slotCount - 1);
+                child: ValueListenableBuilder<double>(
+                  valueListenable: widget.tabProgress,
+                  builder: (context, livePage, _) {
+                    final cartProximity =
+                        (1.0 - (livePage - 2.0).abs()).clamp(0.0, 1.0);
+                    final effectiveCartProximity = _isScrubbing
+                        ? (_scrubOverCart ? 1.0 : 0.0)
+                        : cartProximity;
+                    final cartSelected = _isScrubbing
+                        ? _scrubOverCart
+                        : (widget.currentIndex == 2 || cartProximity > 0.55);
+                    final metrics = _isScrubbing && _scrubSlot != null
+                        ? (
+                            slot: _scrubSlot!,
+                            opacity: _scrubOverCart ? 0.0 : 1.0,
+                          )
+                        : _KonniBottomNav._resolvePillMetrics(livePage);
 
-                              return Stack(
-                                children: [
-                                  // Physical spring-gliding indicator pill
-                                  AnimatedOpacity(
-                                    opacity: activePillSlot >= 0 ? 1.0 : 0.0,
-                                    duration: reduceMotion
-                                        ? Duration.zero
-                                        : KonniMotion.fast,
-                                    child: AnimatedAlign(
-                                      alignment: Alignment(alignX, 0),
-                                      duration: reduceMotion
-                                          ? Duration.zero
-                                          : const Duration(milliseconds: 300),
-                                      curve: Curves.easeOutBack,
-                                      child: SizedBox(
-                                        width: slotWidth,
-                                        height: double.infinity,
-                                        child: DecoratedBox(
-                                          decoration: BoxDecoration(
-                                            color: KonniColors.brandSoft,
-                                            borderRadius:
-                                                BorderRadius.circular(999),
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                  Row(
-                                    children: _KonniBottomNav._pillItems
-                                        .map((item) {
-                                      final selected =
-                                          widget.currentIndex == item.tabIndex;
-                                      final color = selected
-                                          ? KonniColors.brand
-                                          : KonniColors.inkMuted;
-                                      return Expanded(
-                                        child: Semantics(
-                                          selected: selected,
-                                          button: true,
-                                          label: item.label,
-                                          child: Material(
-                                            color: Colors.transparent,
-                                            child: InkWell(
-                                              key: ValueKey(
-                                                  'konni-nav-${item.tabIndex}'),
-                                              onTap: () => widget
-                                                  .onSelect(item.tabIndex),
-                                              borderRadius:
-                                                  BorderRadius.circular(999),
-                                              splashColor:
-                                                  KonniColors.brandSoft,
-                                              highlightColor: KonniColors
-                                                  .brandSoft
-                                                  .withValues(alpha: 0.35),
-                                              child: Padding(
-                                                padding:
-                                                    const EdgeInsets.symmetric(
-                                                        horizontal: 2,
-                                                        vertical: 4),
-                                                child: Column(
-                                                  mainAxisAlignment:
-                                                      MainAxisAlignment.center,
-                                                  children: [
-                                                    AnimatedScale(
-                                                      scale: selected &&
-                                                              !reduceMotion
-                                                          ? 1.12
-                                                          : 1.0,
-                                                      duration: const Duration(
-                                                          milliseconds: 240),
-                                                      curve: Curves.easeOutBack,
-                                                      child: Icon(
-                                                        selected
-                                                            ? item.activeIcon
-                                                            : item.icon,
-                                                        size: 21,
-                                                        color: color,
-                                                      ),
-                                                    ),
-                                                    const SizedBox(height: 1.5),
-                                                    Text(
-                                                      item.label,
-                                                      maxLines: 1,
-                                                      overflow:
-                                                          TextOverflow.ellipsis,
-                                                      style: TextStyle(
-                                                        fontSize: 10.5,
-                                                        height: 1.1,
-                                                        fontWeight: selected
-                                                            ? FontWeight.w700
-                                                            : FontWeight.w500,
-                                                        color: color,
-                                                      ),
-                                                    ),
-                                                  ],
+                    final Row barRow = Row(
+                      key: const ValueKey('konni-bottom-bar-row'),
+                      children: [
+                        Expanded(
+                          child: DecoratedBox(
+                            key: const ValueKey('konni-nav-pill-bar'),
+                            decoration: BoxDecoration(
+                              color: const Color(0xfaffffff),
+                              borderRadius: BorderRadius.circular(999),
+                              border: Border.all(
+                                color: const Color(0x14111827),
+                                width: 1,
+                              ),
+                              boxShadow: const [
+                                BoxShadow(
+                                  color: Color(0x1c111827),
+                                  blurRadius: 24,
+                                  offset: Offset(0, 8),
+                                ),
+                                BoxShadow(
+                                  color: Color(0x08111827),
+                                  blurRadius: 6,
+                                  offset: Offset(0, 2),
+                                ),
+                              ],
+                            ),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 5, vertical: 5),
+                              child: LayoutBuilder(
+                                builder: (context, pillConstraints) {
+                                  final slotCount =
+                                      _KonniBottomNav._pillItems.length;
+                                  final maxW = pillConstraints.maxWidth;
+                                  final slotWidth = maxW / slotCount;
+                                  final alignX = slotCount <= 1
+                                      ? 0.0
+                                      : -1.0 +
+                                          (2.0 * metrics.slot) /
+                                              (slotCount - 1);
+
+                                  return Stack(
+                                    children: [
+                                      // Continuous finger-tracking indicator pill
+                                      Opacity(
+                                        opacity: metrics.opacity,
+                                        child: Align(
+                                          alignment: Alignment(alignX, 0),
+                                          child: Transform.scale(
+                                            scale: _isScrubbing &&
+                                                    !reduceMotion
+                                                ? 1.04
+                                                : 1.0,
+                                            child: SizedBox(
+                                              width: slotWidth,
+                                              height: double.infinity,
+                                              child: DecoratedBox(
+                                                decoration: BoxDecoration(
+                                                  color:
+                                                      KonniColors.brandSoft,
+                                                  borderRadius:
+                                                      BorderRadius.circular(
+                                                          999),
                                                 ),
                                               ),
                                             ),
                                           ),
                                         ),
-                                      );
-                                    }).toList(),
-                                  ),
-                                ],
-                              );
-                            },
+                                      ),
+                                      Row(
+                                        children: List.generate(slotCount,
+                                            (slotIdx) {
+                                          final item = _KonniBottomNav
+                                              ._pillItems[slotIdx];
+                                          final activeWeight = metrics
+                                                  .opacity *
+                                              (1.0 -
+                                                      (metrics.slot - slotIdx)
+                                                          .abs())
+                                                  .clamp(0.0, 1.0);
+                                          final selected = _isScrubbing
+                                              ? (!_scrubOverCart &&
+                                                  activeWeight >= 0.5)
+                                              : (widget.currentIndex ==
+                                                      item.tabIndex ||
+                                                  activeWeight >= 0.55);
+                                          final color = Color.lerp(
+                                                KonniColors.inkMuted,
+                                                KonniColors.brand,
+                                                activeWeight,
+                                              ) ??
+                                              (selected
+                                                  ? KonniColors.brand
+                                                  : KonniColors.inkMuted);
+                                          final iconScale = reduceMotion
+                                              ? 1.0
+                                              : 1.0 + 0.12 * activeWeight;
+
+                                          return Expanded(
+                                            child: Semantics(
+                                              selected: selected,
+                                              button: true,
+                                              label: item.label,
+                                              child: Material(
+                                                color: Colors.transparent,
+                                                child: InkWell(
+                                                  key: ValueKey(
+                                                      'konni-nav-${item.tabIndex}'),
+                                                  onTap: () {
+                                                    if (_suppressTap) return;
+                                                    widget.onSelect(
+                                                        item.tabIndex);
+                                                  },
+                                                  borderRadius:
+                                                      BorderRadius.circular(
+                                                          999),
+                                                  splashColor:
+                                                      KonniColors.brandSoft,
+                                                  highlightColor: KonniColors
+                                                      .brandSoft
+                                                      .withValues(
+                                                          alpha: 0.35),
+                                                  child: Padding(
+                                                    padding: const EdgeInsets
+                                                        .symmetric(
+                                                        horizontal: 2,
+                                                        vertical: 4),
+                                                    child: Column(
+                                                      mainAxisAlignment:
+                                                          MainAxisAlignment
+                                                              .center,
+                                                      children: [
+                                                        Transform.scale(
+                                                          scale: iconScale,
+                                                          child: Icon(
+                                                            selected
+                                                                ? item
+                                                                    .activeIcon
+                                                                : item.icon,
+                                                            size: 21,
+                                                            color: color,
+                                                          ),
+                                                        ),
+                                                        const SizedBox(
+                                                            height: 1.5),
+                                                        Text(
+                                                          item.label,
+                                                          maxLines: 1,
+                                                          overflow:
+                                                              TextOverflow
+                                                                  .ellipsis,
+                                                          style: TextStyle(
+                                                            fontSize: 10.5,
+                                                            height: 1.1,
+                                                            fontWeight: selected
+                                                                ? FontWeight
+                                                                    .w700
+                                                                : FontWeight
+                                                                    .w500,
+                                                            color: color,
+                                                          ),
+                                                        ),
+                                                      ],
+                                                    ),
+                                                  ),
+                                                ),
+                                              ),
+                                            ),
+                                          );
+                                        }),
+                                      ),
+                                    ],
+                                  );
+                                },
+                              ),
+                            ),
                           ),
                         ),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Semantics(
-                      label: 'Giỏ hàng',
-                      button: true,
-                      selected: cartSelected,
-                      child: Tooltip(
-                        message: 'Giỏ hàng',
-                        child: KonniSpringTap(
-                          pressScale: 0.92,
-                          child: AnimatedBuilder(
-                            animation: _impactCtrl,
-                            builder: (_, child) {
-                              final t = _impactCtrl.value;
-                              double sx = cartSelected ? 1.05 : 1.0;
-                              double sy = sx;
-                              if (t > 0 && t < 1) {
-                                // Squash & stretch landing bounce when Fly-to-Cart arrives
-                                final wave = t < 0.35
-                                    ? (t / 0.35)
-                                    : (1.0 - (t - 0.35) / 0.65);
-                                sx *= 1.0 + 0.22 * wave;
-                                sy *= 1.0 +
-                                    (t < 0.35 ? -0.14 : 0.16) * wave;
-                              }
-                              return Transform(
-                                alignment: Alignment.center,
-                                transform: Matrix4.diagonal3Values(sx, sy, 1.0),
-                                child: child,
-                              );
-                            },
-                            child: Material(
-                              key: widget.cartFabKey,
-                              color: cartSelected
-                                  ? KonniColors.brandHero
-                                  : KonniColors.brand,
-                              shape: const CircleBorder(),
-                              elevation: 0,
-                              shadowColor: const Color(0x3dc8102e),
-                              child: DecoratedBox(
-                                decoration: const BoxDecoration(
-                                  shape: BoxShape.circle,
-                                  boxShadow: [
-                                    BoxShadow(
-                                      color: Color(0x3dc8102e),
-                                      blurRadius: 18,
-                                      offset: Offset(0, 7),
+                        const SizedBox(width: 10),
+                        Semantics(
+                          label: 'Giỏ hàng',
+                          button: true,
+                          selected: cartSelected,
+                          child: Tooltip(
+                            message: 'Giỏ hàng',
+                            child: KonniSpringTap(
+                              pressScale: 0.92,
+                              child: AnimatedBuilder(
+                                animation: _impactCtrl,
+                                builder: (_, child) {
+                                  final t = _impactCtrl.value;
+                                  double sx =
+                                      1.0 + 0.05 * effectiveCartProximity;
+                                  double sy = sx;
+                                  if (t > 0 && t < 1) {
+                                    // Squash & stretch landing bounce when Fly-to-Cart arrives
+                                    final wave = t < 0.35
+                                        ? (t / 0.35)
+                                        : (1.0 - (t - 0.35) / 0.65);
+                                    sx *= 1.0 + 0.22 * wave;
+                                    sy *= 1.0 +
+                                        (t < 0.35 ? -0.14 : 0.16) * wave;
+                                  }
+                                  return Transform(
+                                    alignment: Alignment.center,
+                                    transform:
+                                        Matrix4.diagonal3Values(sx, sy, 1.0),
+                                    child: child,
+                                  );
+                                },
+                                child: Material(
+                                  key: widget.cartFabKey,
+                                  color: Color.lerp(
+                                        KonniColors.brand,
+                                        KonniColors.brandHero,
+                                        effectiveCartProximity,
+                                      ) ??
+                                      KonniColors.brand,
+                                  shape: const CircleBorder(),
+                                  elevation: 0,
+                                  shadowColor: const Color(0x3dc8102e),
+                                  child: DecoratedBox(
+                                    decoration: const BoxDecoration(
+                                      shape: BoxShape.circle,
+                                      boxShadow: [
+                                        BoxShadow(
+                                          color: Color(0x3dc8102e),
+                                          blurRadius: 18,
+                                          offset: Offset(0, 7),
+                                        ),
+                                      ],
                                     ),
-                                  ],
-                                ),
-                                child: InkWell(
-                                  key: const ValueKey('konni-nav-2'),
-                                  customBorder: const CircleBorder(),
-                                  onTap: () => widget.onSelect(2),
-                                  child: SizedBox(
-                                    width: 58,
-                                    height: 58,
-                                    child: Center(
-                                      child: DuoBadgeBounce(
-                                        count: widget.cartCount,
-                                        child: Badge(
-                                          isLabelVisible: widget.cartCount > 0,
-                                          backgroundColor: Colors.white,
-                                          textColor: KonniColors.brand,
-                                          label: Text(
-                                            '${widget.cartCount}',
-                                            style: const TextStyle(
-                                              fontSize: 10.5,
-                                              fontWeight: FontWeight.w700,
+                                    child: InkWell(
+                                      key: const ValueKey('konni-nav-2'),
+                                      customBorder: const CircleBorder(),
+                                      onTap: () {
+                                        if (_suppressTap) return;
+                                        widget.onSelect(2);
+                                      },
+                                      child: SizedBox(
+                                        width: 58,
+                                        height: 58,
+                                        child: Center(
+                                          child: DuoBadgeBounce(
+                                            count: widget.cartCount,
+                                            child: Badge(
+                                              isLabelVisible:
+                                                  widget.cartCount > 0,
+                                              backgroundColor: Colors.white,
+                                              textColor: KonniColors.brand,
+                                              label: Text(
+                                                '${widget.cartCount}',
+                                                style: const TextStyle(
+                                                  fontSize: 10.5,
+                                                  fontWeight: FontWeight.w700,
+                                                ),
+                                              ),
+                                              child: const Icon(
+                                                Icons.shopping_cart_rounded,
+                                                size: 22,
+                                                color: Colors.white,
+                                              ),
                                             ),
-                                          ),
-                                          child: const Icon(
-                                            Icons.shopping_cart_rounded,
-                                            size: 22,
-                                            color: Colors.white,
                                           ),
                                         ),
                                       ),
@@ -806,9 +1111,33 @@ class _KonniBottomNavState extends State<_KonniBottomNav>
                             ),
                           ),
                         ),
-                      ),
-                    ),
-                  ],
+                      ],
+                    );
+
+                    return LayoutBuilder(
+                      builder: (context, barConstraints) {
+                        final totalW = barConstraints.maxWidth;
+                        return Listener(
+                          behavior: HitTestBehavior.opaque,
+                          onPointerDown: (e) => _handleBarPointerDown(e, totalW),
+                          onPointerMove: (e) => _handleBarPointerMove(e, totalW),
+                          onPointerUp: _handleBarPointerUp,
+                          onPointerCancel: _handleBarPointerCancel,
+                          child: GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            dragStartBehavior: DragStartBehavior.down,
+                            onHorizontalDragStart: (details) =>
+                                _updateScrubAt(details.localPosition.dx, totalW),
+                            onHorizontalDragUpdate: (details) =>
+                                _updateScrubAt(details.localPosition.dx, totalW),
+                            onHorizontalDragEnd: (_) => _endScrub(),
+                            onHorizontalDragCancel: _endScrub,
+                            child: barRow,
+                          ),
+                        );
+                      },
+                    );
+                  },
                 ),
               ),
             ),
