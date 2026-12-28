@@ -17,42 +17,43 @@ class CartRoute extends StatelessWidget {
   final Shop shop;
   @override
   Widget build(BuildContext context) => Scaffold(
+        backgroundColor: KonniColors.canvas,
         appBar: AppBar(
-            backgroundColor: Colors.white,
-            surfaceTintColor: Colors.transparent,
-            titleSpacing: 12,
-            bottom: const PreferredSize(
-              preferredSize: Size.fromHeight(1),
-              child: Divider(height: 1, color: sakuraBorder),
+          backgroundColor: KonniColors.canvas,
+          surfaceTintColor: Colors.transparent,
+          elevation: 0,
+          titleSpacing: 8,
+          title: const Text(
+            'KONNI MART',
+            style: TextStyle(
+              color: KonniColors.ink,
+              fontSize: 16.5,
+              letterSpacing: -0.2,
+              fontWeight: FontWeight.w700,
             ),
-            title: Row(children: [
-              ClipOval(
-                  child: Image.asset('assets/konni-mart-logo.jpg',
-                      width: 32, height: 32, fit: BoxFit.cover)),
-              const SizedBox(width: 8),
-              const Flexible(
-                  child: Text('KONNI MART',
-                      style: TextStyle(
-                          color: brand,
-                          fontSize: 17,
-                          fontWeight: FontWeight.w700)))
-            ]),
-            actions: [
-              IconButton(
-                  tooltip: 'Yêu thích',
-                  onPressed: () => Navigator.of(context).push<void>(
-                      MaterialPageRoute(
-                          builder: (_) => FavoritesPage(shop: shop))),
-                  icon: const Icon(Icons.favorite_border))
-            ]),
+          ),
+          actions: [
+            IconButton(
+              tooltip: 'Yêu thích',
+              onPressed: () => Navigator.of(context).push<void>(
+                MaterialPageRoute(builder: (_) => FavoritesPage(shop: shop)),
+              ),
+              icon: const Icon(Icons.favorite_border_rounded),
+            ),
+          ],
+        ),
         body: SafeArea(
-            top: false,
-            child: ListenableBuilder(
-                listenable: shop,
-                builder: (context, _) => CartPage(
-                    shop: shop,
-                    browse: () => Navigator.of(context)
-                        .popUntil((route) => route.isFirst)))),
+          top: false,
+          bottom: false,
+          child: ListenableBuilder(
+            listenable: shop,
+            builder: (context, _) => CartPage(
+              shop: shop,
+              browse: () =>
+                  Navigator.of(context).popUntil((route) => route.isFirst),
+            ),
+          ),
+        ),
       );
 }
 
@@ -210,353 +211,495 @@ class _CartPageState extends State<CartPage> {
             .toList() ??
         <Product>[];
 
+    void openCheckout() {
+      if (!enabled) return;
+      HapticFeedback.lightImpact();
+      Navigator.of(context).push<void>(
+        MaterialPageRoute(
+          builder: (_) => CheckoutPage(
+            shop: shop,
+            selected: Set.of(selected),
+          ),
+        ),
+      );
+    }
+
+    Future<void> confirmClearCart() async {
+      if (shop.checkoutLocked || shop.cart.isEmpty) return;
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Xóa toàn bộ giỏ hàng?'),
+          content: const Text(
+            'Các sản phẩm đang chọn trong giỏ sẽ được xóa khỏi danh sách.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Giữ lại'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Xóa hết'),
+            ),
+          ],
+        ),
+      );
+      if (ok != true || !mounted) return;
+      for (final id in shop.cart.keys.toList()) {
+        await shop.setQuantity(id, 0);
+      }
+    }
+
+    final displayPayable = currentQuote == null
+        ? subtotal
+        : integer(currentQuote['total']);
+    final zoneName = str(shop.deliveryPreference?['name']).trim();
+
     return Scaffold(
-      backgroundColor: const Color(0xffffffff),
+      backgroundColor: KonniColors.canvas,
       body: CartBackdrop(
-          child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 600),
-          child: RefreshIndicator(
-            onRefresh: shop.refresh,
-            child: ListView(
-              physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.fromLTRB(14, 12, 14, 24),
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 600),
+            child: Column(
               children: [
-                Padding(
-                    padding: const EdgeInsets.only(bottom: 12),
-                    child: Wrap(
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        spacing: 6,
-                        children: [
-                          const Text('Giỏ hàng',
-                              style: TextStyle(
-                                  fontSize: 20,
-                                  fontWeight: FontWeight.w700,
-                                  letterSpacing: -0.25,
-                                  color: KonniColors.ink)),
-                          Text('(${shop.cart.length} sản phẩm)',
-                              style: const TextStyle(
-                                  fontSize: 14, color: KonniColors.inkMuted)),
-                        ])),
-                PendingOrderCard(shop: shop),
-                if (shop.error != null)
-                  PurchasePanel(
-                      child: Text(
-                          'Chưa cập nhật được giá và tồn. Kéo xuống để thử lại.')),
-                if (shop.cartWarning != null)
-                  PurchasePanel(
-                      child: Column(children: [
-                    Text(shop.cartWarning!),
-                    TextButton(
-                        onPressed: shop.retryCartSave,
-                        child: const Text('Lưu lại giỏ'))
-                  ])),
-                if (shop.cart.isEmpty) ...[
-                  const SizedBox(height: 8),
-                  PurchaseEmpty(
-                    'Giỏ hàng đang trống.',
-                    icon: Icons.shopping_basket_outlined,
-                    message: 'Khám phá sản phẩm cho mẹ, bé và gia đình.',
-                    action: FilledButton(
-                        onPressed: browse,
-                        child: const Text('Khám phá sản phẩm')),
-                  ),
-                  if (last != null) ...[
-                    const SizedBox(height: 12),
-                    PurchasePanel(
-                      padding: EdgeInsets.zero,
-                      child: ListTile(
-                        leading: const Icon(Icons.receipt_long_outlined),
-                        title: const Text('Theo dõi đơn vừa đặt'),
-                        subtitle: Text(orderId(last)),
-                        trailing: const Icon(Icons.chevron_right),
-                        onTap: () => Navigator.of(context).push<void>(
-                          MaterialPageRoute(
-                            builder: (_) => OrderDetailPage(
-                                shop: shop, id: orderId(last), initial: last),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ] else ...[
-                  Container(
-                      margin: const EdgeInsets.only(bottom: 12),
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 12, vertical: 10),
-                      decoration: BoxDecoration(
-                          color: freeReached
-                              ? KonniColors.successSoft
-                              : KonniColors.surfaceStage,
-                          border: Border.all(
-                            color: freeReached
-                                ? const Color(0xffbbf7d0)
-                                : KonniColors.border,
-                          ),
-                          borderRadius:
-                              BorderRadius.circular(KonniRadius.card)),
-                      child: InkWell(
-                          onTap: () => showModalBottomSheet<void>(
-                              context: context,
-                              builder: (c) => SafeArea(
-                                  child: Padding(
-                                      padding: const EdgeInsets.all(24),
-                                      child: Text(freeThreshold != null
-                                          ? 'Miễn phí vận chuyển cho đơn từ ' +
-                                              vnd(freeThreshold) +
-                                              '. Phí được kiểm tra theo địa chỉ khi thanh toán.'
-                                          : 'Chọn địa chỉ khi thanh toán để kiểm tra phí và ưu đãi vận chuyển.')))),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                Expanded(
+                  child: RefreshIndicator(
+                    onRefresh: shop.refresh,
+                    child: ListView(
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      padding: const EdgeInsets.fromLTRB(16, 10, 16, 20),
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 12),
+                          child: Row(
                             children: [
-                              Row(children: [
-                                Icon(
-                                    freeReached
-                                        ? Icons.check_circle_rounded
-                                        : Icons.local_shipping_outlined,
-                                    size: 21,
-                                    color: freeReached
-                                        ? const Color(0xff1f8a5b)
-                                        : inkDark),
-                                const SizedBox(width: 8),
-                                Expanded(
-                                    child: Text.rich(
-                                        TextSpan(children: [
-                                          if (freeReached) ...[
-                                            const TextSpan(
-                                                text: 'Đã đạt ',
-                                                style: TextStyle(
-                                                    color: Color(0xff1f8a5b))),
-                                            const TextSpan(
-                                                text: 'Miễn phí vận chuyển',
-                                                style: TextStyle(
-                                                    fontWeight: FontWeight.w700,
-                                                    color: Color(0xff1f8a5b))),
-                                          ] else if (freeRemaining != null &&
-                                              freeRemaining > 0 &&
-                                              subtotal > 0) ...[
-                                            const TextSpan(text: 'Mua thêm '),
-                                            TextSpan(
-                                                text: vnd(freeRemaining),
-                                                style: const TextStyle(
-                                                    fontWeight: FontWeight.w700,
-                                                    color: brand)),
-                                            const TextSpan(
-                                                text: ' để được '),
-                                            const TextSpan(
-                                                text: 'Miễn phí vận chuyển',
-                                                style: TextStyle(
-                                                    fontWeight: FontWeight.w700,
-                                                    color: brand)),
-                                          ] else ...[
-                                            const TextSpan(
-                                                text: 'Miễn phí vận chuyển',
-                                                style: TextStyle(
-                                                    fontWeight: FontWeight.w700,
-                                                    color: brand)),
-                                            TextSpan(
-                                                text: freeThreshold != null
-                                                    ? ' cho đơn từ '
-                                                    : ' · Theo khu vực giao'),
-                                            if (freeThreshold != null)
-                                              TextSpan(
-                                                  text: vnd(freeThreshold),
-                                                  style: const TextStyle(
-                                                      fontWeight:
-                                                          FontWeight.w700,
-                                                      color: brand,
-                                                      decoration: TextDecoration
-                                                          .underline)),
-                                          ],
-                                        ]),
-                                        style: const TextStyle(
-                                            fontSize: 12.2,
-                                            height: 1.3,
-                                            color: inkDark))),
-                                const SizedBox(width: 6),
-                                const Icon(Icons.chevron_right_rounded,
-                                    size: 20, color: Color(0xff9ca3af)),
-                              ]),
-                              if (freeThreshold != null) ...[
-                                const SizedBox(height: 6),
-                                ClipRRect(
-                                  borderRadius: BorderRadius.circular(99),
-                                  child: LinearProgressIndicator(
-                                    value: freeProgress,
-                                    minHeight: 4,
-                                    backgroundColor: freeReached
-                                        ? const Color(0xffc9ecd9)
-                                        : const Color(0xffe5e7eb),
-                                    valueColor: AlwaysStoppedAnimation(
-                                      freeReached
-                                          ? const Color(0xff1f8a5b)
-                                          : brand,
+                              Expanded(
+                                child: Wrap(
+                                  crossAxisAlignment: WrapCrossAlignment.center,
+                                  spacing: 6,
+                                  children: [
+                                    const Text(
+                                      'Giỏ hàng',
+                                      style: TextStyle(
+                                        fontSize: 22,
+                                        fontWeight: FontWeight.w700,
+                                        letterSpacing: -0.35,
+                                        color: KonniColors.ink,
+                                      ),
+                                    ),
+                                    Text(
+                                      '(${shop.cart.length} sản phẩm)',
+                                      style: const TextStyle(
+                                        fontSize: 13.5,
+                                        color: KonniColors.inkMuted,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              if (shop.cart.isNotEmpty && !shop.checkoutLocked)
+                                TextButton(
+                                  onPressed: confirmClearCart,
+                                  style: TextButton.styleFrom(
+                                    foregroundColor: KonniColors.inkMuted,
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 8,
+                                      vertical: 4,
+                                    ),
+                                    minimumSize: const Size(44, 36),
+                                  ),
+                                  child: const Text(
+                                    'Xóa hết',
+                                    style: TextStyle(
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w600,
                                     ),
                                   ),
                                 ),
-                              ],
                             ],
-                          ))),
-                  if (!accepting || !available) ...[
-                    PurchasePanel(
-                      child: Text(
-                        accepting
-                            ? 'Giảm số lượng hoặc bỏ chọn món hết hàng để tiếp tục.'
-                            : 'Cửa hàng hiện chưa nhận đơn mới. Kéo xuống để làm mới.',
-                        style: TextStyle(color: theme.colorScheme.error),
+                          ),
+                        ),
+                        PendingOrderCard(shop: shop),
+                        if (shop.error != null)
+                          PurchasePanel(
+                            child: const Text(
+                              'Chưa cập nhật được giá và tồn. Kéo xuống để thử lại.',
+                            ),
+                          ),
+                        if (shop.cartWarning != null)
+                          PurchasePanel(
+                            child: Column(
+                              children: [
+                                Text(shop.cartWarning!),
+                                TextButton(
+                                  onPressed: shop.retryCartSave,
+                                  child: const Text('Lưu lại giỏ'),
+                                ),
+                              ],
+                            ),
+                          ),
+                        if (shop.cart.isEmpty) ...[
+                          const SizedBox(height: 12),
+                          PurchaseEmpty(
+                            'Giỏ hàng đang trống.',
+                            icon: Icons.shopping_basket_outlined,
+                            message:
+                                'Khám phá sản phẩm cho mẹ, bé và gia đình.',
+                            action: FilledButton(
+                              onPressed: browse,
+                              child: const Text('Khám phá sản phẩm'),
+                            ),
+                          ),
+                          if (last != null) ...[
+                            const SizedBox(height: 12),
+                            PurchasePanel(
+                              padding: EdgeInsets.zero,
+                              child: ListTile(
+                                leading:
+                                    const Icon(Icons.receipt_long_outlined),
+                                title: const Text('Theo dõi đơn vừa đặt'),
+                                subtitle: Text(orderId(last)),
+                                trailing: const Icon(Icons.chevron_right),
+                                onTap: () => Navigator.of(context).push<void>(
+                                  MaterialPageRoute(
+                                    builder: (_) => OrderDetailPage(
+                                      shop: shop,
+                                      id: orderId(last),
+                                      initial: last,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ] else ...[
+                          if (freeThreshold != null)
+                            Container(
+                              margin: const EdgeInsets.only(bottom: 12),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 9,
+                              ),
+                              decoration: BoxDecoration(
+                                color: freeReached
+                                    ? KonniColors.successSoft
+                                    : KonniColors.surfaceStage,
+                                borderRadius: BorderRadius.circular(14),
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  Row(
+                                    children: [
+                                      Icon(
+                                        freeReached
+                                            ? Icons.check_circle_rounded
+                                            : Icons.local_shipping_outlined,
+                                        size: 18,
+                                        color: freeReached
+                                            ? KonniColors.success
+                                            : KonniColors.ink,
+                                      ),
+                                      const SizedBox(width: 8),
+                                      Expanded(
+                                        child: Text.rich(
+                                          TextSpan(
+                                            children: [
+                                              if (freeReached) ...[
+                                                const TextSpan(
+                                                  text: 'Đã đạt ',
+                                                  style: TextStyle(
+                                                    color: KonniColors.success,
+                                                  ),
+                                                ),
+                                                const TextSpan(
+                                                  text: 'Miễn phí vận chuyển',
+                                                  style: TextStyle(
+                                                    fontWeight: FontWeight.w700,
+                                                    color: KonniColors.success,
+                                                  ),
+                                                ),
+                                              ] else if (freeRemaining !=
+                                                      null &&
+                                                  freeRemaining > 0 &&
+                                                  subtotal > 0) ...[
+                                                const TextSpan(
+                                                    text: 'Mua thêm '),
+                                                TextSpan(
+                                                  text: vnd(freeRemaining),
+                                                  style: const TextStyle(
+                                                    fontWeight: FontWeight.w700,
+                                                    color: KonniColors.brand,
+                                                  ),
+                                                ),
+                                                const TextSpan(
+                                                    text:
+                                                        ' để Miễn phí vận chuyển'),
+                                              ] else ...[
+                                                const TextSpan(
+                                                  text: 'Miễn phí vận chuyển',
+                                                  style: TextStyle(
+                                                    fontWeight: FontWeight.w700,
+                                                    color: KonniColors.brand,
+                                                  ),
+                                                ),
+                                                TextSpan(
+                                                  text:
+                                                      ' cho đơn từ ${vnd(freeThreshold)}',
+                                                ),
+                                              ],
+                                            ],
+                                          ),
+                                          style: const TextStyle(
+                                            fontSize: 12,
+                                            height: 1.3,
+                                            color: KonniColors.ink,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 6),
+                                  ClipRRect(
+                                    borderRadius: BorderRadius.circular(99),
+                                    child: LinearProgressIndicator(
+                                      value: freeProgress,
+                                      minHeight: 3.5,
+                                      backgroundColor: freeReached
+                                          ? const Color(0xffc9ecd9)
+                                          : KonniColors.border,
+                                      valueColor: AlwaysStoppedAnimation(
+                                        freeReached
+                                            ? KonniColors.success
+                                            : KonniColors.brand,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          if (!accepting || !available) ...[
+                            PurchasePanel(
+                              child: Text(
+                                accepting
+                                    ? 'Giảm số lượng hoặc bỏ chọn món hết hàng để tiếp tục.'
+                                    : 'Cửa hàng hiện chưa nhận đơn mới. Kéo xuống để làm mới.',
+                                style:
+                                    TextStyle(color: theme.colorScheme.error),
+                              ),
+                            ),
+                            const SizedBox(height: 10),
+                          ],
+                          for (final entry
+                              in shop.cart.entries.toList().asMap().entries) ...[
+                            if (entry.key > 0)
+                              const Divider(
+                                height: 1,
+                                color: KonniColors.border,
+                              ),
+                            Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 11),
+                              key: ValueKey(entry.value.key),
+                              child: _line(
+                                context,
+                                entry.value,
+                                selected.contains(entry.value.key),
+                              ),
+                            ),
+                          ],
+                          Align(
+                            alignment: Alignment.centerLeft,
+                            child: TextButton.icon(
+                              onPressed: browse,
+                              icon: const Icon(Icons.add_rounded, size: 18),
+                              label: const Text('Thêm sản phẩm khác'),
+                              style: TextButton.styleFrom(
+                                foregroundColor: KonniColors.brand,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 6,
+                                  vertical: 6,
+                                ),
+                                textStyle: const TextStyle(
+                                  fontSize: 13.5,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          CartVoucherField(
+                            controller: coupon,
+                            enabled: !shop.checkoutLocked,
+                            busy: applying,
+                            message: couponMessage,
+                            onChanged: (_) => setState(() {
+                              quote = null;
+                              couponMessage = null;
+                            }),
+                            onApply: enabled ? applyCoupon : null,
+                          ),
+                          const SizedBox(height: 14),
+                          // Video-style 3 quick preview rows (Deliver to / Method / Payment)
+                          _CartPreviewRow(
+                            icon: Icons.location_on_outlined,
+                            title: 'Giao đến',
+                            value: zoneName.isNotEmpty
+                                ? zoneName
+                                : 'Chọn địa chỉ ở bước tiếp theo',
+                            onTap: enabled ? openCheckout : null,
+                          ),
+                          const Divider(height: 1, color: KonniColors.border),
+                          _CartPreviewRow(
+                            icon: Icons.storefront_outlined,
+                            title: 'Nhận hàng',
+                            value: 'Giao tận nơi hoặc Nhận tại quầy',
+                            onTap: enabled ? openCheckout : null,
+                          ),
+                          const Divider(height: 1, color: KonniColors.border),
+                          _CartPreviewRow(
+                            icon: Icons.account_balance_wallet_outlined,
+                            title: 'Thanh toán',
+                            value: 'VietQR · Tiền mặt (COD)',
+                            onTap: enabled ? openCheckout : null,
+                          ),
+                          const Divider(height: 18, color: KonniColors.border),
+                          _amount(
+                            'Tạm tính (${selected.length} sản phẩm)',
+                            vnd(subtotal),
+                          ),
+                          _amount(
+                            'Phí vận chuyển',
+                            currentQuote == null
+                                ? 'Tính khi thanh toán'
+                                : integer(currentQuote['shipping']) == 0
+                                    ? 'Miễn phí'
+                                    : vnd(integer(currentQuote['shipping'])),
+                            green: currentQuote != null &&
+                                integer(currentQuote['shipping']) == 0,
+                          ),
+                          if (currentQuote != null &&
+                              integer(currentQuote['discount']) > 0)
+                            _amount(
+                              'Giảm giá',
+                              '−${vnd(integer(currentQuote['discount']))}',
+                            ),
+                          const SizedBox(height: 4),
+                          _amount(
+                            currentQuote == null
+                                ? 'Tổng tạm tính'
+                                : 'Tổng cộng',
+                            vnd(displayPayable),
+                            strong: true,
+                          ),
+                          Builder(builder: (_) {
+                            final cartAnchors = shop.cart.keys
+                                .map(shop.product)
+                                .whereType<Product>()
+                                .toList();
+                            final plan = resolveSmartCrossSell(
+                              shop,
+                              cartAnchors,
+                              excludeIds: shop.cart.keys.toSet(),
+                              limit: 6,
+                              displayScope: 'cart',
+                            );
+                            if (plan.offers.isEmpty) {
+                              return const SizedBox.shrink();
+                            }
+                            return Padding(
+                              padding: const EdgeInsets.only(top: 18),
+                              child: SmartCrossSellSection(
+                                shop: shop,
+                                offers: plan.offers,
+                                title: plan.title ?? 'Mua kèm deal sốc',
+                                subtitle: plan.subtitle ??
+                                    'Thường mua cùng các sản phẩm trong giỏ của bạn',
+                              ),
+                            );
+                          }),
+                          if (recommendations.isNotEmpty) ...[
+                            const SizedBox(height: 18),
+                            Row(
+                              children: [
+                                const Expanded(
+                                  child: Text(
+                                    'Sản phẩm gợi ý cho bạn',
+                                    style: TextStyle(
+                                      fontSize: 16.5,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ),
+                                TextButton(
+                                  onPressed: browse,
+                                  child: const Text('Xem thêm'),
+                                ),
+                              ],
+                            ),
+                            SingleChildScrollView(
+                              scrollDirection: Axis.horizontal,
+                              child: Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  for (final product in recommendations)
+                                    CartRecommendation(
+                                      shop: shop,
+                                      product: product,
+                                    ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
+                if (shop.cart.isNotEmpty)
+                  DecoratedBox(
+                    decoration: const BoxDecoration(
+                      color: KonniColors.canvas,
+                      border: Border(
+                        top: BorderSide(color: KonniColors.border),
                       ),
                     ),
-                    const SizedBox(height: 10),
-                  ],
-                  for (final entry in shop.cart.entries.toList().asMap().entries) ...[
-                    if (entry.key > 0)
-                      const Divider(height: 1, color: KonniColors.border),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 12),
-                      key: ValueKey(entry.value.key),
-                      child: _line(
-                        context,
-                        entry.value,
-                        selected.contains(entry.value.key),
-                      ),
-                    ),
-                  ],
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: TextButton.icon(
-                      onPressed: browse,
-                      icon: const Icon(Icons.add_rounded, size: 18),
-                      label: const Text('Thêm sản phẩm khác'),
-                      style: TextButton.styleFrom(
-                        foregroundColor: KonniColors.inkSecondary,
-                        textStyle: const TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
+                    child: SafeArea(
+                      top: false,
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+                        child: SizedBox(
+                          width: double.infinity,
+                          child: FilledButton(
+                            onPressed: enabled ? openCheckout : null,
+                            style: FilledButton.styleFrom(
+                              backgroundColor: KonniColors.brand,
+                              foregroundColor: Colors.white,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 18,
+                                vertical: 13,
+                              ),
+                              minimumSize: const Size(0, 50),
+                              shape: const StadiumBorder(),
+                            ),
+                            child: const Text(
+                              'Tiến hành thanh toán',
+                              style: TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
                         ),
                       ),
                     ),
                   ),
-                  const SizedBox(height: 6),
-                  CartVoucherField(
-                      controller: coupon,
-                      enabled: !shop.checkoutLocked,
-                      busy: applying,
-                      message: couponMessage,
-                      onChanged: (_) => setState(() {
-                            quote = null;
-                            couponMessage = null;
-                          }),
-                      onApply: enabled ? applyCoupon : null),
-                  const SizedBox(height: 12),
-                  Container(
-                    padding: const EdgeInsets.all(14),
-                    decoration: BoxDecoration(
-                      color: KonniColors.surfaceSubtle,
-                      borderRadius: BorderRadius.circular(KonniRadius.card),
-                      border: Border.all(color: KonniColors.border),
-                    ),
-                    child: Column(children: [
-                      _amount('Tạm tính (${selected.length} sản phẩm)',
-                          vnd(subtotal)),
-                      _amount(
-                          'Phí vận chuyển',
-                          currentQuote == null
-                              ? 'Tính khi thanh toán'
-                              : integer(currentQuote['shipping']) == 0
-                                  ? 'Miễn phí'
-                                  : vnd(integer(currentQuote['shipping'])),
-                          green: currentQuote != null &&
-                              integer(currentQuote['shipping']) == 0),
-                      if (currentQuote != null &&
-                          integer(currentQuote['discount']) > 0)
-                        _amount('Giảm giá',
-                            '−' + vnd(integer(currentQuote['discount']))),
-                      const Divider(color: KonniColors.border, height: 18),
-                      _amount(
-                          currentQuote == null ? 'Tổng tạm tính' : 'Tổng cộng',
-                          vnd(currentQuote == null
-                              ? subtotal
-                              : integer(currentQuote['total'])),
-                          strong: true),
-                    ]),
-                  ),
-                  const SizedBox(height: 12),
-                  SizedBox(
-                      width: double.infinity,
-                      child: FilledButton(
-                          onPressed: enabled
-                              ? () {
-                                  HapticFeedback.lightImpact();
-                                  Navigator.of(context).push<void>(
-                                      MaterialPageRoute(
-                                          builder: (_) => CheckoutPage(
-                                              shop: shop,
-                                              selected: Set.of(selected))));
-                                }
-                              : null,
-                          style: FilledButton.styleFrom(
-                              backgroundColor: KonniColors.brand,
-                              foregroundColor: Colors.white,
-                              padding: const EdgeInsets.symmetric(
-                                  horizontal: 14, vertical: 12),
-                              minimumSize: const Size(0, 50),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(
-                                    KonniRadius.control),
-                              )),
-                          child: const Text('Tiến hành thanh toán',
-                              style: TextStyle(
-                                  fontSize: 14.5,
-                                  fontWeight: FontWeight.w700)))),
-                  Builder(builder: (_) {
-                    final cartAnchors = shop.cart.keys
-                        .map(shop.product)
-                        .whereType<Product>()
-                        .toList();
-                    final plan = resolveSmartCrossSell(
-                      shop,
-                      cartAnchors,
-                      excludeIds: shop.cart.keys.toSet(),
-                      limit: 6,
-                      displayScope: 'cart',
-                    );
-                    if (plan.offers.isEmpty) return const SizedBox.shrink();
-                    return Padding(
-                      padding: const EdgeInsets.only(top: 16),
-                      child: SmartCrossSellSection(
-                        shop: shop,
-                        offers: plan.offers,
-                        title: plan.title ?? 'Mua kèm deal sốc',
-                        subtitle: plan.subtitle ??
-                            'Thường mua cùng các sản phẩm trong giỏ của bạn',
-                      ),
-                    );
-                  }),
-                  if (recommendations.isNotEmpty) ...[
-                    const SizedBox(height: 18),
-                    Row(children: [
-                      const Expanded(
-                          child: Text('Sản phẩm gợi ý cho bạn',
-                              style: TextStyle(
-                                  fontSize: 17, fontWeight: FontWeight.w700))),
-                      TextButton(
-                          onPressed: browse, child: const Text('Xem thêm'))
-                    ]),
-                    SingleChildScrollView(
-                        scrollDirection: Axis.horizontal,
-                        child: Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              for (final product in recommendations)
-                                CartRecommendation(shop: shop, product: product)
-                            ])),
-                  ],
-                ],
               ],
             ),
           ),
         ),
-      )),
+      ),
     );
   }
 
@@ -669,5 +812,65 @@ class _CartPageState extends State<CartPage> {
                     : () => shop.setQuantity(line.key, product.stock),
                 child: const Text('Dùng số lượng còn lại'))),
     ]);
+  }
+}
+
+class _CartPreviewRow extends StatelessWidget {
+  const _CartPreviewRow({
+    required this.icon,
+    required this.title,
+    required this.value,
+    this.onTap,
+  });
+
+  final IconData icon;
+  final String title;
+  final String value;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 11),
+        child: Row(
+          children: [
+            Icon(icon, size: 19, color: KonniColors.inkMuted),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: KonniColors.inkMuted,
+                    ),
+                  ),
+                  const SizedBox(height: 1),
+                  Text(
+                    value,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w600,
+                      color: KonniColors.ink,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const Icon(
+              Icons.chevron_right_rounded,
+              size: 20,
+              color: KonniColors.inkSubtle,
+            ),
+          ],
+        ),
+      ),
+    );
   }
 }

@@ -3,10 +3,10 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'api.dart';
 import 'catalog.dart';
-import 'motion_ui.dart';
 import 'purchase_ui.dart';
 import 'quick_add_sheet.dart';
 import 'shop.dart';
@@ -172,7 +172,7 @@ class _HomeBannerCarouselState extends State<HomeBannerCarousel>
                       children: [
                         if (image.isNotEmpty)
                           ProductImage(src: image, fit: BoxFit.cover)
-                        else
+                        else ...[
                           const DecoratedBox(
                             decoration: BoxDecoration(
                               gradient: LinearGradient(
@@ -186,31 +186,61 @@ class _HomeBannerCarouselState extends State<HomeBannerCarousel>
                               ),
                             ),
                           ),
-                        if (!hideText) ...[
-                          const DecoratedBox(
-                            decoration: BoxDecoration(
-                              gradient: LinearGradient(
-                                begin: Alignment.topCenter,
-                                end: Alignment.bottomCenter,
-                                stops: [0.0, 0.38, 1.0],
-                                colors: [
-                                  Color(0x00000000),
-                                  Color(0x1f111827),
-                                  Color(0xcc111827),
-                                ],
+                          Positioned(
+                            right: -28,
+                            top: -22,
+                            child: IgnorePointer(
+                              child: Container(
+                                width: 156,
+                                height: 156,
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  color: Colors.white.withValues(alpha: 0.08),
+                                ),
                               ),
                             ),
                           ),
+                          Positioned(
+                            right: 18,
+                            bottom: -36,
+                            child: IgnorePointer(
+                              child: Container(
+                                width: 118,
+                                height: 118,
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  color: Colors.white.withValues(alpha: 0.06),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                        if (!hideText) ...[
+                          if (image.isNotEmpty)
+                            const DecoratedBox(
+                              decoration: BoxDecoration(
+                                gradient: LinearGradient(
+                                  begin: Alignment.centerLeft,
+                                  end: Alignment.centerRight,
+                                  stops: [0.0, 0.58, 1.0],
+                                  colors: [
+                                    Color(0xe08b0d22),
+                                    Color(0x8c111827),
+                                    Color(0x12000000),
+                                  ],
+                                ),
+                              ),
+                            ),
                           Padding(
                             padding: EdgeInsets.fromLTRB(
+                              18,
                               16,
-                              14,
-                              slides.length > 1 ? 82 : 16,
-                              14,
+                              slides.length > 1 ? 88 : 24,
+                              16,
                             ),
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
-                              mainAxisAlignment: MainAxisAlignment.end,
+                              mainAxisAlignment: MainAxisAlignment.center,
                               children: [
                                 Text(
                                   title,
@@ -221,32 +251,33 @@ class _HomeBannerCarouselState extends State<HomeBannerCarousel>
                                   overflow: TextOverflow.ellipsis,
                                   style: const TextStyle(
                                     color: Colors.white,
-                                    fontSize: 17.5,
-                                    height: 1.2,
-                                    letterSpacing: -0.2,
+                                    fontSize: 19.5,
+                                    height: 1.18,
+                                    letterSpacing: -0.35,
                                     fontWeight: FontWeight.w700,
                                   ),
                                 ),
                                 if (subtitle.isNotEmpty) ...[
-                                  const SizedBox(height: 3),
+                                  const SizedBox(height: 5),
                                   Text(
                                     subtitle,
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                      color: Colors.white70,
-                                      fontSize: 12,
+                                    style: TextStyle(
+                                      color:
+                                          Colors.white.withValues(alpha: 0.86),
+                                      fontSize: 12.5,
                                       height: 1.3,
                                     ),
                                   ),
                                 ],
-                                const SizedBox(height: 9),
+                                const SizedBox(height: 12),
                                 Container(
                                   padding: const EdgeInsets.symmetric(
-                                      horizontal: 11, vertical: 5.5),
+                                      horizontal: 13, vertical: 7),
                                   decoration: BoxDecoration(
                                     color: Colors.white,
-                                    borderRadius: BorderRadius.circular(99),
+                                    borderRadius: BorderRadius.circular(999),
                                   ),
                                   child: Row(
                                     mainAxisSize: MainAxisSize.min,
@@ -257,8 +288,8 @@ class _HomeBannerCarouselState extends State<HomeBannerCarousel>
                                           maxLines: 1,
                                           overflow: TextOverflow.ellipsis,
                                           style: const TextStyle(
-                                            color: Color(0xff111827),
-                                            fontSize: 11.5,
+                                            color: KonniColors.ink,
+                                            fontSize: 12,
                                             fontWeight: FontWeight.w700,
                                           ),
                                         ),
@@ -266,8 +297,8 @@ class _HomeBannerCarouselState extends State<HomeBannerCarousel>
                                       const SizedBox(width: 4),
                                       const Icon(
                                         Icons.arrow_forward_rounded,
-                                        size: 13,
-                                        color: brand,
+                                        size: 13.5,
+                                        color: KonniColors.brand,
                                       ),
                                     ],
                                   ),
@@ -284,49 +315,32 @@ class _HomeBannerCarouselState extends State<HomeBannerCarousel>
             ),
             if (slides.length > 1)
               Positioned(
-                right: 12,
+                right: 14,
                 bottom: 12,
-                child: Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: Colors.black45,
-                    borderRadius: BorderRadius.circular(99),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      for (var i = 0; i < slides.length; i++)
-                        GestureDetector(
-                          onTap: () => _controller.animateToPage(
-                            i,
-                            duration: const Duration(milliseconds: 260),
-                            curve: Curves.easeOutCubic,
-                          ),
-                          child: AnimatedContainer(
-                            duration: const Duration(milliseconds: 220),
-                            margin: const EdgeInsets.symmetric(horizontal: 2),
-                            width: i == activeIndex ? 14 : 5,
-                            height: 5,
-                            decoration: BoxDecoration(
-                              color: i == activeIndex
-                                  ? Colors.white
-                                  : Colors.white38,
-                              borderRadius: BorderRadius.circular(99),
-                            ),
-                          ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    for (var i = 0; i < slides.length; i++)
+                      GestureDetector(
+                        onTap: () => _controller.animateToPage(
+                          i,
+                          duration: KonniMotion.normal,
+                          curve: KonniMotion.curve,
                         ),
-                      const SizedBox(width: 6),
-                      Text(
-                        '${activeIndex + 1}/${slides.length}',
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 10.5,
-                          fontWeight: FontWeight.w700,
+                        child: AnimatedContainer(
+                          duration: KonniMotion.fast,
+                          margin: const EdgeInsets.symmetric(horizontal: 2.5),
+                          width: i == activeIndex ? 16 : 5.5,
+                          height: 5.5,
+                          decoration: BoxDecoration(
+                            color: i == activeIndex
+                                ? Colors.white
+                                : Colors.white.withValues(alpha: 0.42),
+                            borderRadius: BorderRadius.circular(99),
+                          ),
                         ),
                       ),
-                    ],
-                  ),
+                  ],
                 ),
               ),
           ],
@@ -417,138 +431,51 @@ class HomeCategoryGrid extends StatelessWidget {
     if (categories.isEmpty) return const SizedBox.shrink();
 
     final configuredMax = integer(cmsCatCfg['maxDisplayCount']);
-    final maxCap = configuredMax > 0 ? configuredMax.clamp(1, 16) : 6;
+    final maxCap = configuredMax > 0 ? configuredMax.clamp(1, 16) : 10;
 
     final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(0, 6, 0, 8),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-            if (scale > 1.35)
-              Wrap(
-                spacing: 8,
-                runSpacing: 4,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                alignment: WrapAlignment.spaceBetween,
-                children: [
-                  const Text(
-                    'Danh mục sản phẩm',
-                    style: TextStyle(
-                      fontSize: 14.5,
-                      fontWeight: FontWeight.w800,
-                      color: inkDark,
-                    ),
-                  ),
-                  InkWell(
-                    onTap: () => onBrowse(),
-                    borderRadius: BorderRadius.circular(8),
-                    child: const Padding(
-                      padding:
-                          EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Flexible(
-                            child: Text(
-                              'Xem tất cả',
-                              style: TextStyle(
-                                fontSize: 12.5,
-                                fontWeight: FontWeight.w700,
-                                color: brand,
-                              ),
-                            ),
-                          ),
-                          SizedBox(width: 2),
-                          Icon(
-                            Icons.chevron_right_rounded,
-                            size: 16,
-                            color: brand,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ],
-              )
-            else
-              Row(
-                children: [
-                  const Expanded(
-                    child: Text(
-                      'Danh mục sản phẩm',
-                      style: TextStyle(
-                        fontSize: 14.5,
-                        fontWeight: FontWeight.w800,
-                        color: inkDark,
-                      ),
-                    ),
-                  ),
-                  InkWell(
-                    onTap: () => onBrowse(),
-                    borderRadius: BorderRadius.circular(8),
-                    child: const Padding(
-                      padding: EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            'Xem tất cả',
-                            style: TextStyle(
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.w700,
-                              color: brand,
-                            ),
-                          ),
-                          SizedBox(width: 2),
-                          Icon(
-                            Icons.chevron_right_rounded,
-                            size: 16,
-                            color: brand,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            const SizedBox(height: 12),
-            LayoutBuilder(builder: (context, constraints) {
-              final isWide = constraints.maxWidth >= 640;
-              final isLargeText = scale > 1.35;
-              final columns = isLargeText
-                  ? 2
-                  : isWide
-                      ? (categories.length <= 6 ? categories.length : 6)
-                      : 3;
-              final maxItems = isLargeText
-                  ? 6
-                  : isWide
-                      ? maxCap
-                      : maxCap.clamp(1, 6);
-              final visible = categories.take(maxItems).toList();
-              const gap = 10.0;
-              final tileWidth =
-                  (constraints.maxWidth - (columns - 1) * gap) / columns;
+      padding: const EdgeInsets.fromLTRB(0, 6, 0, 10),
+      child: LayoutBuilder(builder: (context, constraints) {
+        final isWide = constraints.maxWidth >= 640;
+        final isLargeText = scale > 1.35;
+        final useFiveCols = !isLargeText &&
+            !isWide &&
+            constraints.maxWidth >= 370 &&
+            (categories.length == 5 || categories.length >= 9);
+        final columns = isLargeText
+            ? 2
+            : isWide
+                ? (categories.length <= 6 ? categories.length : 6)
+                : useFiveCols
+                    ? 5
+                    : 4;
+        final maxItems = isLargeText
+            ? 6
+            : isWide
+                ? maxCap
+                : maxCap.clamp(1, columns * 2);
+        final visible = categories.take(maxItems).toList();
+        const gap = 8.0;
+        final tileWidth =
+            (constraints.maxWidth - (columns - 1) * gap) / columns;
 
-              return Wrap(
-                spacing: gap,
-                runSpacing: 12,
-                children: [
-                  for (final category in visible)
-                    _CategoryTile(
-                      width: tileWidth,
-                      name: str(category['name']),
-                      image: _imageForCategory(category),
-                      style: _styleForCategory(category),
-                      compact: scale <= 1.2,
-                      onTap: () => onBrowse(categoryId: str(category['id'])),
-                    ),
-                ],
-              );
-            }),
+        return Wrap(
+          spacing: gap,
+          runSpacing: 12,
+          children: [
+            for (final category in visible)
+              _CategoryTile(
+                width: tileWidth,
+                name: str(category['name']),
+                image: _imageForCategory(category),
+                style: _styleForCategory(category),
+                compact: scale <= 1.2,
+                onTap: () => onBrowse(categoryId: str(category['id'])),
+              ),
           ],
-        ),
+        );
+      }),
     );
   }
 }
@@ -572,41 +499,42 @@ class _CategoryTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final boxSize = width < 68 ? 48.0 : 54.0;
     return SizedBox(
       width: width,
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(16),
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 2),
+          padding: const EdgeInsets.symmetric(horizontal: 1, vertical: 2),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               Container(
-                width: 54,
-                height: 54,
+                width: boxSize,
+                height: boxSize,
                 decoration: BoxDecoration(
                   color: KonniColors.surfaceStage,
-                  borderRadius: BorderRadius.circular(16),
+                  borderRadius: BorderRadius.circular(18),
                 ),
                 clipBehavior: Clip.antiAlias,
                 child: image.isNotEmpty
-                    ? ClipRRect(
-                        borderRadius: BorderRadius.circular(16),
-                        child: ProductImage(src: image, fit: BoxFit.cover),
+                    ? Padding(
+                        padding: const EdgeInsets.all(5),
+                        child: ProductImage(src: image, fit: BoxFit.contain),
                       )
-                    : Icon(style.$1, color: KonniColors.inkSecondary, size: 24),
+                    : Icon(style.$1, color: style.$3, size: 24),
               ),
-              const SizedBox(height: 7),
+              const SizedBox(height: 6),
               Text(
                 name,
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 textAlign: TextAlign.center,
                 style: TextStyle(
-                  fontSize: compact ? 12 : 12.5,
-                  height: 1.25,
-                  color: inkDark,
+                  fontSize: compact ? 11.5 : 12,
+                  height: 1.2,
+                  color: KonniColors.ink,
                   fontWeight: FontWeight.w600,
                 ),
               ),
@@ -636,134 +564,60 @@ class FlashSaleSection extends StatelessWidget {
   Widget build(BuildContext context) {
     if (products.isEmpty) return const SizedBox.shrink();
     final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
-    final cardHeight = scale > 1.35 ? 360.0 : 236.0;
     final cardWidth = scale > 1.35
-        ? 216.0
+        ? 210.0
         : MediaQuery.sizeOf(context).width >= 620
-            ? 186.0
+            ? 182.0
             : 162.0;
+    final imageHeight = scale > 1.35 ? 144.0 : 138.0;
+    final cardHeight = imageHeight + 92.0 * scale.clamp(1.0, 2.0);
 
-    return Container(
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: sakuraBorder),
-        gradient: const LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [Color(0xfffef3f2), Color(0xfff4f5f7)],
-        ),
-        boxShadow: konniCardShadow,
-      ),
-      padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
+    return Padding(
+      padding: const EdgeInsets.only(top: 6, bottom: 4),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (scale > 1.35 || MediaQuery.sizeOf(context).width < 360) ...[
-            Row(
-              children: [
-                const Icon(Icons.bolt_rounded, color: brand, size: 20),
-                const SizedBox(width: 4),
-                Expanded(
-                  child: Text(
-                    title.isNotEmpty ? title : 'Flash Sale',
-                    style: const TextStyle(
-                      fontSize: 17,
-                      color: brand,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 4),
-            const RepaintBoundary(child: _FlashCountdown()),
-            Align(
-              alignment: Alignment.centerRight,
-              child: InkWell(
-                onTap: onSeeAll,
-                borderRadius: BorderRadius.circular(8),
-                child: const Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 4, vertical: 3),
-                  child: Wrap(
-                    spacing: 2,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      Text(
-                        'Xem tất cả',
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          color: brand,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      Icon(Icons.chevron_right_rounded,
-                          size: 16, color: brand),
-                    ],
-                  ),
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 8,
+            runSpacing: 6,
+            children: [
+              Text(
+                title.isNotEmpty ? title : 'Ưu đãi hôm nay',
+                style: const TextStyle(
+                  fontSize: 18,
+                  color: KonniColors.ink,
+                  letterSpacing: -0.3,
+                  fontWeight: FontWeight.w700,
                 ),
               ),
-            ),
-          ] else
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                Expanded(
-                  child: Wrap(
-                    spacing: 8,
-                    runSpacing: 4,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const Icon(Icons.bolt_rounded,
-                              color: brand, size: 19),
-                          const SizedBox(width: 3),
-                          Text(
-                            title.isNotEmpty ? title : 'Flash Sale',
-                            style: const TextStyle(
-                              fontSize: 16,
-                              color: brand,
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
-                        ],
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const RepaintBoundary(child: _FlashCountdown()),
+                  const SizedBox(width: 4),
+                  InkWell(
+                    onTap: onSeeAll,
+                    borderRadius: BorderRadius.circular(999),
+                    child: const Padding(
+                      padding: EdgeInsets.all(4),
+                      child: Icon(
+                        Icons.chevron_right_rounded,
+                        size: 20,
+                        color: KonniColors.inkMuted,
                       ),
-                      const RepaintBoundary(child: _FlashCountdown()),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 4),
-                InkWell(
-                  onTap: onSeeAll,
-                  borderRadius: BorderRadius.circular(8),
-                  child: const Padding(
-                    padding: EdgeInsets.symmetric(horizontal: 2, vertical: 3),
-                    child: Wrap(
-                      spacing: 1,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        Text(
-                          'Xem tất cả',
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: brand,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                        Icon(Icons.chevron_right_rounded,
-                            size: 15, color: brand),
-                      ],
                     ),
                   ),
-                ),
-              ],
-            ),
-          const SizedBox(height: 6),
+                ],
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
           SizedBox(
             height: cardHeight,
             child: LayoutBuilder(builder: (context, constraints) {
-              const gap = 10.0;
+              const gap = 12.0;
               final neededWidth =
                   products.length * cardWidth + (products.length - 1) * gap;
               if (neededWidth <= constraints.maxWidth) {
@@ -777,6 +631,7 @@ class FlashSaleSection extends StatelessWidget {
                         child: _FlashSaleCard(
                           shop: shop,
                           product: products[i],
+                          imageHeight: imageHeight,
                         ),
                       ),
                     ],
@@ -792,6 +647,7 @@ class FlashSaleSection extends StatelessWidget {
                   child: _FlashSaleCard(
                     shop: shop,
                     product: products[index],
+                    imageHeight: imageHeight,
                   ),
                 ),
               );
@@ -813,45 +669,26 @@ class _FlashCountdown extends StatefulWidget {
 class _FlashCountdownState extends State<_FlashCountdown> {
   Timer? _timer;
   late Duration _remaining;
-  late String _slotLabel;
 
-  (String, Duration) _computeSlot() {
+  Duration _computeRemaining() {
     final now = DateTime.now();
-    final slot1Start = DateTime(now.year, now.month, now.day, 11, 0, 0);
     final slot1End = DateTime(now.year, now.month, now.day, 13, 0, 0);
-    final slot2Start = DateTime(now.year, now.month, now.day, 20, 0, 0);
     final slot2End = DateTime(now.year, now.month, now.day, 22, 0, 0);
     final endOfDay = DateTime(now.year, now.month, now.day, 23, 59, 59);
 
-    if (!now.isBefore(slot1Start) && now.isBefore(slot1End)) {
-      return ('11h–13h', slot1End.difference(now));
-    }
-    if (!now.isBefore(slot2Start) && now.isBefore(slot2End)) {
-      return ('20h–22h', slot2End.difference(now));
-    }
-    if (now.isBefore(slot1Start)) {
-      return ('Khung 11h', slot1Start.difference(now));
-    }
-    if (now.isBefore(slot2Start)) {
-      return ('Khung 20h', slot2Start.difference(now));
-    }
+    if (now.isBefore(slot1End)) return slot1End.difference(now);
+    if (now.isBefore(slot2End)) return slot2End.difference(now);
     final diff = endOfDay.difference(now);
-    return ('Kết thúc', diff.isNegative ? Duration.zero : diff);
+    return diff.isNegative ? Duration.zero : diff;
   }
 
   @override
   void initState() {
     super.initState();
-    final slot = _computeSlot();
-    _slotLabel = slot.$1;
-    _remaining = slot.$2;
+    _remaining = _computeRemaining();
     _timer = Timer.periodic(const Duration(seconds: 1), (_) {
       if (!mounted) return;
-      final next = _computeSlot();
-      setState(() {
-        _slotLabel = next.$1;
-        _remaining = next.$2;
-      });
+      setState(() => _remaining = _computeRemaining());
     });
   }
 
@@ -862,17 +699,18 @@ class _FlashCountdownState extends State<_FlashCountdown> {
   }
 
   Widget _digitBox(String value) => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
         decoration: BoxDecoration(
-          color: const Color(0xff111827),
-          borderRadius: BorderRadius.circular(5),
+          color: KonniColors.surfaceMuted,
+          borderRadius: BorderRadius.circular(6),
         ),
         child: Text(
           value,
           style: const TextStyle(
-            color: Colors.white,
-            fontSize: 10.5,
-            fontWeight: FontWeight.w800,
+            color: KonniColors.ink,
+            fontSize: 11.5,
+            fontWeight: FontWeight.w700,
+            fontFeatures: [FontFeature.tabularFigures()],
           ),
         ),
       );
@@ -882,39 +720,33 @@ class _FlashCountdownState extends State<_FlashCountdown> {
     final hours = _remaining.inHours.toString().padLeft(2, '0');
     final mins = (_remaining.inMinutes % 60).toString().padLeft(2, '0');
     final secs = (_remaining.inSeconds % 60).toString().padLeft(2, '0');
-    return Wrap(
-      crossAxisAlignment: WrapCrossAlignment.center,
-      spacing: 2,
-      runSpacing: 2,
+    return Row(
+      mainAxisSize: MainAxisSize.min,
       children: [
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
-          margin: const EdgeInsets.only(right: 2),
-          decoration: BoxDecoration(
-            color: brand.withValues(alpha: .1),
-            borderRadius: BorderRadius.circular(4),
-          ),
+        _digitBox(hours),
+        const Padding(
+          padding: EdgeInsets.symmetric(horizontal: 2.5),
           child: Text(
-            _slotLabel,
-            style: const TextStyle(
-              fontSize: 10,
-              color: brand,
+            ':',
+            style: TextStyle(
+              color: KonniColors.inkMuted,
+              fontSize: 11.5,
               fontWeight: FontWeight.w700,
             ),
           ),
         ),
-        _digitBox(hours),
-        const Text(':',
-            style: TextStyle(
-                color: Color(0xff111827),
-                fontSize: 10.5,
-                fontWeight: FontWeight.w800)),
         _digitBox(mins),
-        const Text(':',
+        const Padding(
+          padding: EdgeInsets.symmetric(horizontal: 2.5),
+          child: Text(
+            ':',
             style: TextStyle(
-                color: Color(0xff111827),
-                fontSize: 10.5,
-                fontWeight: FontWeight.w800)),
+              color: KonniColors.inkMuted,
+              fontSize: 11.5,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ),
         _digitBox(secs),
       ],
     );
@@ -922,46 +754,38 @@ class _FlashCountdownState extends State<_FlashCountdown> {
 }
 
 class _FlashSaleCard extends StatelessWidget {
-  const _FlashSaleCard({required this.shop, required this.product});
+  const _FlashSaleCard({
+    required this.shop,
+    required this.product,
+    required this.imageHeight,
+  });
   final Shop shop;
   final Product product;
+  final double imageHeight;
 
   @override
   Widget build(BuildContext context) {
     final pct = product.originalPrice > product.price
         ? ((1 - product.price / product.originalPrice) * 100).floor()
         : 0;
-    final favorite = shop.favorites.contains(product.id);
-    final soldCount = (product.ratingCount > 0
-            ? product.ratingCount * 3
-            : (product.id.codeUnits.fold<int>(0, (a, b) => a + b) % 14) + 7)
-        .clamp(4, 36);
-    final totalQuota = soldCount + product.stock;
-    final soldRatio =
-        totalQuota > 0 ? (soldCount / totalQuota).clamp(0.22, 0.92) : 0.5;
-    final almostGone = product.stock <= 5;
 
-    return Material(
-      color: Colors.white,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(14),
-        side: const BorderSide(color: sakuraBorder),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Stack(
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SizedBox(
+          height: imageHeight,
+          width: double.infinity,
+          child: Stack(
+            fit: StackFit.expand,
             children: [
-              InkWell(
-                onTap: () => pushProduct(context, shop, product),
-                child: ColoredBox(
-                  color: const Color(0xfff4f5f7),
-                  child: SizedBox(
-                    height: 74,
-                    width: double.infinity,
+              ClipRRect(
+                borderRadius: BorderRadius.circular(KonniRadius.productImage),
+                child: Material(
+                  color: KonniColors.surfaceStage,
+                  child: InkWell(
+                    onTap: () => pushProduct(context, shop, product),
                     child: Padding(
-                      padding: const EdgeInsets.all(4),
+                      padding: const EdgeInsets.all(10),
                       child: ProductImage(
                         src: product.image,
                         fit: BoxFit.contain,
@@ -972,158 +796,81 @@ class _FlashSaleCard extends StatelessWidget {
               ),
               if (pct > 0)
                 Positioned(
-                  top: 6,
-                  left: 6,
-                  child: Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                  top: 8,
+                  left: 8,
+                  child: DecoratedBox(
                     decoration: BoxDecoration(
-                      color: brand,
-                      borderRadius: BorderRadius.circular(7),
+                      color: KonniColors.brand,
+                      borderRadius: BorderRadius.circular(999),
                     ),
-                    child: Text(
-                      '−$pct%',
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 11,
-                        fontWeight: FontWeight.w800,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 8, vertical: 3.5),
+                      child: Text(
+                        '-$pct%',
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 10.5,
+                          height: 1.1,
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
                     ),
                   ),
                 ),
               Positioned(
-                top: 2,
-                right: 2,
-                child: DuoHeartPop(
-                  isFavorite: favorite,
-                  size: 17,
-                  tooltip: favorite ? 'Bỏ yêu thích' : 'Yêu thích',
-                  onTap: () {
-                    shop.toggleFavorite(product.id);
-                    showAppToast(
-                      context,
-                      message: !favorite
-                          ? 'Đã thêm vào Yêu thích'
-                          : 'Đã bỏ khỏi Yêu thích',
-                      icon: !favorite
-                          ? Icons.favorite_rounded
-                          : Icons.favorite_border_rounded,
-                      iconColor: brand,
-                    );
-                  },
-                ),
+                right: 6,
+                bottom: 6,
+                child: KonniCornerQuickAdd(shop: shop, product: product),
               ),
             ],
           ),
-          Expanded(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(9, 7, 9, 8),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  InkWell(
-                    onTap: () => pushProduct(context, shop, product),
-                    child: Text(
-                      product.name,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 12.5,
-                        height: 1.25,
-                        color: inkDark,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 3),
-                  Wrap(
-                    spacing: 4,
-                    runSpacing: 1,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      Text(
-                        vnd(product.price),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 14,
-                          color: brand,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                      if (product.originalPrice > product.price)
-                        Text(
-                          vnd(product.originalPrice),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: 10.5,
-                            color: inkMuted,
-                            decoration: TextDecoration.lineThrough,
-                          ),
-                        ),
-                    ],
-                  ),
-                  const SizedBox(height: 5),
-                  SizedBox(
-                    height: 15,
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(99),
-                      child: Stack(
-                        fit: StackFit.expand,
-                        children: [
-                          const ColoredBox(color: Color(0xffffe4e6)),
-                          FractionallySizedBox(
-                            alignment: Alignment.centerLeft,
-                            widthFactor: soldRatio,
-                            child: const DecoratedBox(
-                              decoration: BoxDecoration(
-                                gradient: LinearGradient(
-                                  colors: [
-                                    KonniColors.brand,
-                                    KonniColors.brandPressed,
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ),
-                          Center(
-                            child: Padding(
-                              padding:
-                                  const EdgeInsets.symmetric(horizontal: 5),
-                              child: Text(
-                                almostGone
-                                    ? 'Sắp hết · Đã bán $soldCount/$totalQuota'
-                                    : 'Đã bán $soldCount/$totalQuota',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  fontSize: 9.5,
-                                  height: 1.1,
-                                  color: Colors.white,
-                                  fontWeight: FontWeight.w800,
-                                  shadows: [
-                                    Shadow(
-                                      color: Color(0x55000000),
-                                      blurRadius: 2,
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  const Spacer(),
-                  QuantityControl(shop: shop, product: product),
-                ],
-              ),
+        ),
+        const SizedBox(height: 8),
+        InkWell(
+          onTap: () => pushProduct(context, shop, product),
+          child: Text(
+            product.name,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              fontSize: 13.5,
+              height: 1.25,
+              color: KonniColors.ink,
+              fontWeight: FontWeight.w600,
             ),
           ),
-        ],
-      ),
+        ),
+        const SizedBox(height: 3),
+        Wrap(
+          spacing: 5,
+          runSpacing: 1,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            Text(
+              vnd(product.price),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: KonniText.price(
+                fontSize: 14.5,
+                color: KonniColors.brand,
+              ),
+            ),
+            if (product.originalPrice > product.price)
+              Text(
+                vnd(product.originalPrice),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: KonniText.price(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w400,
+                  color: KonniColors.inkMuted,
+                  decoration: TextDecoration.lineThrough,
+                ),
+              ),
+          ],
+        ),
+      ],
     );
   }
 }
@@ -1152,11 +899,11 @@ class HorizontalProductShelf extends StatelessWidget {
     final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
     final showMeta =
         products.any((p) => p.brand.isNotEmpty || p.ratingCount > 0);
-    final cardWidth = MediaQuery.sizeOf(context).width >= 620 ? 194.0 : 174.0;
-    final imageHeight = (cardWidth - 16.0) / 1.08 + 8.0;
+    final cardWidth = MediaQuery.sizeOf(context).width >= 620 ? 186.0 : 164.0;
+    final imageHeight = cardWidth / 1.04;
     final textScaleFactor = scale.clamp(1.0, 2.0);
     final cardHeight = imageHeight +
-        200.0 * textScaleFactor +
+        96.0 * textScaleFactor +
         (showMeta ? 22.0 * textScaleFactor : 0.0);
 
     return Column(
@@ -1276,26 +1023,23 @@ class FeaturedBrandsSection extends StatelessWidget {
               final logoUrl =
                   str(cmsByName[entry.key.toLowerCase()]?['logoUrl']).trim();
               return Material(
-                color: Colors.white,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(16),
-                  side: const BorderSide(color: sakuraBorder),
-                ),
+                color: KonniColors.surfaceStage,
+                borderRadius: BorderRadius.circular(16),
                 clipBehavior: Clip.antiAlias,
                 child: InkWell(
                   onTap: () => onSelectBrand(entry.key),
                   child: Container(
-                    constraints: const BoxConstraints(minWidth: 148),
+                    constraints: const BoxConstraints(minWidth: 144),
                     padding: const EdgeInsets.symmetric(
                         horizontal: 12, vertical: 10),
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Container(
-                          width: 42,
-                          height: 42,
+                          width: 40,
+                          height: 40,
                           decoration: const BoxDecoration(
-                            color: sakuraLight,
+                            color: Colors.white,
                             shape: BoxShape.circle,
                           ),
                           clipBehavior: Clip.antiAlias,
@@ -1305,9 +1049,9 @@ class FeaturedBrandsSection extends StatelessWidget {
                               : Text(
                                   initial,
                                   style: const TextStyle(
-                                    color: brand,
-                                    fontSize: 17,
-                                    fontWeight: FontWeight.w800,
+                                    color: KonniColors.brand,
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.w700,
                                   ),
                                 ),
                         ),
@@ -1347,6 +1091,230 @@ class FeaturedBrandsSection extends StatelessWidget {
   }
 }
 
+/// Interactive "What are you craving?" filter chip bar + animated horizontal
+/// product shelf (00:07 of reference video), backed strictly by real catalog data.
+class HomeCravingSection extends StatefulWidget {
+  const HomeCravingSection({
+    super.key,
+    required this.shop,
+    required this.onBrowse,
+  });
+
+  final Shop shop;
+  final void Function({String categoryId, bool offers}) onBrowse;
+
+  @override
+  State<HomeCravingSection> createState() => _HomeCravingSectionState();
+}
+
+class _HomeCravingSectionState extends State<HomeCravingSection> {
+  String _selectedId = 'recommended';
+
+  @override
+  Widget build(BuildContext context) {
+    final catalog = widget.shop.catalog;
+    if (catalog == null) return const SizedBox.shrink();
+    final stocked = widget.shop.products
+        .where((p) => p.stock > 0 && p.purchasable)
+        .toList();
+    if (stocked.length < 3) return const SizedBox.shrink();
+
+    final saleItems =
+        stocked.where((p) => p.originalPrice > p.price).toList();
+    final bestItems = [...stocked]
+      ..sort((a, b) => b.ratingCount.compareTo(a.ratingCount));
+    final newItems = stocked
+        .where((p) => p.tags.any(
+            (t) => t.toLowerCase() == 'moi' || t.toLowerCase() == 'new'))
+        .toList();
+    final comboItems = stocked
+        .where((p) =>
+            p.name.toLowerCase().contains('combo') ||
+            p.categoryId.toLowerCase().contains('combo') ||
+            p.tags.any((t) => t.toLowerCase().contains('combo')))
+        .toList();
+    final under200k = stocked.where((p) => p.price <= 200000).toList();
+
+    final buckets = <({String id, String label, List<Product> items})>[
+      (id: 'recommended', label: 'Gợi ý hôm nay', items: stocked),
+      if (saleItems.isNotEmpty)
+        (id: 'deals', label: 'Ưu đãi tốt', items: saleItems),
+      if (bestItems.isNotEmpty)
+        (id: 'popular', label: 'Ưa chuộng', items: bestItems),
+      if (newItems.isNotEmpty)
+        (id: 'fresh', label: 'Mới lên kệ', items: newItems),
+      if (comboItems.isNotEmpty)
+        (id: 'bundle', label: 'Gói tiết kiệm', items: comboItems),
+      if (under200k.isNotEmpty && under200k.length < stocked.length)
+        (id: 'value', label: 'Dưới 200K', items: under200k),
+    ];
+    if (buckets.length <= 1) return const SizedBox.shrink();
+
+    final activeBucket = buckets.firstWhere(
+      (b) => b.id == _selectedId,
+      orElse: () => buckets.first,
+    );
+    final activeId = activeBucket.id;
+    final filtered = activeBucket.items.take(8).toList();
+
+    final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
+    final cardWidth = MediaQuery.sizeOf(context).width >= 620 ? 182.0 : 162.0;
+    final cardHeight = cardWidth / 1.04 + 98.0 * scale.clamp(1.0, 2.0);
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+
+    return Padding(
+      padding: const EdgeInsets.only(top: 12, bottom: 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              const Expanded(
+                child: Text(
+                  'Bạn đang tìm gì?',
+                  style: TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: -0.3,
+                    color: KonniColors.ink,
+                  ),
+                ),
+              ),
+              InkWell(
+                onTap: () => widget.onBrowse(
+                  offers: activeId == 'deals',
+                ),
+                borderRadius: BorderRadius.circular(8),
+                child: const Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                  child: Text(
+                    'Xem thêm',
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                      color: KonniColors.brand,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          SizedBox(
+            height: 38 * scale.clamp(1.0, 1.45),
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              itemCount: buckets.length,
+              separatorBuilder: (_, __) => const SizedBox(width: 8),
+              itemBuilder: (context, index) {
+                final chip = buckets[index];
+                final active = chip.id == activeId;
+                return Semantics(
+                  button: true,
+                  selected: active,
+                  child: Material(
+                    color: Colors.transparent,
+                    child: InkWell(
+                      key: ValueKey('craving-chip-${chip.id}'),
+                      borderRadius: BorderRadius.circular(999),
+                      onTap: () {
+                        if (active) return;
+                        HapticFeedback.selectionClick();
+                        setState(() => _selectedId = chip.id);
+                      },
+                      child: AnimatedContainer(
+                        duration:
+                            reduceMotion ? Duration.zero : KonniMotion.fast,
+                        curve: KonniMotion.curve,
+                        padding: const EdgeInsets.symmetric(horizontal: 15),
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          color: active
+                              ? KonniColors.brand
+                              : KonniColors.surfaceMuted,
+                          borderRadius: BorderRadius.circular(999),
+                          boxShadow: active
+                              ? const [
+                                  BoxShadow(
+                                    color: Color(0x26c8102e),
+                                    blurRadius: 10,
+                                    offset: Offset(0, 3),
+                                  ),
+                                ]
+                              : null,
+                        ),
+                        child: Text(
+                          chip.label,
+                          maxLines: 1,
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight:
+                                active ? FontWeight.w700 : FontWeight.w600,
+                            color: active
+                                ? Colors.white
+                                : KonniColors.inkSecondary,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+          const SizedBox(height: 14),
+          SizedBox(
+            height: cardHeight,
+            child: AnimatedSwitcher(
+              duration: reduceMotion ? Duration.zero : KonniMotion.normal,
+              switchInCurve: KonniMotion.curve,
+              child: LayoutBuilder(
+                key: ValueKey('craving-list-$activeId'),
+                builder: (context, constraints) {
+                  const gap = 12.0;
+                  final needed = filtered.length * cardWidth +
+                      (filtered.length - 1) * gap;
+                  if (needed <= constraints.maxWidth) {
+                    return Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        for (var i = 0; i < filtered.length; i++) ...[
+                          if (i > 0) const SizedBox(width: gap),
+                          SizedBox(
+                            width: cardWidth,
+                            child: ProductTile(
+                              shop: widget.shop,
+                              product: filtered[i],
+                              showMetaRow: false,
+                            ),
+                          ),
+                        ],
+                      ],
+                    );
+                  }
+                  return ListView.separated(
+                    scrollDirection: Axis.horizontal,
+                    itemCount: filtered.length,
+                    separatorBuilder: (_, __) => const SizedBox(width: gap),
+                    itemBuilder: (context, index) => SizedBox(
+                      width: cardWidth,
+                      child: ProductTile(
+                        shop: widget.shop,
+                        product: filtered[index],
+                        showMetaRow: false,
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 /// Compact "Order again" horizontal strip driven by real order history.
 class OrderAgainStrip extends StatelessWidget {
   const OrderAgainStrip({
@@ -1358,14 +1326,11 @@ class OrderAgainStrip extends StatelessWidget {
   final Shop shop;
   final List<Product> products;
 
-  Future<void> _quickAdd(BuildContext context, Product product) =>
-      handleSmartQuickAdd(context, shop: shop, product: product);
-
   @override
   Widget build(BuildContext context) {
     if (products.isEmpty) return const SizedBox.shrink();
     return Padding(
-      padding: const EdgeInsets.only(top: 10, bottom: 4),
+      padding: const EdgeInsets.only(top: 12, bottom: 4),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -1374,15 +1339,15 @@ class OrderAgainStrip extends StatelessWidget {
             child: Text(
               'Mua lại nhanh',
               style: TextStyle(
-                fontSize: 16,
+                fontSize: 18,
                 fontWeight: FontWeight.w700,
-                letterSpacing: -0.2,
+                letterSpacing: -0.3,
                 color: KonniColors.ink,
               ),
             ),
           ),
           SizedBox(
-            height: 76,
+            height: 78,
             child: ListView.separated(
               scrollDirection: Axis.horizontal,
               itemCount: products.length,
@@ -1391,25 +1356,31 @@ class OrderAgainStrip extends StatelessWidget {
                 final product = products[index];
                 return Material(
                   color: KonniColors.surfaceStage,
-                  borderRadius: BorderRadius.circular(KonniRadius.productImage),
+                  borderRadius: BorderRadius.circular(18),
                   clipBehavior: Clip.antiAlias,
                   child: InkWell(
                     onTap: () => pushProduct(context, shop, product),
                     child: SizedBox(
-                      width: 224,
+                      width: 242,
                       child: Padding(
                         padding: const EdgeInsets.symmetric(
                             horizontal: 10, vertical: 10),
                         child: Row(
                           children: [
                             ClipRRect(
-                              borderRadius: BorderRadius.circular(10),
-                              child: SizedBox(
-                                width: 52,
-                                height: 52,
-                                child: ProductImage(
-                                  src: product.image,
-                                  fit: BoxFit.cover,
+                              borderRadius: BorderRadius.circular(12),
+                              child: ColoredBox(
+                                color: Colors.white,
+                                child: SizedBox(
+                                  width: 54,
+                                  height: 54,
+                                  child: Padding(
+                                    padding: const EdgeInsets.all(4),
+                                    child: ProductImage(
+                                      src: product.image,
+                                      fit: BoxFit.contain,
+                                    ),
+                                  ),
                                 ),
                               ),
                             ),
@@ -1424,47 +1395,30 @@ class OrderAgainStrip extends StatelessWidget {
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     style: const TextStyle(
-                                      fontSize: 13,
+                                      fontSize: 13.5,
                                       fontWeight: FontWeight.w600,
                                       color: KonniColors.ink,
                                     ),
                                   ),
                                   const SizedBox(height: 3),
                                   Text(
-                                    vnd(product.price),
+                                    '${vnd(product.price)} · Đã mua',
                                     maxLines: 1,
-                                    style: KonniText.price(
-                                      fontSize: 13,
-                                      color: KonniColors.brand,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w500,
+                                      color: KonniColors.inkMuted,
+                                      fontFeatures: [
+                                        FontFeature.tabularFigures(),
+                                      ],
                                     ),
                                   ),
                                 ],
                               ),
                             ),
                             const SizedBox(width: 6),
-                            Semantics(
-                              button: true,
-                              label: 'Thêm ${product.name}',
-                              child: InkWell(
-                                customBorder: const CircleBorder(),
-                                onTap: () => _quickAdd(context, product),
-                                child: const SizedBox(
-                                  width: 34,
-                                  height: 34,
-                                  child: DecoratedBox(
-                                    decoration: BoxDecoration(
-                                      color: KonniColors.brand,
-                                      shape: BoxShape.circle,
-                                    ),
-                                    child: Icon(
-                                      Icons.add_rounded,
-                                      size: 19,
-                                      color: Colors.white,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
+                            KonniCornerQuickAdd(shop: shop, product: product),
                           ],
                         ),
                       ),

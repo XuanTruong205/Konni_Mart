@@ -12,7 +12,6 @@ import 'zalo_bridge.dart';
 
 const _hairline = Color(0xffe5e7eb);
 const _fieldFill = Color(0xfff4f5f7);
-const _fieldBorder = Color(0xffe5e7eb);
 const _charcoal = Color(0xff111827);
 const _subText = Color(0xff6b7280);
 
@@ -22,18 +21,18 @@ InputDecoration _cleanInput({String? hintText}) => InputDecoration(
       filled: true,
       fillColor: _fieldFill,
       isDense: true,
-      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
       border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(10),
-        borderSide: const BorderSide(color: _fieldBorder),
+        borderRadius: BorderRadius.circular(14),
+        borderSide: BorderSide.none,
       ),
       enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(10),
-        borderSide: const BorderSide(color: _fieldBorder),
+        borderRadius: BorderRadius.circular(14),
+        borderSide: BorderSide.none,
       ),
       focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(10),
-        borderSide: const BorderSide(color: _charcoal, width: 1.2),
+        borderRadius: BorderRadius.circular(14),
+        borderSide: const BorderSide(color: KonniColors.brand, width: 1.4),
       ),
     );
 
@@ -58,17 +57,10 @@ Widget _labeledField({
     );
 
 Future<bool> showPhoneAuthSheet(BuildContext context, Shop shop) async {
-  final result = await showModalBottomSheet<bool>(
-    context: context,
-    isScrollControlled: true,
-    showDragHandle: false,
-    backgroundColor: Colors.transparent,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(
-        top: Radius.circular(KonniRadius.sheetLarge),
-      ),
+  final result = await Navigator.of(context).push<bool>(
+    konniVerticalSheetRoute<bool>(
+      builder: (_) => _PhoneAuthSheet(shop: shop),
     ),
-    builder: (context) => _PhoneAuthSheet(shop: shop),
   );
   return result == true;
 }
@@ -81,23 +73,69 @@ class _PhoneAuthSheet extends StatefulWidget {
   State<_PhoneAuthSheet> createState() => _PhoneAuthSheetState();
 }
 
-class _PhoneAuthSheetState extends State<_PhoneAuthSheet> {
+class _PhoneAuthSheetState extends State<_PhoneAuthSheet>
+    with SingleTickerProviderStateMixin {
   final _phoneCtrl = TextEditingController();
   final _nameCtrl = TextEditingController();
   final _otpCtrl = TextEditingController();
+  late final AnimationController _welcomeCtrl;
   bool _stepOtp = false;
   bool _claimGuestOrders = true;
   bool _busy = false;
   String? _error;
   String? _demoOtp;
   String _phoneMasked = '';
+  String? _welcomeName;
+  String _welcomeSub = '';
+
+  @override
+  void initState() {
+    super.initState();
+    _welcomeCtrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 950),
+    )..addStatusListener((status) {
+        if (status == AnimationStatus.completed && mounted) {
+          Navigator.of(context).pop(true);
+        }
+      });
+  }
 
   @override
   void dispose() {
+    _welcomeCtrl.dispose();
     _phoneCtrl.dispose();
     _nameCtrl.dispose();
     _otpCtrl.dispose();
     super.dispose();
+  }
+
+  void _completeWithWelcome({
+    required String fallbackName,
+    required int bonus,
+    required int claimed,
+  }) {
+    final customerName = str(
+      widget.shop.memberCustomer?['fullName'] ??
+          widget.shop.memberCustomer?['name'],
+    ).trim();
+    final resolved =
+        customerName.isNotEmpty ? customerName : fallbackName.trim();
+    final displayName = resolved.isNotEmpty ? resolved : 'Bạn';
+    final subParts = <String>[
+      if (bonus > 0) '+$bonus điểm chào mừng',
+      if (claimed > 0) 'Đã đồng bộ $claimed đơn hàng',
+    ];
+    if (MediaQuery.disableAnimationsOf(context)) {
+      Navigator.of(context).pop(true);
+      return;
+    }
+    setState(() {
+      _busy = false;
+      _welcomeName = displayName;
+      _welcomeSub = subParts.join(' · ');
+    });
+    _welcomeCtrl.forward(from: 0);
   }
 
   Future<void> _requestOtp() async {
@@ -154,21 +192,17 @@ class _PhoneAuthSheetState extends State<_PhoneAuthSheet> {
           : 0;
       final claimed =
           res['claimedOrders'] is int ? res['claimedOrders'] as int : 0;
-      Navigator.pop(context, true);
-      final parts = <String>[
-        'Đăng nhập thành công',
-        if (bonus > 0) '+$bonus điểm chào mừng',
-        if (claimed > 0) 'đã liên kết $claimed đơn',
-      ];
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(parts.join(' · '))),
+      _completeWithWelcome(
+        fallbackName: _nameCtrl.text.trim(),
+        bonus: bonus,
+        claimed: claimed,
       );
     } on ApiError catch (err) {
       if (mounted) setState(() => _error = err.message);
     } catch (_) {
       if (mounted) setState(() => _error = 'Chưa xác minh được mã OTP.');
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted && _welcomeName == null) setState(() => _busy = false);
     }
   }
 
@@ -203,14 +237,10 @@ class _PhoneAuthSheetState extends State<_PhoneAuthSheet> {
           : 0;
       final claimed =
           res['claimedOrders'] is int ? res['claimedOrders'] as int : 0;
-      Navigator.pop(context, true);
-      final parts = <String>[
-        'Đã đăng nhập bằng Zalo',
-        if (bonus > 0) '+$bonus điểm chào mừng',
-        if (claimed > 0) 'đã liên kết $claimed đơn',
-      ];
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(parts.join(' · '))),
+      _completeWithWelcome(
+        fallbackName: identity.name,
+        bonus: bonus,
+        claimed: claimed,
       );
     } on ApiError catch (err) {
       if (mounted) setState(() => _error = err.message);
@@ -219,330 +249,526 @@ class _PhoneAuthSheetState extends State<_PhoneAuthSheet> {
         setState(() => _error = 'Chưa đăng nhập được bằng Zalo lúc này.');
       }
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted && _welcomeName == null) setState(() => _busy = false);
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
-    final zaloCfg = widget.shop.catalog?.zaloMiniApp ?? const <String, dynamic>{};
-    final showZaloQuickBtn =
-        isZaloMiniAppRuntime() || str(zaloCfg['appId']).isNotEmpty;
-    return ClipRRect(
-      borderRadius: const BorderRadius.vertical(
-        top: Radius.circular(KonniRadius.sheetLarge),
-      ),
-      child: Material(
-        color: Colors.white,
-        child: SingleChildScrollView(
-          padding: EdgeInsets.only(bottom: bottomInset),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              // Deep Konni Wine brand header (video-inspired 00:02–00:04)
-              Container(
-                decoration: const BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: [
-                      KonniColors.brandHero,
-                      KonniColors.brandHeroDark,
-                    ],
-                  ),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(20, 18, 12, 18),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              Container(
-                                padding: const EdgeInsets.all(2),
-                                decoration: BoxDecoration(
-                                  shape: BoxShape.circle,
-                                  color: Colors.white.withValues(alpha: 0.16),
-                                  border: Border.all(
-                                    color: Colors.white.withValues(alpha: 0.4),
-                                  ),
-                                ),
-                                child: ClipOval(
-                                  child: Image.asset(
-                                    'assets/konni-mart-logo.jpg',
-                                    width: 36,
-                                    height: 36,
-                                    fit: BoxFit.cover,
-                                  ),
-                                ),
-                              ),
-                              const Spacer(),
-                              IconButton(
-                                tooltip: 'Đóng',
-                                onPressed: () => Navigator.pop(context),
-                                icon: Icon(
-                                  Icons.close_rounded,
-                                  color: Colors.white.withValues(alpha: 0.9),
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 12),
-                          Text(
-                            _stepOtp
-                                ? 'Xác thực mã OTP'
-                                : 'Hàng Nhật chính hãng,\ngiao tận nhà.',
-                            style: const TextStyle(
-                              fontSize: 21,
-                              height: 1.2,
-                              fontWeight: FontWeight.w700,
-                              letterSpacing: -0.3,
-                              color: Colors.white,
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    if (_welcomeName != null) {
+      return Scaffold(
+        backgroundColor: KonniColors.brandHero,
+        body: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () => Navigator.of(context).pop(true),
+          child: DecoratedBox(
+            decoration: const BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [
+                  KonniColors.brandHero,
+                  KonniColors.brandHeroDark,
+                ],
+              ),
+            ),
+            child: SafeArea(
+              child: Center(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 28),
+                  child: DuoFadeSlideIn(
+                    offsetY: 16,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Container(
+                          width: 72,
+                          height: 72,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: Colors.white.withValues(alpha: 0.14),
+                            border: Border.all(
+                              color: Colors.white.withValues(alpha: 0.35),
                             ),
                           ),
-                          const SizedBox(height: 5),
-                          Text(
-                            _stepOtp
-                                ? 'Mã gồm 6 chữ số đã gửi tới $_phoneMasked'
-                                : 'Đồng bộ đơn hàng, sổ địa chỉ và tích điểm thành viên.',
-                            style: TextStyle(
-                              fontSize: 12.5,
-                              height: 1.35,
-                              color: Colors.white.withValues(alpha: 0.85),
+                          padding: const EdgeInsets.all(6),
+                          child: ClipOval(
+                            child: Image.asset(
+                              'assets/konni-mart-logo.jpg',
+                              fit: BoxFit.cover,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 22),
+                        Text(
+                          'Chào mừng trở lại,\n$_welcomeName',
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            fontSize: 28,
+                            height: 1.2,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: -0.5,
+                            color: Colors.white,
+                          ),
+                        ),
+                        if (_welcomeSub.isNotEmpty) ...[
+                          const SizedBox(height: 12),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 6,
+                            ),
+                            decoration: BoxDecoration(
+                              color: Colors.white.withValues(alpha: 0.16),
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                            child: Text(
+                              _welcomeSub,
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
+                                color: Colors.white,
+                              ),
                             ),
                           ),
                         ],
-                      ),
+                      ],
                     ),
-                    Container(
-                      height: 18,
-                      decoration: const BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.vertical(
-                          top: Radius.circular(KonniRadius.sheetLarge),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              SafeArea(
-                top: false,
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 2, 20, 20),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Text(
-                        _stepOtp
-                            ? 'Nhập mã xác thực'
-                            : 'Đăng nhập bằng số điện thoại',
-                        style: const TextStyle(
-                          fontSize: 17,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: -0.2,
-                          color: _charcoal,
-                        ),
-                      ),
-                      const SizedBox(height: 14),
-            if (!_stepOtp && showZaloQuickBtn) ...[
-              OutlinedButton.icon(
-                key: const Key('member-zalo-quick-login-btn'),
-                onPressed: _busy ? null : _signInWithZalo,
-                icon: const Icon(Icons.bolt_rounded,
-                    size: 19, color: Color(0xff0068ff)),
-                label: const Text(
-                  'Đăng nhập nhanh bằng Zalo',
-                  style: TextStyle(
-                    fontSize: 14.5,
-                    fontWeight: FontWeight.w700,
-                    color: Color(0xff0068ff),
                   ),
                 ),
-                style: OutlinedButton.styleFrom(
-                  backgroundColor: const Color(0xfff0f6ff),
-                  side: const BorderSide(color: Color(0xffbfdbfe)),
-                  minimumSize: const Size(double.infinity, 46),
-                  shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10)),
-                ),
               ),
-              const SizedBox(height: 12),
-              Row(
-                children: const [
-                  Expanded(child: Divider(color: _hairline)),
-                  Padding(
-                    padding: EdgeInsets.symmetric(horizontal: 10),
-                    child: Text('hoặc dùng số điện thoại',
-                        style: TextStyle(fontSize: 11.5, color: _subText)),
-                  ),
-                  Expanded(child: Divider(color: _hairline)),
-                ],
-              ),
-              const SizedBox(height: 12),
+            ),
+          ),
+        ),
+      );
+    }
+
+    final zaloCfg =
+        widget.shop.catalog?.zaloMiniApp ?? const <String, dynamic>{};
+    final showZaloQuickBtn =
+        isZaloMiniAppRuntime() || str(zaloCfg['appId']).isNotEmpty;
+
+    return Scaffold(
+      backgroundColor: KonniColors.brandHero,
+      body: DecoratedBox(
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [
+              KonniColors.brandHero,
+              KonniColors.brandHeroDark,
             ],
-            if (!_stepOtp) ...[
-              _labeledField(
-                label: 'Số điện thoại',
-                field: TextField(
-                  key: const Key('member-auth-phone'),
-                  controller: _phoneCtrl,
-                  keyboardType: TextInputType.phone,
-                  textInputAction: TextInputAction.next,
-                  decoration: _cleanInput(hintText: '0906 500 104'),
-                ),
-              ),
-              const SizedBox(height: 14),
-              _labeledField(
-                label: 'Họ tên (không bắt buộc)',
-                field: TextField(
-                  key: const Key('member-auth-name'),
-                  controller: _nameCtrl,
-                  textInputAction: TextInputAction.done,
-                  decoration: _cleanInput(hintText: 'Ví dụ: Lan Anh'),
-                ),
-              ),
-            ] else ...[
-              if (_demoOtp != null)
-                Container(
-                  margin: const EdgeInsets.only(bottom: 14),
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-                  decoration: BoxDecoration(
-                    color: _fieldFill,
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: _fieldBorder),
-                  ),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          'Mã thử nghiệm: $_demoOtp',
-                          style: const TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
-                            color: _charcoal,
+          ),
+        ),
+        child: SafeArea(
+          bottom: false,
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 560),
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final compactHero = constraints.maxHeight < 620 ||
+                      MediaQuery.viewInsetsOf(context).bottom > 80;
+                  return CustomScrollView(
+                    slivers: [
+                      SliverToBoxAdapter(
+                        child: Stack(
+                          children: [
+                            Positioned(
+                              right: -28,
+                              top: -12,
+                              child: IgnorePointer(
+                                child: Container(
+                                  width: 150,
+                                  height: 150,
+                                  decoration: BoxDecoration(
+                                    shape: BoxShape.circle,
+                                    color: Colors.white.withValues(alpha: 0.08),
+                                  ),
+                                ),
+                              ),
+                            ),
+                            Padding(
+                              padding: EdgeInsets.fromLTRB(
+                                22,
+                                compactHero ? 8 : 14,
+                                12,
+                                compactHero ? 18 : 28,
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Row(
+                                    children: [
+                                      Container(
+                                        padding: const EdgeInsets.all(3),
+                                        decoration: BoxDecoration(
+                                          shape: BoxShape.circle,
+                                          color: Colors.white
+                                              .withValues(alpha: 0.16),
+                                          border: Border.all(
+                                            color: Colors.white
+                                                .withValues(alpha: 0.35),
+                                          ),
+                                        ),
+                                        child: ClipOval(
+                                          child: Image.asset(
+                                            'assets/konni-mart-logo.jpg',
+                                            width: 40,
+                                            height: 40,
+                                            fit: BoxFit.cover,
+                                          ),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 10),
+                                      const Expanded(
+                                        child: Text(
+                                          'Konni Mart.',
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            fontSize: 18,
+                                            fontWeight: FontWeight.w700,
+                                            letterSpacing: -0.3,
+                                            color: Colors.white,
+                                          ),
+                                        ),
+                                      ),
+                                      IconButton(
+                                        tooltip: 'Đóng',
+                                        onPressed: () =>
+                                            Navigator.pop(context),
+                                        icon: Container(
+                                          width: 34,
+                                          height: 34,
+                                          decoration: BoxDecoration(
+                                            shape: BoxShape.circle,
+                                            color: Colors.white
+                                                .withValues(alpha: 0.14),
+                                          ),
+                                          child: const Icon(
+                                            Icons.close_rounded,
+                                            size: 19,
+                                            color: Colors.white,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  SizedBox(height: compactHero ? 14 : 26),
+                                  AnimatedSwitcher(
+                                    duration: reduceMotion
+                                        ? Duration.zero
+                                        : KonniMotion.fast,
+                                    child: Text(
+                                      _stepOtp
+                                          ? 'Xác thực mã OTP.'
+                                          : 'Hàng Nhật chính hãng,\ngiao tận cửa.',
+                                      key: ValueKey(_stepOtp),
+                                      style: TextStyle(
+                                        fontSize: compactHero ? 23 : 27,
+                                        height: 1.16,
+                                        fontWeight: FontWeight.w700,
+                                        letterSpacing: -0.5,
+                                        color: Colors.white,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(height: 8),
+                                  Text(
+                                    _stepOtp
+                                        ? 'Mã gồm 6 chữ số đã gửi tới $_phoneMasked'
+                                        : 'Đồng bộ đơn hàng, sổ địa chỉ và tích điểm thành viên.',
+                                    style: TextStyle(
+                                      fontSize: 13.5,
+                                      height: 1.4,
+                                      color:
+                                          Colors.white.withValues(alpha: 0.84),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      SliverFillRemaining(
+                        hasScrollBody: false,
+                        child: ClipRRect(
+                          borderRadius: const BorderRadius.vertical(
+                            top: Radius.circular(KonniRadius.sheetLarge),
+                          ),
+                          child: Material(
+                            color: Colors.white,
+                            child: SafeArea(
+                              top: false,
+                              child: Padding(
+                                padding:
+                                    const EdgeInsets.fromLTRB(22, 24, 22, 24),
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                    Text(
+                                      _stepOtp
+                                          ? 'Nhập mã xác thực'
+                                          : 'Đăng nhập bằng số điện thoại',
+                                      style: const TextStyle(
+                                        fontSize: 18,
+                                        fontWeight: FontWeight.w700,
+                                        letterSpacing: -0.25,
+                                        color: _charcoal,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 16),
+                                    if (!_stepOtp && showZaloQuickBtn) ...[
+                                      OutlinedButton.icon(
+                                        key: const Key(
+                                            'member-zalo-quick-login-btn'),
+                                        onPressed:
+                                            _busy ? null : _signInWithZalo,
+                                        icon: const Icon(Icons.bolt_rounded,
+                                            size: 19, color: Color(0xff0068ff)),
+                                        label: const Text(
+                                          'Đăng nhập nhanh bằng Zalo',
+                                          style: TextStyle(
+                                            fontSize: 14.5,
+                                            fontWeight: FontWeight.w700,
+                                            color: Color(0xff0068ff),
+                                          ),
+                                        ),
+                                        style: OutlinedButton.styleFrom(
+                                          backgroundColor:
+                                              const Color(0xfff0f6ff),
+                                          side: const BorderSide(
+                                              color: Color(0xffbfdbfe)),
+                                          minimumSize:
+                                              const Size(double.infinity, 48),
+                                          shape: const StadiumBorder(),
+                                        ),
+                                      ),
+                                      const SizedBox(height: 14),
+                                      Row(
+                                        children: const [
+                                          Expanded(
+                                              child: Divider(color: _hairline)),
+                                          Padding(
+                                            padding: EdgeInsets.symmetric(
+                                                horizontal: 10),
+                                            child: Text(
+                                              'hoặc dùng số điện thoại',
+                                              style: TextStyle(
+                                                  fontSize: 11.5,
+                                                  color: _subText),
+                                            ),
+                                          ),
+                                          Expanded(
+                                              child: Divider(color: _hairline)),
+                                        ],
+                                      ),
+                                      const SizedBox(height: 14),
+                                    ],
+                                    if (!_stepOtp) ...[
+                                      _labeledField(
+                                        label: 'Số điện thoại',
+                                        field: TextField(
+                                          key: const Key('member-auth-phone'),
+                                          controller: _phoneCtrl,
+                                          keyboardType: TextInputType.phone,
+                                          textInputAction: TextInputAction.next,
+                                          decoration: _cleanInput(
+                                              hintText: '0906 500 104'),
+                                        ),
+                                      ),
+                                      const SizedBox(height: 14),
+                                      _labeledField(
+                                        label: 'Họ tên (không bắt buộc)',
+                                        field: TextField(
+                                          key: const Key('member-auth-name'),
+                                          controller: _nameCtrl,
+                                          textInputAction: TextInputAction.done,
+                                          decoration: _cleanInput(
+                                              hintText: 'Ví dụ: Lan Anh'),
+                                        ),
+                                      ),
+                                    ] else ...[
+                                      if (_demoOtp != null)
+                                        Container(
+                                          margin:
+                                              const EdgeInsets.only(bottom: 14),
+                                          padding: const EdgeInsets.symmetric(
+                                              horizontal: 12, vertical: 9),
+                                          decoration: BoxDecoration(
+                                            color: _fieldFill,
+                                            borderRadius:
+                                                BorderRadius.circular(12),
+                                          ),
+                                          child: Row(
+                                            children: [
+                                              Expanded(
+                                                child: Text(
+                                                  'Mã thử nghiệm: $_demoOtp',
+                                                  style: const TextStyle(
+                                                    fontSize: 13,
+                                                    fontWeight: FontWeight.w600,
+                                                    color: _charcoal,
+                                                  ),
+                                                ),
+                                              ),
+                                              TextButton(
+                                                key: const Key(
+                                                    'member-fill-demo-otp'),
+                                                onPressed: () => setState(() =>
+                                                    _otpCtrl.text = _demoOtp!),
+                                                style: TextButton.styleFrom(
+                                                  foregroundColor: brand,
+                                                  padding: const EdgeInsets
+                                                      .symmetric(horizontal: 8),
+                                                  minimumSize: Size.zero,
+                                                  tapTargetSize:
+                                                      MaterialTapTargetSize
+                                                          .shrinkWrap,
+                                                ),
+                                                child: const Text(
+                                                  'Điền nhanh',
+                                                  style: TextStyle(
+                                                      fontWeight:
+                                                          FontWeight.w700),
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      _labeledField(
+                                        label: 'Mã OTP (6 chữ số)',
+                                        field: TextField(
+                                          key: const Key('member-auth-otp'),
+                                          controller: _otpCtrl,
+                                          keyboardType: TextInputType.number,
+                                          maxLength: 6,
+                                          style: const TextStyle(
+                                            fontSize: 18,
+                                            letterSpacing: 4,
+                                            fontWeight: FontWeight.w700,
+                                          ),
+                                          decoration:
+                                              _cleanInput(hintText: '••••••')
+                                                  .copyWith(counterText: ''),
+                                        ),
+                                      ),
+                                      const SizedBox(height: 6),
+                                      CheckboxListTile(
+                                        contentPadding: EdgeInsets.zero,
+                                        dense: true,
+                                        controlAffinity:
+                                            ListTileControlAffinity.leading,
+                                        activeColor: brand,
+                                        value: _claimGuestOrders,
+                                        onChanged: _busy
+                                            ? null
+                                            : (v) => setState(() =>
+                                                _claimGuestOrders = v ?? true),
+                                        title: const Text(
+                                          'Liên kết đơn hàng đã đặt trên máy này',
+                                          style: TextStyle(
+                                              fontSize: 13, color: _charcoal),
+                                        ),
+                                      ),
+                                    ],
+                                    if (_error != null) ...[
+                                      const SizedBox(height: 10),
+                                      Text(
+                                        _error!,
+                                        style: const TextStyle(
+                                          fontSize: 13,
+                                          color: brand,
+                                          fontWeight: FontWeight.w500,
+                                        ),
+                                      ),
+                                    ],
+                                    const SizedBox(height: 20),
+                                    FilledButton(
+                                      key: Key(_stepOtp
+                                          ? 'member-verify-otp-btn'
+                                          : 'member-send-otp-btn'),
+                                      onPressed: _busy
+                                          ? null
+                                          : (_stepOtp
+                                              ? _verifyOtp
+                                              : _requestOtp),
+                                      style: FilledButton.styleFrom(
+                                        elevation: 0,
+                                        backgroundColor: KonniColors.brand,
+                                        foregroundColor: Colors.white,
+                                        minimumSize:
+                                            const Size(double.infinity, 50),
+                                        shape: const StadiumBorder(),
+                                      ),
+                                      child: _busy
+                                          ? const SizedBox(
+                                              width: 18,
+                                              height: 18,
+                                              child: CircularProgressIndicator(
+                                                strokeWidth: 2,
+                                                color: Colors.white,
+                                              ),
+                                            )
+                                          : Text(
+                                              _stepOtp
+                                                  ? 'Xác nhận'
+                                                  : 'Tiếp tục',
+                                              style: const TextStyle(
+                                                fontSize: 15,
+                                                fontWeight: FontWeight.w700,
+                                              ),
+                                            ),
+                                    ),
+                                    if (_stepOtp) ...[
+                                      const SizedBox(height: 10),
+                                      Wrap(
+                                        alignment: WrapAlignment.spaceBetween,
+                                        spacing: 8,
+                                        runSpacing: 4,
+                                        children: [
+                                          TextButton(
+                                            onPressed: _busy
+                                                ? null
+                                                : () => setState(() {
+                                                      _stepOtp = false;
+                                                      _otpCtrl.clear();
+                                                      _error = null;
+                                                    }),
+                                            style: TextButton.styleFrom(
+                                                foregroundColor: _subText),
+                                            child: const Text(
+                                                'Đổi số điện thoại'),
+                                          ),
+                                          TextButton(
+                                            onPressed:
+                                                _busy ? null : _requestOtp,
+                                            style: TextButton.styleFrom(
+                                                foregroundColor: brand),
+                                            child: const Text('Gửi lại mã'),
+                                          ),
+                                        ],
+                                      ),
+                                    ],
+                                  ],
+                                ),
+                              ),
+                            ),
                           ),
                         ),
                       ),
-                      TextButton(
-                        key: const Key('member-fill-demo-otp'),
-                        onPressed: () =>
-                            setState(() => _otpCtrl.text = _demoOtp!),
-                        style: TextButton.styleFrom(
-                          foregroundColor: brand,
-                          padding: const EdgeInsets.symmetric(horizontal: 8),
-                          minimumSize: Size.zero,
-                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                        ),
-                        child: const Text('Điền nhanh',
-                            style: TextStyle(fontWeight: FontWeight.w700)),
-                      ),
                     ],
-                  ),
-                ),
-              _labeledField(
-                label: 'Mã OTP (6 chữ số)',
-                field: TextField(
-                  key: const Key('member-auth-otp'),
-                  controller: _otpCtrl,
-                  keyboardType: TextInputType.number,
-                  maxLength: 6,
-                  style: const TextStyle(
-                      fontSize: 18,
-                      letterSpacing: 4,
-                      fontWeight: FontWeight.w700),
-                  decoration:
-                      _cleanInput(hintText: '••••••').copyWith(counterText: ''),
-                ),
+                  );
+                },
               ),
-              const SizedBox(height: 6),
-              CheckboxListTile(
-                contentPadding: EdgeInsets.zero,
-                dense: true,
-                controlAffinity: ListTileControlAffinity.leading,
-                activeColor: brand,
-                value: _claimGuestOrders,
-                onChanged: _busy
-                    ? null
-                    : (v) => setState(() => _claimGuestOrders = v ?? true),
-                title: const Text(
-                  'Liên kết đơn hàng đã đặt trên máy này',
-                  style: TextStyle(fontSize: 13, color: _charcoal),
-                ),
-              ),
-            ],
-            if (_error != null) ...[
-              const SizedBox(height: 10),
-              Text(
-                _error!,
-                style: const TextStyle(
-                    fontSize: 13, color: brand, fontWeight: FontWeight.w500),
-              ),
-            ],
-            const SizedBox(height: 18),
-            FilledButton(
-              key: Key(
-                  _stepOtp ? 'member-verify-otp-btn' : 'member-send-otp-btn'),
-              onPressed: _busy ? null : (_stepOtp ? _verifyOtp : _requestOtp),
-              style: FilledButton.styleFrom(
-                elevation: 0,
-                backgroundColor: brand,
-                foregroundColor: Colors.white,
-                minimumSize: const Size(double.infinity, 48),
-                shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(10)),
-              ),
-              child: _busy
-                  ? const SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(
-                          strokeWidth: 2, color: Colors.white),
-                    )
-                  : Text(
-                      _stepOtp ? 'Xác nhận' : 'Tiếp tục',
-                      style: const TextStyle(
-                          fontSize: 15, fontWeight: FontWeight.w600),
-                    ),
             ),
-            if (_stepOtp) ...[
-              const SizedBox(height: 10),
-              Wrap(
-                alignment: WrapAlignment.spaceBetween,
-                spacing: 8,
-                runSpacing: 4,
-                children: [
-                  TextButton(
-                    onPressed: _busy
-                        ? null
-                        : () => setState(() {
-                              _stepOtp = false;
-                              _otpCtrl.clear();
-                              _error = null;
-                            }),
-                    style: TextButton.styleFrom(foregroundColor: _subText),
-                    child: const Text('Đổi số điện thoại'),
-                  ),
-                  TextButton(
-                    onPressed: _busy ? null : _requestOtp,
-                    style: TextButton.styleFrom(foregroundColor: brand),
-                    child: const Text('Gửi lại mã'),
-                  ),
-                ],
-              ),
-            ],
-          ],
-                  ),
-                ),
-              ),
-            ],
           ),
         ),
       ),

@@ -14,7 +14,7 @@ import 'cart.dart';
 export 'cart.dart' show CartPage;
 import 'chat_page.dart' show openShopChat;
 
-import 'motion_ui.dart' hide KonniMotion;
+import 'motion_ui.dart';
 import 'notifications_page.dart';
 import 'order_history_ui.dart' show OrderGroup;
 import 'orders.dart';
@@ -163,81 +163,166 @@ class _StoreShellState extends State<StoreShell> {
           final catalog = shop.catalog;
           final notificationCount = shop.unreadNotificationCount;
 
+          final memberName = str(
+            shop.memberCustomer?['name'] ?? shop.memberCustomer?['fullName'],
+          ).trim();
+          final initials = _buildInitials(memberName);
+          final zoneLabel = str(shop.deliveryPreference?['name']).trim();
+
           return Scaffold(
             backgroundColor: KonniColors.canvas,
+            extendBody: true,
             appBar: AppBar(
-              toolbarHeight: 56,
+              toolbarHeight: 58,
               automaticallyImplyLeading: false,
               titleSpacing: 16,
               backgroundColor: KonniColors.canvas,
-              bottom: const PreferredSize(
-                preferredSize: Size.fromHeight(1),
-                child: Divider(
-                  height: 1,
-                  thickness: 1,
-                  color: KonniColors.border,
+              surfaceTintColor: Colors.transparent,
+              elevation: 0,
+              scrolledUnderElevation: 0,
+              title: InkWell(
+                borderRadius: BorderRadius.circular(999),
+                onTap: () => _selectTab(4),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        width: 32,
+                        height: 32,
+                        decoration: const BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: KonniColors.surfaceMuted,
+                        ),
+                        padding: const EdgeInsets.all(2),
+                        child: ClipOval(
+                          child: Image.asset(
+                            'assets/konni-mart-logo.jpg',
+                            width: 28,
+                            height: 28,
+                            fit: BoxFit.cover,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 9),
+                      Flexible(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            if (zoneLabel.isNotEmpty)
+                              Text(
+                                zoneLabel,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 10.5,
+                                  height: 1.1,
+                                  fontWeight: FontWeight.w500,
+                                  color: KonniColors.inkMuted,
+                                ),
+                              ),
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Flexible(
+                                  child: Text(
+                                    catalog?.storeName ?? 'KONNI MART',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontSize: 15.5,
+                                      color: KonniColors.ink,
+                                      letterSpacing: -0.2,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 2),
+                                const Icon(
+                                  Icons.keyboard_arrow_down_rounded,
+                                  size: 18,
+                                  color: KonniColors.brand,
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
-              title: Row(children: [
-                Container(
-                  padding: const EdgeInsets.all(2),
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    border: Border.all(color: KonniColors.border),
-                    color: KonniColors.canvas,
-                  ),
-                  child: ClipOval(
-                      child: Image.asset('assets/konni-mart-logo.jpg',
-                          width: 30, height: 30, fit: BoxFit.cover)),
-                ),
-                const SizedBox(width: 9),
-                Flexible(
-                    child: Text(catalog?.storeName ?? 'KONNI MART',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                            fontSize: 17,
-                            color: KonniColors.brand,
-                            letterSpacing: 0.3,
-                            fontWeight: FontWeight.w700))),
-              ]),
               actions: [
-                IconButton(
-                    tooltip: 'Chat tư vấn',
-                    constraints:
-                        const BoxConstraints(minWidth: 44, minHeight: 44),
-                    icon: Badge(
-                      isLabelVisible: shop.unreadChatCount > 0,
-                      backgroundColor: KonniColors.brand,
-                      label: Text('${shop.unreadChatCount}'),
-                      child: const Icon(Icons.chat_bubble_outline_rounded,
-                          color: KonniColors.ink),
+                _HeaderCircleAction(
+                  tooltip: 'Chat tư vấn',
+                  badgeCount: shop.unreadChatCount,
+                  icon: Icons.chat_bubble_outline_rounded,
+                  onTap: () => openShopChat(context, shop),
+                ),
+                _HeaderCircleAction(
+                  tooltip: 'Thông báo',
+                  badgeCount: notificationCount,
+                  icon: Icons.notifications_none_rounded,
+                  onTap: () => Navigator.push<void>(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => NotificationsPage(
+                        shop: shop,
+                        onOpenOrders: _openOrders,
+                        onOpenCart: () => _selectTab(2),
+                      ),
                     ),
-                    onPressed: () => openShopChat(context, shop)),
-                IconButton(
-                    tooltip: 'Thông báo',
-                    constraints:
-                        const BoxConstraints(minWidth: 44, minHeight: 44),
-                    icon: Badge(
-                      isLabelVisible: notificationCount > 0,
-                      backgroundColor: KonniColors.brand,
-                      label: Text('$notificationCount'),
-                      child: const Icon(Icons.notifications_none_rounded,
-                          color: KonniColors.ink),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.only(left: 2, right: 12),
+                  child: Center(
+                    child: InkWell(
+                      key: const ValueKey('konni-header-avatar'),
+                      customBorder: const CircleBorder(),
+                      onTap: () => _selectTab(4),
+                      child: ConstrainedBox(
+                        constraints:
+                            const BoxConstraints(minWidth: 40, minHeight: 44),
+                        child: Center(
+                          child: Container(
+                            width: 34,
+                            height: 34,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: initials.isNotEmpty
+                                  ? KonniColors.brandHero
+                                  : KonniColors.surfaceMuted,
+                            ),
+                            alignment: Alignment.center,
+                            child: initials.isNotEmpty
+                                ? Text(
+                                    initials,
+                                    style: const TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w700,
+                                      color: Colors.white,
+                                      letterSpacing: 0.2,
+                                    ),
+                                  )
+                                : const Icon(
+                                    Icons.person_outline_rounded,
+                                    size: 18,
+                                    color: KonniColors.ink,
+                                  ),
+                          ),
+                        ),
+                      ),
                     ),
-                    onPressed: () => Navigator.push<void>(
-                        context,
-                        MaterialPageRoute(
-                            builder: (_) => NotificationsPage(
-                                  shop: shop,
-                                  onOpenOrders: _openOrders,
-                                  onOpenCart: () => _selectTab(2),
-                                )))),
-                const SizedBox(width: 4),
+                  ),
+                ),
               ],
             ),
             body: SafeArea(
                 top: false,
+                bottom: false,
                 child: RetainedTabView(
                   index: index,
                   children: [
@@ -293,6 +378,61 @@ class _StoreShellState extends State<StoreShell> {
   }
 }
 
+String _buildInitials(String fullName) {
+  final parts = fullName
+      .trim()
+      .split(RegExp(r'\s+'))
+      .where((p) => p.isNotEmpty)
+      .toList();
+  if (parts.isEmpty) return '';
+  if (parts.length == 1) {
+    final word = parts.first;
+    return (word.length >= 2 ? word.substring(0, 2) : word).toUpperCase();
+  }
+  final first = parts.first.characters.first;
+  final last = parts.last.characters.first;
+  return '$first$last'.toUpperCase();
+}
+
+class _HeaderCircleAction extends StatelessWidget {
+  const _HeaderCircleAction({
+    required this.tooltip,
+    required this.badgeCount,
+    required this.icon,
+    required this.onTap,
+  });
+
+  final String tooltip;
+  final int badgeCount;
+  final IconData icon;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return IconButton(
+      tooltip: tooltip,
+      constraints: const BoxConstraints(minWidth: 42, minHeight: 44),
+      padding: const EdgeInsets.symmetric(horizontal: 3),
+      onPressed: onTap,
+      icon: Container(
+        width: 34,
+        height: 34,
+        decoration: const BoxDecoration(
+          shape: BoxShape.circle,
+          color: KonniColors.surfaceMuted,
+        ),
+        alignment: Alignment.center,
+        child: Badge(
+          isLabelVisible: badgeCount > 0,
+          backgroundColor: KonniColors.brand,
+          label: Text('$badgeCount'),
+          child: Icon(icon, size: 19, color: KonniColors.ink),
+        ),
+      ),
+    );
+  }
+}
+
 class _KonniBottomNav extends StatelessWidget {
   const _KonniBottomNav({
     required this.currentIndex,
@@ -339,37 +479,56 @@ class _KonniBottomNav extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cartSelected = currentIndex == 2;
-    return ColoredBox(
-      color: KonniColors.canvas,
+    return DecoratedBox(
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          stops: [0.0, 0.42, 1.0],
+          colors: [
+            Color(0x00ffffff),
+            Color(0xd9ffffff),
+            Color(0xfcffffff),
+          ],
+        ),
+      ),
       child: SafeArea(
         top: false,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(12, 6, 12, 10),
+          padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
           child: Center(
             heightFactor: 1,
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 560),
               child: SizedBox(
-                height: 56,
+                height: 58,
                 child: Row(
                   children: [
                     Expanded(
                       child: DecoratedBox(
                         decoration: BoxDecoration(
-                          color: KonniColors.canvas,
+                          color: const Color(0xfaffffff),
                           borderRadius: BorderRadius.circular(999),
-                          border: Border.all(color: KonniColors.border),
+                          border: Border.all(
+                            color: const Color(0x14111827),
+                            width: 1,
+                          ),
                           boxShadow: const [
                             BoxShadow(
-                              color: Color(0x14111827),
-                              blurRadius: 16,
-                              offset: Offset(0, 4),
+                              color: Color(0x1c111827),
+                              blurRadius: 24,
+                              offset: Offset(0, 8),
+                            ),
+                            BoxShadow(
+                              color: Color(0x08111827),
+                              blurRadius: 6,
+                              offset: Offset(0, 2),
                             ),
                           ],
                         ),
                         child: Padding(
                           padding: const EdgeInsets.symmetric(
-                              horizontal: 4, vertical: 4),
+                              horizontal: 5, vertical: 5),
                           child: Row(
                             children: _pillItems.map((item) {
                               final selected = currentIndex == item.tabIndex;
@@ -381,51 +540,54 @@ class _KonniBottomNav extends StatelessWidget {
                                   selected: selected,
                                   button: true,
                                   label: item.label,
-                                  child: InkWell(
-                                    key: ValueKey('konni-nav-${item.tabIndex}'),
-                                    onTap: () => onSelect(item.tabIndex),
-                                    borderRadius: BorderRadius.circular(999),
-                                    splashColor: KonniColors.brandSoft,
-                                    highlightColor: KonniColors.brandSoft
-                                        .withValues(alpha: 0.45),
-                                    child: AnimatedContainer(
-                                      duration: KonniMotion.fast,
-                                      curve: KonniMotion.curve,
-                                      decoration: BoxDecoration(
-                                        color: selected
-                                            ? KonniColors.brandSoft
-                                            : Colors.transparent,
-                                        borderRadius:
-                                            BorderRadius.circular(999),
-                                      ),
-                                      padding: const EdgeInsets.symmetric(
-                                          horizontal: 2, vertical: 4),
-                                      child: Column(
-                                        mainAxisAlignment:
-                                            MainAxisAlignment.center,
-                                        children: [
-                                          Icon(
-                                            selected
-                                                ? item.activeIcon
-                                                : item.icon,
-                                            size: 21,
-                                            color: color,
-                                          ),
-                                          const SizedBox(height: 1.5),
-                                          Text(
-                                            item.label,
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: TextStyle(
-                                              fontSize: 10.5,
-                                              height: 1.1,
-                                              fontWeight: selected
-                                                  ? FontWeight.w700
-                                                  : FontWeight.w500,
+                                  child: Material(
+                                    color: Colors.transparent,
+                                    child: InkWell(
+                                      key: ValueKey('konni-nav-${item.tabIndex}'),
+                                      onTap: () => onSelect(item.tabIndex),
+                                      borderRadius: BorderRadius.circular(999),
+                                      splashColor: KonniColors.brandSoft,
+                                      highlightColor: KonniColors.brandSoft
+                                          .withValues(alpha: 0.45),
+                                      child: AnimatedContainer(
+                                        duration: KonniMotion.fast,
+                                        curve: KonniMotion.curve,
+                                        decoration: BoxDecoration(
+                                          color: selected
+                                              ? KonniColors.brandSoft
+                                              : Colors.transparent,
+                                          borderRadius:
+                                              BorderRadius.circular(999),
+                                        ),
+                                        padding: const EdgeInsets.symmetric(
+                                            horizontal: 2, vertical: 4),
+                                        child: Column(
+                                          mainAxisAlignment:
+                                              MainAxisAlignment.center,
+                                          children: [
+                                            Icon(
+                                              selected
+                                                  ? item.activeIcon
+                                                  : item.icon,
+                                              size: 21,
                                               color: color,
                                             ),
-                                          ),
-                                        ],
+                                            const SizedBox(height: 1.5),
+                                            Text(
+                                              item.label,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: TextStyle(
+                                                fontSize: 10.5,
+                                                height: 1.1,
+                                                fontWeight: selected
+                                                    ? FontWeight.w700
+                                                    : FontWeight.w500,
+                                                color: color,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
                                       ),
                                     ),
                                   ),
@@ -444,7 +606,7 @@ class _KonniBottomNav extends StatelessWidget {
                       child: Tooltip(
                         message: 'Giỏ hàng',
                         child: AnimatedScale(
-                          scale: cartSelected ? 1.04 : 1.0,
+                          scale: cartSelected ? 1.05 : 1.0,
                           duration: KonniMotion.fast,
                           curve: KonniMotion.curve,
                           child: Material(
@@ -453,15 +615,15 @@ class _KonniBottomNav extends StatelessWidget {
                                 : KonniColors.brand,
                             shape: const CircleBorder(),
                             elevation: 0,
-                            shadowColor: const Color(0x33c8102e),
+                            shadowColor: const Color(0x3dc8102e),
                             child: DecoratedBox(
                               decoration: const BoxDecoration(
                                 shape: BoxShape.circle,
                                 boxShadow: [
                                   BoxShadow(
-                                    color: Color(0x33c8102e),
-                                    blurRadius: 14,
-                                    offset: Offset(0, 5),
+                                    color: Color(0x3dc8102e),
+                                    blurRadius: 18,
+                                    offset: Offset(0, 7),
                                   ),
                                 ],
                               ),
@@ -470,8 +632,8 @@ class _KonniBottomNav extends StatelessWidget {
                                 customBorder: const CircleBorder(),
                                 onTap: () => onSelect(2),
                                 child: SizedBox(
-                                  width: 56,
-                                  height: 56,
+                                  width: 58,
+                                  height: 58,
                                   child: Center(
                                     child: DuoBadgeBounce(
                                       count: cartCount,
@@ -512,7 +674,6 @@ class _KonniBottomNav extends StatelessWidget {
   }
 }
 
-
 class _KonniSplashGate extends StatefulWidget {
   const _KonniSplashGate({required this.child});
   final Widget child;
@@ -539,44 +700,44 @@ class _KonniSplashGateState extends State<_KonniSplashGate>
     super.initState();
     _introCtrl = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 760),
+      duration: const Duration(milliseconds: 780),
     )..forward();
-    _scaleAnim = Tween<double>(begin: 0.88, end: 1.0).animate(
+    _scaleAnim = Tween<double>(begin: 0.84, end: 1.0).animate(
       CurvedAnimation(
         parent: _introCtrl,
-        curve: const Interval(0.0, 0.58, curve: Curves.easeOutBack),
+        curve: const Interval(0.0, 0.6, curve: Curves.easeOutBack),
       ),
     );
     _titleFade = CurvedAnimation(
       parent: _introCtrl,
-      curve: const Interval(0.28, 0.72, curve: Curves.easeOut),
+      curve: const Interval(0.24, 0.72, curve: Curves.easeOut),
     );
     _titleSlide = Tween<Offset>(
-      begin: const Offset(0, 0.25),
+      begin: const Offset(0, 0.28),
       end: Offset.zero,
     ).animate(
       CurvedAnimation(
         parent: _introCtrl,
-        curve: const Interval(0.28, 0.75, curve: KonniMotion.curve),
+        curve: const Interval(0.24, 0.75, curve: KonniMotion.curve),
       ),
     );
     _subFade = CurvedAnimation(
       parent: _introCtrl,
-      curve: const Interval(0.45, 0.92, curve: Curves.easeOut),
+      curve: const Interval(0.42, 0.92, curve: Curves.easeOut),
     );
     _subSlide = Tween<Offset>(
-      begin: const Offset(0, 0.25),
+      begin: const Offset(0, 0.24),
       end: Offset.zero,
     ).animate(
       CurvedAnimation(
         parent: _introCtrl,
-        curve: const Interval(0.45, 0.95, curve: KonniMotion.curve),
+        curve: const Interval(0.42, 0.95, curve: KonniMotion.curve),
       ),
     );
-    _holdTimer = Timer(const Duration(milliseconds: 1150), () {
+    _holdTimer = Timer(const Duration(milliseconds: 1120), () {
       if (!mounted) return;
       setState(() => _fading = true);
-      _removeTimer = Timer(const Duration(milliseconds: 420), () {
+      _removeTimer = Timer(const Duration(milliseconds: 380), () {
         if (!mounted) return;
         setState(() => _removed = true);
       });
@@ -601,60 +762,56 @@ class _KonniSplashGateState extends State<_KonniSplashGate>
           Positioned.fill(
             child: IgnorePointer(
               ignoring: _fading,
-              child: AnimatedOpacity(
-                opacity: _fading ? 0.0 : 1.0,
+              child: AnimatedSlide(
+                offset: _fading && !reduceMotion
+                    ? const Offset(0, -0.04)
+                    : Offset.zero,
                 duration: reduceMotion
                     ? Duration.zero
-                    : const Duration(milliseconds: 380),
-                curve: Curves.easeOut,
-                child: ColoredBox(
-                  color: Colors.white,
-                  child: Center(
-                    child: Padding(
-                      padding: const EdgeInsets.all(24),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          reduceMotion
-                              ? _splashLogo()
-                              : ScaleTransition(
-                                  scale: _scaleAnim,
-                                  child: _splashLogo(),
-                                ),
-                          const SizedBox(height: 20),
-                          reduceMotion
-                              ? _splashTitle()
-                              : FadeTransition(
-                                  opacity: _titleFade,
-                                  child: SlideTransition(
-                                    position: _titleSlide,
-                                    child: _splashTitle(),
+                    : const Duration(milliseconds: 360),
+                curve: KonniMotion.curve,
+                child: AnimatedOpacity(
+                  opacity: _fading ? 0.0 : 1.0,
+                  duration: reduceMotion
+                      ? Duration.zero
+                      : const Duration(milliseconds: 360),
+                  curve: Curves.easeOut,
+                  child: ColoredBox(
+                    color: KonniColors.canvas,
+                    child: Center(
+                      child: Padding(
+                        padding: const EdgeInsets.all(28),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            reduceMotion
+                                ? _splashLogo()
+                                : ScaleTransition(
+                                    scale: _scaleAnim,
+                                    child: _splashLogo(),
                                   ),
-                                ),
-                          const SizedBox(height: 6),
-                          reduceMotion
-                              ? _splashSub()
-                              : FadeTransition(
-                                  opacity: _subFade,
-                                  child: SlideTransition(
-                                    position: _subSlide,
-                                    child: _splashSub(),
+                            const SizedBox(height: 22),
+                            reduceMotion
+                                ? _splashTitle()
+                                : FadeTransition(
+                                    opacity: _titleFade,
+                                    child: SlideTransition(
+                                      position: _titleSlide,
+                                      child: _splashTitle(),
+                                    ),
                                   ),
-                                ),
-                          const SizedBox(height: 22),
-                          SizedBox(
-                            width: 120,
-                            child: ClipRRect(
-                              borderRadius: BorderRadius.circular(99),
-                              child: const LinearProgressIndicator(
-                                minHeight: 2.5,
-                                backgroundColor: KonniColors.border,
-                                valueColor:
-                                    AlwaysStoppedAnimation(KonniColors.brand),
-                              ),
-                            ),
-                          ),
-                        ],
+                            const SizedBox(height: 7),
+                            reduceMotion
+                                ? _splashSub()
+                                : FadeTransition(
+                                    opacity: _subFade,
+                                    child: SlideTransition(
+                                      position: _subSlide,
+                                      child: _splashSub(),
+                                    ),
+                                  ),
+                          ],
+                        ),
                       ),
                     ),
                   ),
@@ -667,47 +824,69 @@ class _KonniSplashGateState extends State<_KonniSplashGate>
   }
 
   Widget _splashLogo() => Container(
-        width: 128,
-        height: 128,
+        width: 132,
+        height: 132,
         decoration: const BoxDecoration(
           shape: BoxShape.circle,
-          color: KonniColors.brandSoft,
-          boxShadow: [
-            BoxShadow(
-              color: Color(0x1ac8102e),
-              blurRadius: 30,
-              offset: Offset(0, 10),
-            ),
-          ],
+          color: KonniColors.surfaceStage,
         ),
         alignment: Alignment.center,
-        child: ClipOval(
-          child: Image.asset(
-            'assets/konni-mart-logo.jpg',
-            width: 104,
-            height: 104,
-            fit: BoxFit.cover,
+        child: Container(
+          width: 102,
+          height: 102,
+          decoration: const BoxDecoration(
+            shape: BoxShape.circle,
+            color: Colors.white,
+            boxShadow: [
+              BoxShadow(
+                color: Color(0x18c8102e),
+                blurRadius: 28,
+                offset: Offset(0, 10),
+              ),
+            ],
+          ),
+          padding: const EdgeInsets.all(5),
+          child: ClipOval(
+            child: Image.asset(
+              'assets/konni-mart-logo.jpg',
+              width: 92,
+              height: 92,
+              fit: BoxFit.cover,
+            ),
           ),
         ),
       );
 
-  Widget _splashTitle() => const Text(
-        'KONNI MART',
+  Widget _splashTitle() => const Text.rich(
+        TextSpan(
+          children: [
+            TextSpan(
+              text: 'Konni ',
+              style: TextStyle(color: KonniColors.ink),
+            ),
+            TextSpan(
+              text: 'Mart.',
+              style: TextStyle(color: KonniColors.brand),
+            ),
+          ],
+        ),
         style: TextStyle(
-          fontSize: 21,
+          fontSize: 30,
           fontWeight: FontWeight.w700,
-          letterSpacing: 2.0,
-          color: KonniColors.brand,
+          letterSpacing: -0.7,
+          height: 1.1,
           decoration: TextDecoration.none,
         ),
       );
 
   Widget _splashSub() => const Text(
-        'Hệ thống Siêu thị Nhật Bản',
+        'Hàng nội địa Nhật · Mẹ & Bé chính hãng',
+        textAlign: TextAlign.center,
         style: TextStyle(
-          fontSize: 12.5,
+          fontSize: 13.5,
           fontWeight: FontWeight.w500,
           color: KonniColors.inkMuted,
+          letterSpacing: -0.1,
           decoration: TextDecoration.none,
         ),
       );

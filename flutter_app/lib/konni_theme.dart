@@ -38,21 +38,99 @@ abstract final class KonniColors {
 /// Consistent corner-radius scale across the entire Mini App.
 abstract final class KonniRadius {
   static const double tag = 6.0;
-  static const double chip = 8.0;
-  static const double control = 10.0;
-  static const double card = 12.0;
-  static const double productImage = 14.0;
-  static const double banner = 20.0;
-  static const double sheet = 20.0;
-  static const double sheetLarge = 24.0;
+  static const double chip = 10.0;
+  static const double control = 12.0;
+  static const double card = 16.0;
+  static const double productImage = 16.0;
+  static const double banner = 22.0;
+  static const double sheet = 24.0;
+  static const double sheetLarge = 28.0;
 }
 
-/// Shared motion durations and curve (respect MediaQuery.disableAnimationsOf).
+/// Unified motion durations and curves (respect MediaQuery.disableAnimationsOf).
 abstract final class KonniMotion {
   static const fast = Duration(milliseconds: 160);
   static const normal = Duration(milliseconds: 260);
   static const sheet = Duration(milliseconds: 320);
+  static const bounce = Duration(milliseconds: 360);
+  static const celebration = Duration(milliseconds: 880);
   static const curve = Curves.easeOutCubic;
+  static const spring = Curves.easeOutBack;
+}
+
+/// Smooth horizontal slide + fade page transition matching modern mobile apps,
+/// automatically disabling motion when [MediaQuery.disableAnimationsOf] is set.
+class KonniSlideFadeTransitionsBuilder extends PageTransitionsBuilder {
+  const KonniSlideFadeTransitionsBuilder();
+
+  @override
+  Widget buildTransitions<T>(
+    PageRoute<T> route,
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) {
+    if (route.isFirst || MediaQuery.disableAnimationsOf(context)) {
+      return child;
+    }
+    final curved = CurvedAnimation(
+      parent: animation,
+      curve: KonniMotion.curve,
+      reverseCurve: Curves.easeInCubic,
+    );
+    final slide = Tween<Offset>(
+      begin: const Offset(0.06, 0),
+      end: Offset.zero,
+    ).animate(curved);
+    final fade = Tween<double>(begin: 0.0, end: 1.0).animate(
+      CurvedAnimation(
+        parent: animation,
+        curve: const Interval(0.0, 0.75, curve: Curves.easeOut),
+      ),
+    );
+    return FadeTransition(
+      opacity: fade,
+      child: SlideTransition(position: slide, child: child),
+    );
+  }
+}
+
+/// Vertical slide-up full-screen route for dramatic hero sheets (Login, Welcome,
+/// Order Placed), respecting [MediaQuery.disableAnimationsOf].
+PageRouteBuilder<T> konniVerticalSheetRoute<T>({
+  required WidgetBuilder builder,
+  RouteSettings? settings,
+  bool fullscreenDialog = true,
+}) {
+  return PageRouteBuilder<T>(
+    settings: settings,
+    fullscreenDialog: fullscreenDialog,
+    transitionDuration: KonniMotion.sheet,
+    reverseTransitionDuration: KonniMotion.normal,
+    pageBuilder: (context, _, __) => builder(context),
+    transitionsBuilder: (context, animation, _, child) {
+      if (MediaQuery.disableAnimationsOf(context)) return child;
+      final curved = CurvedAnimation(
+        parent: animation,
+        curve: KonniMotion.curve,
+        reverseCurve: Curves.easeInCubic,
+      );
+      return FadeTransition(
+        opacity: CurvedAnimation(
+          parent: animation,
+          curve: const Interval(0.0, 0.65, curve: Curves.easeOut),
+        ),
+        child: SlideTransition(
+          position: Tween<Offset>(
+            begin: const Offset(0, 0.08),
+            end: Offset.zero,
+          ).animate(curved),
+          child: child,
+        ),
+      );
+    },
+  );
 }
 
 /// Typography helpers using native platform system fonts (SF Pro / Roboto),
@@ -141,6 +219,16 @@ ThemeData buildKonniTheme() {
     useMaterial3: true,
     colorScheme: scheme,
     scaffoldBackgroundColor: KonniColors.canvas,
+    pageTransitionsTheme: const PageTransitionsTheme(
+      builders: {
+        TargetPlatform.android: KonniSlideFadeTransitionsBuilder(),
+        TargetPlatform.iOS: KonniSlideFadeTransitionsBuilder(),
+        TargetPlatform.macOS: KonniSlideFadeTransitionsBuilder(),
+        TargetPlatform.windows: KonniSlideFadeTransitionsBuilder(),
+        TargetPlatform.linux: KonniSlideFadeTransitionsBuilder(),
+        TargetPlatform.fuchsia: KonniSlideFadeTransitionsBuilder(),
+      },
+    ),
     textTheme: const TextTheme(
       titleLarge: TextStyle(
         fontSize: 20,

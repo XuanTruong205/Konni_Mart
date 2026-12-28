@@ -164,7 +164,7 @@ class _AccountPageState extends State<AccountPage> {
                 constraints: const BoxConstraints(maxWidth: 640),
                 child: ListView(
                   physics: const AlwaysScrollableScrollPhysics(),
-                  padding: const EdgeInsets.only(bottom: 28),
+                  padding: const EdgeInsets.only(bottom: 98),
                   children: [
                     _profileHeader(
                       context,

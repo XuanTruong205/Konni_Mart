@@ -371,8 +371,10 @@ void main() {
     expect(find.text('Cửa hàng nghỉ hôm nay.'), findsOneWidget);
     expect(
         tester
-            .widget<FilledButton>(
-                find.widgetWithText(FilledButton, 'Tạm ngưng nhận đơn').first)
+            .widget<IconButton>(find
+                .byWidgetPredicate(
+                    (w) => w is IconButton && w.tooltip == 'Thêm vào giỏ')
+                .first)
             .onPressed,
         isNull);
     shop.catalog = Catalog.fromJson(fixture);
@@ -382,8 +384,10 @@ void main() {
     expect(find.text('Đang kiểm tra đơn đã gửi'), findsOneWidget);
     expect(
         tester
-            .widget<FilledButton>(
-                find.widgetWithText(FilledButton, 'Thêm vào giỏ').first)
+            .widget<IconButton>(find
+                .byWidgetPredicate(
+                    (w) => w is IconButton && w.tooltip == 'Thêm vào giỏ')
+                .first)
             .onPressed,
         isNull);
   });

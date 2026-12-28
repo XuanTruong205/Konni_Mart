@@ -118,7 +118,7 @@ class _HomePageState extends State<HomePage> {
                         title,
                         style: const TextStyle(
                           fontSize: 17,
-                          fontWeight: FontWeight.w800,
+                          fontWeight: FontWeight.w700,
                           color: inkDark,
                         ),
                       ),
@@ -535,6 +535,7 @@ class _HomePageState extends State<HomePage> {
 
       final out = <Widget>[];
       var placedOrderAgain = false;
+      var placedCraving = false;
       for (final id in orderIds) {
         switch (id) {
           case 'banners':
@@ -547,13 +548,19 @@ class _HomePageState extends State<HomePage> {
                 onOpenBanner: _openBanner,
                 onBrowseAll: () => widget.onBrowse(),
               ));
-              out.add(const SizedBox(height: 12));
+              out.add(const SizedBox(height: 14));
             }
             if (!placedOrderAgain &&
                 !orderIds.contains('flash_sale') &&
                 orderAgainProducts.isNotEmpty) {
               placedOrderAgain = true;
               out.add(OrderAgainStrip(shop: shop, products: orderAgainProducts));
+            }
+            if (!placedCraving && !orderIds.contains('flash_sale')) {
+              placedCraving = true;
+              out.add(
+                HomeCravingSection(shop: shop, onBrowse: widget.onBrowse),
+              );
             }
             break;
           case 'categories':
@@ -579,6 +586,12 @@ class _HomePageState extends State<HomePage> {
             if (!placedOrderAgain && orderAgainProducts.isNotEmpty) {
               placedOrderAgain = true;
               out.add(OrderAgainStrip(shop: shop, products: orderAgainProducts));
+            }
+            if (!placedCraving) {
+              placedCraving = true;
+              out.add(
+                HomeCravingSection(shop: shop, onBrowse: widget.onBrowse),
+              );
             }
             if (!hasExplicitVouchers &&
                 blockVisible('sale') &&
@@ -701,7 +714,7 @@ class _HomePageState extends State<HomePage> {
             SliverToBoxAdapter(
               child: wrapSection(
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 6, 16, 0),
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
                   child: Align(
                     alignment: Alignment.centerLeft,
                     child: Text(
@@ -709,10 +722,10 @@ class _HomePageState extends State<HomePage> {
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
-                        fontSize: 18,
+                        fontSize: 22,
                         fontWeight: FontWeight.w700,
-                        letterSpacing: -0.3,
-                        height: 1.2,
+                        letterSpacing: -0.45,
+                        height: 1.18,
                         color: KonniColors.ink,
                       ),
                     ),
@@ -725,9 +738,9 @@ class _HomePageState extends State<HomePage> {
                 primary: false,
                 automaticallyImplyLeading: false,
                 pinned: true,
-                toolbarHeight: 54,
+                toolbarHeight: 56,
                 titleSpacing: 16,
-                backgroundColor: cream,
+                backgroundColor: KonniColors.canvas,
                 surfaceTintColor: Colors.transparent,
                 title: Center(
                   child: ConstrainedBox(
@@ -741,7 +754,7 @@ class _HomePageState extends State<HomePage> {
               ),
             ],
             SliverPadding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 28),
+              padding: const EdgeInsets.fromLTRB(16, 2, 16, 98),
               sliver: SliverList.list(children: [
                 wrapSection(PendingOrderCard(shop: shop)),
                 if (shop.pending == null &&

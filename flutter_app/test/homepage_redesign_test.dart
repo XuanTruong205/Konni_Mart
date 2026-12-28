@@ -160,12 +160,13 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Combo Mẹ & Bé chuẩn Nhật'), findsOneWidget);
 
-    // 4. Categories + 5. Flash Sale
+    // 4. Categories + 5. Flash Sale + Interactive Craving Filter Bar
     expect(find.byType(HomeCategoryGrid), findsOneWidget);
     expect(find.byType(FlashSaleSection), findsOneWidget);
     expect(find.text('Flash Sale'), findsOneWidget);
-    expect(find.text('Đã bán 36/48'), findsOneWidget);
+    expect(find.text('Đã bán 36/48'), findsNothing);
     expect(find.text('Sữa Meiji số 0 nội địa Nhật'), findsWidgets);
+    expect(find.text('Bạn đang tìm gì?'), findsOneWidget);
 
     final homeScroll = find
         .byWidgetPredicate(

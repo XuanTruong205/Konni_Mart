@@ -524,7 +524,7 @@ class _CatalogPageState extends State<CatalogPage> {
                 ? ListView(
                     controller: scroll,
                     physics: const AlwaysScrollableScrollPhysics(),
-                    padding: const EdgeInsets.only(bottom: 24),
+                    padding: const EdgeInsets.only(bottom: 98),
                     children: [
                       ...listingHeader,
                       Padding(
@@ -547,7 +547,7 @@ class _CatalogPageState extends State<CatalogPage> {
                               ? item.asSliver()
                               : SliverToBoxAdapter(child: item),
                         ),
-                      const SliverToBoxAdapter(child: SizedBox(height: 24)),
+                      const SliverToBoxAdapter(child: SizedBox(height: 98)),
                     ],
                   ),
           );

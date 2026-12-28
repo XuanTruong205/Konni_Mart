@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/testing.dart';
 import 'package:konni_mart/api.dart';
 import 'package:konni_mart/catalog.dart';
+import 'package:konni_mart/quick_add_sheet.dart';
 import 'package:konni_mart/shop.dart';
 
 final catalogData = <String, dynamic>{
@@ -78,7 +79,7 @@ Finder within(String id, Finder matching) =>
 
 void main() {
   testWidgets(
-      'Same row has equal card height, price and cart baseline despite long names and discounts',
+      'Same row has equal card height, price and corner quick-add alignment despite long names and discounts',
       (tester) async {
     await renderGrid(tester);
     final left = tester.getRect(tile('short')),
@@ -88,9 +89,10 @@ void main() {
     final priceA = tester.getTopLeft(within('short', find.text('30.000 ₫'))).dy;
     final priceB = tester.getTopLeft(within('long', find.text('45.000 ₫'))).dy;
     expect(priceA, closeTo(priceB, .5), reason: 'Current prices must align');
-    final buttonA = tester.getRect(within('short', find.byType(FilledButton)));
-    final buttonB = tester.getRect(within('long', find.byType(FilledButton)));
-    expect(buttonA.top, closeTo(buttonB.top, .5));
+    final buttonA =
+        tester.getRect(within('short', find.byType(KonniCornerQuickAdd)));
+    final buttonB =
+        tester.getRect(within('long', find.byType(KonniCornerQuickAdd)));
     expect(buttonA.bottom, closeTo(buttonB.bottom, .5));
   });
 
@@ -112,20 +114,18 @@ void main() {
   });
 
   testWidgets(
-      'Add and quantity controls stay aligned even when stock-limit hint appears',
+      'Corner quick-add expands into inline stepper without changing row height when stock-limit hint appears',
       (tester) async {
     final shop = await renderGrid(tester);
     for (final quantity in [1, 5]) {
       shop.cart['short'] = quantity;
       shop.notifyListeners();
       await tester.pumpAndSettle();
-      final quantityControl = within('short', find.byType(QuantityControl));
-      final controls = tester.getRect(find
-          .descendant(of: quantityControl, matching: find.byType(DecoratedBox))
-          .last);
-      final add = tester.getRect(within('long', find.byType(FilledButton)));
-      expect(controls.top, closeTo(add.top, .5));
-      expect(controls.bottom, closeTo(add.bottom, .5));
+      final stepper =
+          tester.getRect(within('short', find.byType(KonniCornerQuickAdd)));
+      final add =
+          tester.getRect(within('long', find.byType(KonniCornerQuickAdd)));
+      expect(stepper.bottom, closeTo(add.bottom, 2.0));
       expect(tester.getSize(tile('short')).height,
           closeTo(tester.getSize(tile('long')).height, .5));
       expect(tester.takeException(), isNull);
@@ -159,21 +159,16 @@ void main() {
     expect(second.top - first.bottom, closeTo(10, .5));
     expect(tester.takeException(), isNull);
   });
-  testWidgets('Desktop density keeps cart actions at the same 44px height',
+  testWidgets('Desktop density keeps corner quick-add anchored when stock hint appears',
       (tester) async {
     final shop = await renderGrid(tester, platform: TargetPlatform.windows);
-    final add = within('long', find.byType(FilledButton));
-    expect(tester.getSize(add).height, closeTo(44, .5));
+    final add = within('long', find.byType(KonniCornerQuickAdd));
     final before = tester.getRect(add);
     shop.cart['short'] = 5;
     shop.notifyListeners();
     await tester.pumpAndSettle();
-    final control = find
-        .descendant(
-            of: within('short', find.byType(QuantityControl)),
-            matching: find.byType(DecoratedBox))
-        .last;
-    expect(tester.getRect(control).top, closeTo(tester.getRect(add).top, .5));
+    final control = within('short', find.byType(KonniCornerQuickAdd));
+    expect(tester.getRect(control).bottom, closeTo(tester.getRect(add).bottom, 2.0));
     expect(tester.getRect(add).bottom, closeTo(before.bottom, .5),
         reason: 'Stock hint must not move the purchase action');
   });

@@ -92,6 +92,7 @@ void main() {
       expect(find.text('Tính khi thanh toán'), findsOneWidget);
       if (width == 390) {
         await tester.ensureVisible(find.byType(TextField));
+        await tester.pumpAndSettle();
         await tester.enterText(find.byType(TextField), 'TESTONLY');
         await tester.tap(find.text('Áp dụng'));
         await tester.pumpAndSettle();

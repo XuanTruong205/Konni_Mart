@@ -85,6 +85,220 @@ Future<void> handleSmartQuickAdd(
   }
 }
 
+/// Compact tactile corner quick-add control matching the reference video:
+/// - When cart quantity is 0 (or SKU has multiple variants): renders a crisp
+///   36×36 circular `+` button (with count badge if another variant is in cart).
+/// - When a single-SKU item is in cart (`quantity > 0`): smoothly expands into
+///   a floating pill stepper `[-  qty  +]` directly in the image corner.
+class KonniCornerQuickAdd extends StatelessWidget {
+  const KonniCornerQuickAdd({
+    super.key,
+    required this.shop,
+    required this.product,
+  });
+
+  final Shop shop;
+  final Product product;
+
+  @override
+  Widget build(BuildContext context) {
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    final variants = variantsForProduct(shop, product);
+    final isMultiVariant = variants.length > 1;
+    final directQty = shop.cart[product.id] ?? 0;
+    final groupQty = isMultiVariant
+        ? variants.fold<int>(0, (sum, v) => sum + (shop.cart[v.id] ?? 0))
+        : directQty;
+    final locked =
+        shop.checkoutLocked || shop.catalog?.acceptingOrders != true;
+    final outOfStock = !product.purchasable ||
+        (isMultiVariant
+            ? variants.every((v) => v.stock <= 0 || !v.purchasable)
+            : product.stock <= 0);
+
+    if (outOfStock && groupQty == 0) {
+      return DecoratedBox(
+        decoration: BoxDecoration(
+          color: Colors.white.withValues(alpha: 0.92),
+          borderRadius: BorderRadius.circular(999),
+        ),
+        child: const Padding(
+          padding: EdgeInsets.symmetric(horizontal: 9, vertical: 4.5),
+          child: Text(
+            'Hết hàng',
+            style: TextStyle(
+              fontSize: 10.5,
+              fontWeight: FontWeight.w600,
+              color: KonniColors.inkMuted,
+            ),
+          ),
+        ),
+      );
+    }
+
+    Future<void> changeSingleQty(int next) async {
+      final branch = shop.catalog?.branchId;
+      if (locked || branch == null) return;
+      try {
+        HapticFeedback.selectionClick();
+        if (next > directQty) {
+          await shop.addToCart(
+            product.id,
+            next - directQty,
+            expectedBranch: branch,
+            expectedPrice: product.price,
+            expectedUnit: product.unit,
+          );
+        } else {
+          await shop.setQuantity(product.id, next);
+        }
+      } catch (e) {
+        if (!context.mounted) return;
+        showAppToast(
+          context,
+          message: e.toString(),
+          icon: Icons.error_outline_rounded,
+          iconColor: KonniColors.danger,
+        );
+      }
+    }
+
+    final showInlineStepper = !isMultiVariant && directQty > 0;
+    final atLimit = !isMultiVariant && directQty >= product.stock;
+
+    return AnimatedSwitcher(
+      duration: reduceMotion ? Duration.zero : KonniMotion.fast,
+      switchInCurve: KonniMotion.curve,
+      transitionBuilder: (child, anim) =>
+          ScaleTransition(scale: anim, child: child),
+      child: showInlineStepper
+          ? DecoratedBox(
+              key: ValueKey('stepper-${product.id}'),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(999),
+                boxShadow: const [
+                  BoxShadow(
+                    color: Color(0x22111827),
+                    blurRadius: 12,
+                    offset: Offset(0, 4),
+                  ),
+                ],
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  IconButton(
+                    tooltip: 'Giảm số lượng',
+                    constraints:
+                        const BoxConstraints(minWidth: 34, minHeight: 34),
+                    padding: EdgeInsets.zero,
+                    visualDensity: VisualDensity.compact,
+                    icon: Icon(
+                      directQty == 1
+                          ? Icons.delete_outline_rounded
+                          : Icons.remove_rounded,
+                      size: 16,
+                      color: KonniColors.ink,
+                    ),
+                    onPressed:
+                        locked ? null : () => changeSingleQty(directQty - 1),
+                  ),
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(minWidth: 20),
+                    child: Text(
+                      '$directQty',
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w700,
+                        color: KonniColors.brand,
+                        fontFeatures: [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    tooltip:
+                        atLimit ? 'Đã đạt số lượng còn lại' : 'Tăng số lượng',
+                    constraints:
+                        const BoxConstraints(minWidth: 34, minHeight: 34),
+                    padding: EdgeInsets.zero,
+                    visualDensity: VisualDensity.compact,
+                    icon: Icon(
+                      Icons.add_rounded,
+                      size: 16,
+                      color: atLimit || locked
+                          ? KonniColors.inkSubtle
+                          : KonniColors.brand,
+                    ),
+                    onPressed: locked || atLimit
+                        ? null
+                        : () => changeSingleQty(directQty + 1),
+                  ),
+                ],
+              ),
+            )
+          : Semantics(
+              key: ValueKey('plus-${product.id}-$groupQty'),
+              button: true,
+              enabled: !locked,
+              label: 'Thêm nhanh ${product.name}',
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  boxShadow: [
+                    BoxShadow(
+                      color: groupQty > 0
+                          ? const Color(0x36c8102e)
+                          : const Color(0x1f111827),
+                      blurRadius: 10,
+                      offset: const Offset(0, 3),
+                    ),
+                  ],
+                ),
+                child: IconButton(
+                  key: ValueKey('quick-add-${product.id}'),
+                  tooltip: 'Thêm vào giỏ',
+                  constraints:
+                      const BoxConstraints(minWidth: 36, minHeight: 36),
+                  padding: EdgeInsets.zero,
+                  style: IconButton.styleFrom(
+                    backgroundColor:
+                        groupQty > 0 ? KonniColors.brand : Colors.white,
+                    disabledBackgroundColor:
+                        Colors.white.withValues(alpha: 0.65),
+                    foregroundColor:
+                        groupQty > 0 ? Colors.white : KonniColors.ink,
+                    disabledForegroundColor: KonniColors.inkSubtle,
+                    minimumSize: const Size(36, 36),
+                    tapTargetSize: MaterialTapTargetSize.padded,
+                    shape: const CircleBorder(),
+                  ),
+                  onPressed: locked
+                      ? null
+                      : () => handleSmartQuickAdd(
+                            context,
+                            shop: shop,
+                            product: product,
+                          ),
+                  icon: groupQty > 0
+                      ? Text(
+                          '$groupQty',
+                          style: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color: Colors.white,
+                            fontFeatures: [FontFeature.tabularFigures()],
+                          ),
+                        )
+                      : const Icon(Icons.add_rounded, size: 20),
+                ),
+              ),
+            ),
+    );
+  }
+}
+
 /// Video-inspired rounded bottom sheet for rapid variant selection and add-to-cart.
 Future<void> showQuickAddSheet(
   BuildContext context, {
@@ -215,114 +429,142 @@ class _QuickAddSheetState extends State<_QuickAddSheet> {
 
     return SingleChildScrollView(
       padding: EdgeInsets.fromLTRB(
-        16,
-        4,
-        16,
+        18,
+        2,
+        18,
         MediaQuery.viewInsetsOf(context).bottom + 18,
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // Product summary row
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              ClipRRect(
-                borderRadius: BorderRadius.circular(KonniRadius.productImage),
-                child: ColoredBox(
-                  color: KonniColors.surfaceStage,
-                  child: SizedBox(
-                    width: 76,
-                    height: 76,
-                    child: Padding(
-                      padding: const EdgeInsets.all(6),
-                      child: ProductImage(
-                        src: _selected.image,
-                        fit: BoxFit.contain,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+          // Centered hero product stage (00:08 video layout)
+          ClipRRect(
+            borderRadius: BorderRadius.circular(20),
+            child: ColoredBox(
+              color: KonniColors.surfaceStage,
+              child: SizedBox(
+                height: 148,
+                child: Stack(
                   children: [
-                    Text(
-                      _selected.name,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 15.5,
-                        fontWeight: FontWeight.w700,
-                        height: 1.25,
-                        color: KonniColors.ink,
+                    Positioned.fill(
+                      child: Padding(
+                        padding: const EdgeInsets.all(14),
+                        child: AnimatedSwitcher(
+                          duration:
+                              reduceMotion ? Duration.zero : KonniMotion.fast,
+                          child: ProductImage(
+                            key: ValueKey(_selected.image),
+                            src: _selected.image,
+                            fit: BoxFit.contain,
+                          ),
+                        ),
                       ),
                     ),
-                    const SizedBox(height: 6),
-                    AnimatedSwitcher(
-                      duration: reduceMotion ? Duration.zero : KonniMotion.fast,
-                      child: Wrap(
-                        key: ValueKey(_selected.id),
-                        spacing: 8,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        children: [
-                          Text(
-                            vnd(_selected.price),
-                            style: KonniText.price(
-                              fontSize: 17,
-                              color: KonniColors.brand,
+                    Positioned(
+                      top: 8,
+                      right: 8,
+                      child: Material(
+                        color: Colors.white,
+                        shape: const CircleBorder(),
+                        child: InkWell(
+                          customBorder: const CircleBorder(),
+                          onTap: () => Navigator.of(context).pop(),
+                          child: const SizedBox(
+                            width: 32,
+                            height: 32,
+                            child: Icon(
+                              Icons.close_rounded,
+                              size: 18,
+                              color: KonniColors.inkSecondary,
                             ),
                           ),
-                          if (discounted)
-                            Text(
-                              vnd(_selected.originalPrice),
-                              style: KonniText.price(
-                                fontSize: 12.5,
-                                fontWeight: FontWeight.w400,
-                                color: KonniColors.inkMuted,
-                                decoration: TextDecoration.lineThrough,
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      _selected.stock > 0
-                          ? 'Còn ${_selected.stock} ${_selected.displayUnit}'
-                          : 'Tạm hết hàng',
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w500,
-                        color: _selected.stock > 0
-                            ? KonniColors.inkMuted
-                            : KonniColors.danger,
+                        ),
                       ),
                     ),
                   ],
                 ),
               ),
+            ),
+          ),
+          const SizedBox(height: 14),
+
+          // Title + Price on the same header row
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Text(
+                  _selected.name,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 17,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: -0.25,
+                    height: 1.25,
+                    color: KonniColors.ink,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 12),
+              AnimatedSwitcher(
+                duration: reduceMotion ? Duration.zero : KonniMotion.fast,
+                child: Column(
+                  key: ValueKey(_selected.id),
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Text(
+                      vnd(_selected.price),
+                      style: KonniText.price(
+                        fontSize: 17.5,
+                        color: KonniColors.brand,
+                      ),
+                    ),
+                    if (discounted)
+                      Text(
+                        vnd(_selected.originalPrice),
+                        style: KonniText.price(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w400,
+                          color: KonniColors.inkMuted,
+                          decoration: TextDecoration.lineThrough,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
             ],
+          ),
+          const SizedBox(height: 5),
+          Text(
+            _selected.stock > 0
+                ? 'Còn ${_selected.stock} ${_selected.displayUnit}'
+                : 'Tạm hết hàng',
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w500,
+              color: _selected.stock > 0
+                  ? KonniColors.inkMuted
+                  : KonniColors.danger,
+            ),
           ),
 
           if (_selected.description.trim().isNotEmpty) ...[
-            const SizedBox(height: 10),
+            const SizedBox(height: 8),
             Text(
               _selected.description.trim(),
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(
-                fontSize: 12.5,
+                fontSize: 13,
                 height: 1.4,
                 color: KonniColors.inkMuted,
               ),
             ),
           ],
 
-          // Variant selector chips
+          // Segmented pill variant selector (00:08 video style)
           if (_variants.length > 1) ...[
             const SizedBox(height: 16),
             const Text(
@@ -352,24 +594,15 @@ class _QuickAddSheetState extends State<_QuickAddSheet> {
                   selected: selected,
                   showCheckmark: false,
                   onSelected: (_) => _selectVariant(variant),
-                  backgroundColor: out
-                      ? KonniColors.surfaceMuted
-                      : KonniColors.surfaceStage,
-                  selectedColor: KonniColors.brandSoft,
-                  side: BorderSide(
-                    color: selected
-                        ? KonniColors.brand
-                        : KonniColors.border,
-                    width: selected ? 1.2 : 1,
-                  ),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(KonniRadius.chip),
-                  ),
+                  backgroundColor: KonniColors.surfaceMuted,
+                  selectedColor: KonniColors.brand,
+                  side: BorderSide.none,
+                  shape: const StadiumBorder(),
                   labelStyle: TextStyle(
                     fontSize: 12.5,
                     fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
                     color: selected
-                        ? KonniColors.brand
+                        ? Colors.white
                         : out
                             ? KonniColors.inkSubtle
                             : KonniColors.ink,
@@ -379,28 +612,18 @@ class _QuickAddSheetState extends State<_QuickAddSheet> {
             ),
           ],
 
-          const SizedBox(height: 16),
-          const Divider(height: 1, color: KonniColors.border),
-          const SizedBox(height: 12),
+          const SizedBox(height: 18),
 
-          // Quantity stepper row
-          Row(
+          // Thumb-zone pill stepper + primary CTA row
+          Wrap(
+            spacing: 10,
+            runSpacing: 10,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              const Expanded(
-                child: Text(
-                  'Số lượng',
-                  style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w600,
-                    color: KonniColors.ink,
-                  ),
-                ),
-              ),
               DecoratedBox(
                 decoration: BoxDecoration(
-                  color: KonniColors.surfaceStage,
+                  color: KonniColors.surfaceMuted,
                   borderRadius: BorderRadius.circular(999),
-                  border: Border.all(color: KonniColors.border),
                 ),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
@@ -408,7 +631,7 @@ class _QuickAddSheetState extends State<_QuickAddSheet> {
                     IconButton(
                       tooltip: 'Giảm số lượng',
                       constraints:
-                          const BoxConstraints(minWidth: 44, minHeight: 44),
+                          const BoxConstraints(minWidth: 44, minHeight: 48),
                       icon: const Icon(Icons.remove_rounded, size: 18),
                       onPressed: _qty > 1
                           ? () {
@@ -418,7 +641,7 @@ class _QuickAddSheetState extends State<_QuickAddSheet> {
                           : null,
                     ),
                     ConstrainedBox(
-                      constraints: const BoxConstraints(minWidth: 28),
+                      constraints: const BoxConstraints(minWidth: 26),
                       child: Text(
                         '$_qty',
                         textAlign: TextAlign.center,
@@ -433,7 +656,7 @@ class _QuickAddSheetState extends State<_QuickAddSheet> {
                     IconButton(
                       tooltip: 'Tăng số lượng',
                       constraints:
-                          const BoxConstraints(minWidth: 44, minHeight: 44),
+                          const BoxConstraints(minWidth: 44, minHeight: 48),
                       icon: const Icon(Icons.add_rounded, size: 18),
                       onPressed: _qty < _maxAddable
                           ? () {
@@ -445,45 +668,42 @@ class _QuickAddSheetState extends State<_QuickAddSheet> {
                   ],
                 ),
               ),
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton(
+                  key: const Key('quick-add-submit'),
+                  onPressed: _canBuy ? _submit : null,
+                  style: FilledButton.styleFrom(
+                    backgroundColor: KonniColors.brand,
+                    foregroundColor: Colors.white,
+                    minimumSize: const Size(double.infinity, 50),
+                    shape: const StadiumBorder(),
+                  ),
+                  child: _submitting
+                      ? const SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white,
+                          ),
+                        )
+                      : Text(
+                          ctaLabel,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 14.5,
+                            fontWeight: FontWeight.w700,
+                            fontFeatures: [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                ),
+              ),
             ],
           ),
 
-          const SizedBox(height: 16),
-
-          // Thumb-zone primary CTA
-          FilledButton(
-            key: const Key('quick-add-submit'),
-            onPressed: _canBuy ? _submit : null,
-            style: FilledButton.styleFrom(
-              backgroundColor: KonniColors.brand,
-              foregroundColor: Colors.white,
-              minimumSize: const Size(double.infinity, 50),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(KonniRadius.control),
-              ),
-            ),
-            child: _submitting
-                ? const SizedBox(
-                    width: 20,
-                    height: 20,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      color: Colors.white,
-                    ),
-                  )
-                : Text(
-                    ctaLabel,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 14.5,
-                      fontWeight: FontWeight.w700,
-                      fontFeatures: [FontFeature.tabularFigures()],
-                    ),
-                  ),
-          ),
-
-          const SizedBox(height: 6),
+          const SizedBox(height: 4),
           Center(
             child: TextButton(
               onPressed: () {
@@ -494,9 +714,9 @@ class _QuickAddSheetState extends State<_QuickAddSheet> {
               child: const Text(
                 'Xem chi tiết sản phẩm',
                 style: TextStyle(
-                  fontSize: 13,
+                  fontSize: 12.5,
                   fontWeight: FontWeight.w600,
-                  color: KonniColors.inkSecondary,
+                  color: KonniColors.inkMuted,
                 ),
               ),
             ),

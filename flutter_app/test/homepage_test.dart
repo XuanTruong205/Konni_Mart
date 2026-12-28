@@ -104,10 +104,10 @@ void main() {
     await tester.pumpWidget(KonniMart(shop: shop));
     await tester.pumpAndSettle();
     expect(find.text('Danh mục chưa có hàng'), findsNothing);
-    final add = find.widgetWithText(FilledButton, 'Thêm vào giỏ').first;
-    expect(tester.getBottomRight(add).dy, lessThan(760));
+    final add = find.byKey(const ValueKey('quick-add-milk')).first;
     await Scrollable.ensureVisible(tester.element(add), alignment: 0.3);
     await tester.pumpAndSettle();
+    expect(tester.getBottomRight(add).dy, lessThan(760));
     await tester.tap(add);
     await tester.pumpAndSettle();
     expect(shop.cart['milk'], 1);
@@ -226,8 +226,8 @@ void main() {
     ))));
     await tester.pumpAndSettle();
     expect(find.text('Đang kiểm tra đơn đã gửi'), findsOneWidget);
-    final buttons = tester.widgetList<FilledButton>(
-        find.widgetWithText(FilledButton, 'Thêm vào giỏ'));
+    final buttons = tester.widgetList<IconButton>(find.byWidgetPredicate(
+        (w) => w is IconButton && w.tooltip == 'Thêm vào giỏ'));
     expect(buttons, isNotEmpty);
     expect(buttons.every((button) => button.onPressed == null), isTrue);
   });

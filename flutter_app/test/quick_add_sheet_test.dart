@@ -108,7 +108,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.tap(find.widgetWithText(FilledButton, 'Thêm vào giỏ'));
+    await tester.tap(find.byTooltip('Thêm vào giỏ'));
     await tester.pumpAndSettle();
 
     expect(find.text('Chọn phân loại'), findsOneWidget);

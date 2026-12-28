@@ -7,7 +7,7 @@ import 'package:flutter/services.dart';
 
 import 'api.dart';
 import 'cart.dart' show CartRoute;
-import 'motion_ui.dart' hide KonniMotion;
+import 'motion_ui.dart';
 import 'product_detail.dart' show ProductPage;
 import 'purchase_ui.dart';
 import 'quick_add_sheet.dart';
@@ -29,11 +29,8 @@ class BrowseSearch extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Material(
-        color: KonniColors.surfaceStage,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(999),
-          side: const BorderSide(color: KonniColors.border),
-        ),
+        color: KonniColors.surfaceMuted,
+        borderRadius: BorderRadius.circular(999),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           borderRadius: BorderRadius.circular(999),
@@ -46,7 +43,7 @@ class BrowseSearch extends StatelessWidget {
             shop.rememberSearchQuery(shop.lastSearchQuery);
           },
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
             child: Row(children: [
               const Icon(Icons.search_rounded,
                   color: KonniColors.inkMuted, size: 20),
@@ -109,10 +106,11 @@ class SectionHeading extends StatelessWidget {
                 ),
               Text(title,
                   style: const TextStyle(
-                      fontSize: 17.5,
+                      fontSize: 18,
                       height: 1.25,
-                      color: inkDark,
-                      fontWeight: FontWeight.w800)),
+                      letterSpacing: -0.3,
+                      color: KonniColors.ink,
+                      fontWeight: FontWeight.w700)),
               if (badge != null && badge!.isNotEmpty)
                 Container(
                   padding:
@@ -351,32 +349,26 @@ class ProductTile extends StatelessWidget {
     final quantity = shop.cart[product.id] ?? 0;
     final favorite = shop.favorites.contains(product.id);
     const titleStyle = TextStyle(
-      fontSize: 13,
-      height: 1.28,
+      fontSize: 13.5,
+      height: 1.26,
       letterSpacing: -0.15,
       fontWeight: FontWeight.w600,
-      color: Color(0xff111827),
+      color: KonniColors.ink,
     );
     const metaStyle = TextStyle(
       fontSize: 11,
-      height: 1.25,
+      height: 1.22,
       fontWeight: FontWeight.w500,
-      color: Color(0xff6b7280),
+      color: KonniColors.inkMuted,
     );
     final priceStyle = KonniText.price(
       fontSize: 15,
       color: KonniColors.brand,
     );
-    const subStyle = TextStyle(fontSize: 11.5, height: 1.25);
+    const subStyle = TextStyle(fontSize: 11.5, height: 1.22);
     final titleHeight = _lineHeight(context, titleStyle) * 2;
     final metaHeight = showMetaRow ? _lineHeight(context, metaStyle) : 0.0;
     final priceRowHeight = _lineHeight(context, priceStyle);
-    final subRowHeight = _lineHeight(context, subStyle) + 2;
-    final canQuickAdd = !shop.checkoutLocked &&
-        shop.catalog?.acceptingOrders == true &&
-        product.purchasable &&
-        product.stock > 0 &&
-        !(quantity > 0 && quantity >= product.stock);
     final tagLabel = () {
       for (final tag in product.tags) {
         final low = tag.toLowerCase();
@@ -395,349 +387,233 @@ class ProductTile extends StatelessWidget {
         (badgeText != null && badgeText!.isNotEmpty) ? badgeText! : tagLabel;
 
     return RepaintBoundary(
-      child: Material(
+      child: ColoredBox(
         color: Colors.white,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
-          side: const BorderSide(color: KonniColors.border, width: 0.8),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Stack(children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(8, 8, 8, 0),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(KonniRadius.productImage),
-                child: InkWell(
-                  onTap: () => pushProduct(context, shop, product),
-                  child: ColoredBox(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Stack(
+              children: [
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(KonniRadius.productImage),
+                  child: Material(
                     color: KonniColors.surfaceStage,
-                    child: AspectRatio(
-                      aspectRatio: 1.08,
+                    child: InkWell(
+                      onTap: () => pushProduct(context, shop, product),
+                      child: AspectRatio(
+                        aspectRatio: 1.04,
+                        child: Padding(
+                          padding: const EdgeInsets.all(10),
+                          child: ProductImage(
+                            src: product.image,
+                            fit: BoxFit.contain,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                if (discounted && discountPct > 0)
+                  Positioned(
+                    top: 8,
+                    left: 8,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: KonniColors.brand,
+                        borderRadius: BorderRadius.circular(999),
+                      ),
                       child: Padding(
-                        padding: const EdgeInsets.all(6),
-                        child: ProductImage(
-                          src: product.image,
-                          fit: BoxFit.contain,
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 8.5, vertical: 3.5),
+                        child: Text(
+                          '-$discountPct%',
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 10.5,
+                            height: 1.1,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ),
+                  )
+                else if (effectiveBadge.isNotEmpty)
+                  Positioned(
+                    top: 8,
+                    left: 8,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: 0.94),
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 8.5, vertical: 3.5),
+                        child: Text(
+                          effectiveBadge,
+                          style: const TextStyle(
+                            color: KonniColors.brand,
+                            fontSize: 10.5,
+                            height: 1.1,
+                            fontWeight: FontWeight.w700,
+                          ),
                         ),
                       ),
                     ),
                   ),
-                ),
-              ),
-            ),
-            if (discounted && discountPct > 0)
-              Positioned(
-                  top: 14,
-                  left: 14,
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                        color: brand,
-                        borderRadius: BorderRadius.circular(99)),
-                    child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 9, vertical: 3.5),
-                        child: Text('-$discountPct%',
-                            style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 11,
-                                height: 1.1,
-                                fontWeight: FontWeight.w700))),
-                  ))
-            else if (effectiveBadge.isNotEmpty)
-              Positioned(
-                  top: 14,
-                  left: 14,
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                        color: blush,
-                        borderRadius: BorderRadius.circular(99),
-                        border: Border.all(color: sakuraBorder)),
-                    child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 9, vertical: 3.5),
-                        child: Text(effectiveBadge,
-                            style: const TextStyle(
-                                color: brand,
-                                fontSize: 10.5,
-                                height: 1.1,
-                                fontWeight: FontWeight.w700))),
-                  )),
-            Positioned(
-                top: 14,
-                right: 14,
-                child: SizedBox(
-                  width: 30,
-                  height: 30,
-                  child: DecoratedBox(
-                    decoration: const BoxDecoration(
-                      shape: BoxShape.circle,
-                      boxShadow: [
-                        BoxShadow(
-                          color: Color(0x14000000),
-                          blurRadius: 6,
-                          offset: Offset(0, 2),
+                if (favorite)
+                  Positioned(
+                    top: 8,
+                    right: 8,
+                    child: SizedBox(
+                      width: 28,
+                      height: 28,
+                      child: Material(
+                        color: Colors.white.withValues(alpha: 0.92),
+                        shape: const CircleBorder(),
+                        clipBehavior: Clip.antiAlias,
+                        child: DuoHeartPop(
+                          isFavorite: true,
+                          size: 15.5,
+                          tooltip: 'Bỏ yêu thích',
+                          onTap: () {
+                            shop.toggleFavorite(product.id);
+                            showAppToast(
+                              context,
+                              message:
+                                  'Đã bỏ "${product.name}" khỏi Yêu thích',
+                              icon: Icons.favorite_border_rounded,
+                              iconColor: KonniColors.inkSubtle,
+                            );
+                          },
                         ),
-                      ],
-                    ),
-                    child: Material(
-                      color: Colors.white,
-                      shape: const CircleBorder(),
-                      clipBehavior: Clip.antiAlias,
-                      child: DuoHeartPop(
-                        isFavorite: favorite,
-                        size: 16.5,
-                        tooltip: favorite ? 'Bỏ yêu thích' : 'Yêu thích',
-                        onTap: () {
-                          final wasFav = favorite;
-                          shop.toggleFavorite(product.id);
-                          showAppToast(
-                            context,
-                            message: wasFav
-                                ? 'Đã bỏ "${product.name}" khỏi Yêu thích'
-                                : 'Đã lưu "${product.name}" vào Yêu thích',
-                            icon: wasFav
-                                ? Icons.favorite_border_rounded
-                                : Icons.favorite_rounded,
-                            iconColor: wasFav
-                                ? KonniColors.inkSubtle
-                                : brand,
-                          );
-                        },
                       ),
                     ),
                   ),
-                )),
-            if (canQuickAdd)
-              Positioned(
-                right: 10,
-                bottom: 4,
-                child: _QuickAddFab(
-                  quantity: quantity,
-                  label: 'Thêm nhanh ${product.name}',
-                  onTap: () => handleSmartQuickAdd(
-                    context,
-                    shop: shop,
-                    product: product,
-                  ),
-                ),
-              ),
-            if (quantity > 0 && quantity >= product.stock)
-              Positioned(
-                  left: 12,
-                  right: 12,
-                  bottom: 6,
-                  child: Semantics(
+                if (quantity > 0 && quantity >= product.stock)
+                  Positioned(
+                    left: 8,
+                    top: discounted || effectiveBadge.isNotEmpty ? 34 : 8,
+                    child: Semantics(
                       liveRegion: true,
                       child: DecoratedBox(
                         decoration: BoxDecoration(
-                            color: blush.withValues(alpha: .96),
-                            borderRadius: BorderRadius.circular(10)),
+                          color: Colors.white.withValues(alpha: 0.95),
+                          borderRadius: BorderRadius.circular(999),
+                        ),
                         child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 8, vertical: 4),
-                            child: Text(
-                                product.stock <= 0
-                                    ? 'Sản phẩm vừa hết hàng'
-                                    : 'Đã đạt số lượng còn lại',
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                    fontSize: 11,
-                                    color: brand,
-                                    fontWeight: FontWeight.w600))),
-                      ))),
-          ]),
-          Expanded(
-              child: Padding(
-            padding: const EdgeInsets.fromLTRB(11, 8, 11, 11),
-            child: Column(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 7, vertical: 3),
+                          child: Text(
+                            product.stock <= 0
+                                ? 'Sản phẩm vừa hết hàng'
+                                : 'Đã đạt số lượng còn lại',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 10,
+                              color: KonniColors.brand,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                Positioned(
+                  right: 6,
+                  bottom: 6,
+                  child: KonniCornerQuickAdd(shop: shop, product: product),
+                ),
+              ],
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(2, 8, 2, 4),
+              child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   if (showMetaRow) ...[
                     SizedBox(
                       height: metaHeight,
-                      child: Row(children: [
-                        Expanded(
-                          child: Text(
-                            product.brand.trim().isEmpty
-                                ? ' '
-                                : product.brand.trim().toUpperCase(),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: metaStyle.copyWith(letterSpacing: 0.2),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              product.brand.trim().isEmpty
+                                  ? ' '
+                                  : product.brand.trim(),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: metaStyle,
+                            ),
                           ),
-                        ),
-                        if (product.ratingCount > 0) ...[
-                          const SizedBox(width: 4),
-                          const Icon(Icons.star_rounded,
-                              size: 13, color: goldStar),
-                          const SizedBox(width: 2),
-                          Text(
-                            '${product.ratingAvg.toStringAsFixed(1)} (${product.ratingCount})',
-                            maxLines: 1,
-                            style: metaStyle.copyWith(color: inkDark),
-                          ),
+                          if (product.ratingCount > 0) ...[
+                            const SizedBox(width: 4),
+                            const Icon(Icons.star_rounded,
+                                size: 12.5, color: goldStar),
+                            const SizedBox(width: 2),
+                            Text(
+                              '${product.ratingAvg.toStringAsFixed(1)} (${product.ratingCount})',
+                              maxLines: 1,
+                              style: metaStyle.copyWith(color: KonniColors.ink),
+                            ),
+                          ],
                         ],
-                      ]),
+                      ),
                     ),
-                    const SizedBox(height: 3),
+                    const SizedBox(height: 2),
                   ],
                   InkWell(
                     onTap: () => pushProduct(context, shop, product),
                     child: SizedBox(
-                        height: titleHeight,
-                        child: Text(product.name,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: titleStyle)),
+                      height: titleHeight,
+                      child: Text(
+                        product.name,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: titleStyle,
+                      ),
+                    ),
                   ),
-                  const SizedBox(height: 6),
+                  const SizedBox(height: 4),
                   SizedBox(
                     height: priceRowHeight,
-                    child: Align(
-                      alignment: Alignment.centerLeft,
-                      child: Text(
-                        vnd(product.price),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: priceStyle,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 1),
-                  SizedBox(
-                    height: subRowHeight,
-                    child: Align(
-                      alignment: Alignment.centerLeft,
-                      child: Text(
-                          discounted ? vnd(product.originalPrice) : ' ',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: subStyle.copyWith(
-                              color: const Color(0xff6b7280),
-                              decoration: TextDecoration.lineThrough)),
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  SizedBox(
-                    height: subRowHeight,
-                    child: product.stock > 0
-                        ? const Row(children: [
-                            Icon(Icons.check_circle_rounded,
-                                size: 13.5, color: Color(0xff249e6b)),
-                            SizedBox(width: 4),
-                            Flexible(
-                              child: Text('Còn hàng',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                      fontSize: 11.5,
-                                      height: 1.25,
-                                      fontWeight: FontWeight.w500,
-                                      color: Color(0xff249e6b))),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.baseline,
+                      textBaseline: TextBaseline.alphabetic,
+                      children: [
+                        Flexible(
+                          child: Text(
+                            vnd(product.price),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: priceStyle,
+                          ),
+                        ),
+                        if (discounted) ...[
+                          const SizedBox(width: 6),
+                          Flexible(
+                            child: Text(
+                              vnd(product.originalPrice),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: subStyle.copyWith(
+                                color: KonniColors.inkMuted,
+                                decoration: TextDecoration.lineThrough,
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
+                              ),
                             ),
-                          ])
-                        : const SizedBox.shrink(),
-                  ),
-                  const Spacer(),
-                  const SizedBox(height: 7),
-                  if (product.stock <= 0 && (shop.cart[product.id] ?? 0) == 0)
-                    Container(
-                        height: 44,
-                        decoration: BoxDecoration(
-                          color: const Color(0xfff3f4f6),
-                          borderRadius: BorderRadius.circular(99),
-                        ),
-                        child: const Center(
-                            child: Text('Hết hàng',
-                                style: TextStyle(
-                                    fontSize: 12.5,
-                                    color: inkMuted,
-                                    fontWeight: FontWeight.w600))))
-                  else
-                    QuantityControl(shop: shop, product: product),
-                ]),
-          )),
-        ]),
-      ),
-    );
-  }
-}
-
-class _QuickAddFab extends StatefulWidget {
-  const _QuickAddFab({
-    required this.quantity,
-    required this.label,
-    required this.onTap,
-  });
-
-  final int quantity;
-  final String label;
-  final VoidCallback onTap;
-
-  @override
-  State<_QuickAddFab> createState() => _QuickAddFabState();
-}
-
-class _QuickAddFabState extends State<_QuickAddFab> {
-  bool _pressed = false;
-
-  @override
-  Widget build(BuildContext context) {
-    final hasQty = widget.quantity > 0;
-    return Semantics(
-      button: true,
-      label: widget.label,
-      child: GestureDetector(
-        onTapDown: (_) => setState(() => _pressed = true),
-        onTapCancel: () => setState(() => _pressed = false),
-        onTapUp: (_) {
-          setState(() => _pressed = false);
-          widget.onTap();
-        },
-        behavior: HitTestBehavior.opaque,
-        child: SizedBox(
-          width: 40,
-          height: 40,
-          child: Center(
-            child: AnimatedScale(
-              scale: _pressed ? 0.88 : 1.0,
-              duration: KonniMotion.fast,
-              curve: KonniMotion.curve,
-              child: Container(
-                width: 32,
-                height: 32,
-                decoration: BoxDecoration(
-                  color: hasQty ? KonniColors.ink : KonniColors.brand,
-                  shape: BoxShape.circle,
-                  boxShadow: const [
-                    BoxShadow(
-                      color: Color(0x26111827),
-                      blurRadius: 6,
-                      offset: Offset(0, 2),
+                          ),
+                        ],
+                      ],
                     ),
-                  ],
-                ),
-                alignment: Alignment.center,
-                child: hasQty
-                    ? Text(
-                        '${widget.quantity}',
-                        style: const TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                          color: Colors.white,
-                          fontFeatures: [FontFeature.tabularFigures()],
-                        ),
-                      )
-                    : const Icon(
-                        Icons.add_rounded,
-                        size: 19,
-                        color: Colors.white,
-                      ),
+                  ),
+                ],
               ),
             ),
-          ),
+          ],
         ),
       ),
     );
