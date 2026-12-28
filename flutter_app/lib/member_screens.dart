@@ -3467,239 +3467,1968 @@ class _LoyaltyPageState extends State<LoyaltyPage> {
   }
 }
 
-class PromotionsPage extends StatelessWidget {
+enum _PromoFilter {
+  all('Tất cả'),
+  freeship('Freeship'),
+  discount('Giảm tiền'),
+  applied('Đang áp dụng');
+
+  const _PromoFilter(this.label);
+  final String label;
+}
+
+class _PromoMeta {
+  const _PromoMeta({
+    required this.raw,
+    required this.code,
+    required this.title,
+    required this.description,
+    required this.isFreeship,
+    required this.isPercent,
+    required this.percent,
+    required this.fixedAmount,
+    required this.minimum,
+    required this.maximum,
+    required this.benefitHeadline,
+    required this.benefitSublabel,
+    required this.expiresAt,
+    required this.maxUses,
+    required this.usedCount,
+    required this.excludeDiscountedItems,
+    required this.notStackableWithPoints,
+    required this.hasScopeRestriction,
+  });
+
+  final Json raw;
+  final String code;
+  final String title;
+  final String description;
+  final bool isFreeship;
+  final bool isPercent;
+  final int percent;
+  final int fixedAmount;
+  final int minimum;
+  final int maximum;
+  final String benefitHeadline;
+  final String benefitSublabel;
+  final DateTime? expiresAt;
+  final int? maxUses;
+  final int usedCount;
+  final bool excludeDiscountedItems;
+  final bool notStackableWithPoints;
+  final bool hasScopeRestriction;
+
+  bool get isExpired =>
+      expiresAt != null && expiresAt!.isBefore(DateTime.now());
+
+  bool get isExhausted => maxUses != null && usedCount >= maxUses!;
+
+  bool get isUnavailable => isExpired || isExhausted;
+
+  int? get remainingUses {
+    if (maxUses == null) return null;
+    final left = maxUses! - usedCount;
+    return left < 0 ? 0 : left;
+  }
+
+  static String _compactAmount(int value) {
+    if (value >= 1000000) {
+      final millions = value / 1000000;
+      final label = millions == millions.roundToDouble()
+          ? millions.round().toString()
+          : millions.toStringAsFixed(1).replaceAll('.', ',');
+      return '${label}TR';
+    }
+    if (value >= 1000) {
+      final thousands = value / 1000;
+      final label = thousands == thousands.roundToDouble()
+          ? thousands.round().toString()
+          : thousands.toStringAsFixed(1).replaceAll('.', ',');
+      return '${label}K';
+    }
+    return '${value}đ';
+  }
+
+  static String _formatDay(DateTime date) {
+    final d = date.day.toString().padLeft(2, '0');
+    final m = date.month.toString().padLeft(2, '0');
+    return '$d/$m/${date.year}';
+  }
+
+  String? expiryLabel(DateTime now) {
+    final exp = expiresAt;
+    if (exp == null) return null;
+    final diff = exp.difference(now);
+    if (diff.isNegative) {
+      return 'Đã hết hạn (${_formatDay(exp)})';
+    }
+    if (diff.inHours < 24) {
+      if (diff.inHours >= 1) {
+        return 'Sắp hết hạn · Còn ${diff.inHours} giờ';
+      }
+      final mins = diff.inMinutes < 1 ? 1 : diff.inMinutes;
+      return 'Sắp hết hạn · Còn $mins phút';
+    }
+    if (diff.inHours <= 72) {
+      final days = (diff.inMinutes / (24 * 60)).ceil();
+      return 'Còn $days ngày · HSD ${_formatDay(exp)}';
+    }
+    return 'HSD: ${_formatDay(exp)}';
+  }
+
+  bool get isExpiringSoon {
+    final exp = expiresAt;
+    if (exp == null) return false;
+    final diff = exp.difference(DateTime.now());
+    return !diff.isNegative && diff.inHours <= 72;
+  }
+
+  static bool _hasNonEmptyList(Object? value) =>
+      value is List && value.any((e) => str(e).trim().isNotEmpty);
+
+  factory _PromoMeta.fromJson(Json promo) {
+    final code = str(promo['code']).trim().toUpperCase();
+    final rawTitle = str(promo['title']).trim();
+    final rawName = str(promo['name']).trim();
+    final title = rawTitle.isNotEmpty
+        ? rawTitle
+        : (rawName.isNotEmpty ? rawName : 'Ưu đãi Konni Mart');
+    final description = str(promo['description']).trim();
+
+    final type = str(promo['type'] ?? promo['promo_type']).trim().toLowerCase();
+    final titleLower = title.toLowerCase();
+
+    final isExplicitPercent = type == 'percent' || type == 'percentage';
+    final isExplicitFixed = type == 'fixed' || type == 'fixed_amount';
+    final isExplicitFreeship = type == 'freeship' || type == 'free_shipping';
+    final isFreeship = isExplicitFreeship ||
+        (!isExplicitPercent &&
+            !isExplicitFixed &&
+            (titleLower.contains('freeship') ||
+                titleLower.contains('miễn phí giao') ||
+                titleLower.contains('miễn phí vận chuyển')));
+
+    final percentPrimary = integer(promo['percent']);
+    final percentAlt = integer(promo['percent_off']);
+    final percent = percentPrimary > 0
+        ? percentPrimary
+        : (percentAlt > 0
+            ? percentAlt
+            : (isExplicitPercent
+                ? integer(promo['value'] ??
+                    promo['discount_value'] ??
+                    promo['amount'] ??
+                    promo['discount'])
+                : 0));
+
+    final fixedPrimary = integer(promo['fixedAmount']);
+    final fixedAlt = integer(promo['fixed_amount_vnd']);
+    final fixedAmount = fixedPrimary > 0
+        ? fixedPrimary
+        : (fixedAlt > 0
+            ? fixedAlt
+            : (isExplicitFixed
+                ? integer(promo['value'] ??
+                    promo['discount_value'] ??
+                    promo['amount'] ??
+                    promo['discount'])
+                : 0));
+
+    final minPrimary = integer(promo['minimum']);
+    final minAlt = integer(promo['min_subtotal_vnd']);
+    final minimum = minPrimary > 0
+        ? minPrimary
+        : (minAlt > 0 ? minAlt : integer(promo['minOrder']));
+    final maxPrimary = integer(promo['maximum']);
+    final maximum =
+        maxPrimary > 0 ? maxPrimary : integer(promo['max_discount_vnd']);
+
+    final excludeDiscountedItems = promo['excludeDiscountedItems'] == true ||
+        promo['exclude_discounted_items'] == true;
+    final stackableWithPoints =
+        promo['stackableWithPoints'] ?? promo['stackable_with_points'];
+    final notStackableWithPoints = stackableWithPoints == false;
+    final hasScopeRestriction = _hasNonEmptyList(
+          promo['applicableCategoryIds'] ?? promo['applicable_category_ids'],
+        ) ||
+        _hasNonEmptyList(
+          promo['applicableProductIds'] ?? promo['applicable_product_ids'],
+        );
+
+    final rawExpiry = str(promo['expiresAt'] ?? promo['expires_at']).trim();
+    final expiresAt =
+        rawExpiry.isNotEmpty ? DateTime.tryParse(rawExpiry)?.toLocal() : null;
+
+    final rawMaxUses = promo['maxTotalUses'] ?? promo['max_total_uses'];
+    final maxUses = rawMaxUses == null
+        ? null
+        : (rawMaxUses is num
+            ? rawMaxUses.toInt()
+            : int.tryParse(str(rawMaxUses)));
+    final usedCount = integer(promo['usedCount'] ?? promo['used_count']);
+
+    String headline;
+    String sublabel;
+    if (isFreeship) {
+      headline = 'FREESHIP';
+      sublabel = maximum > 0 ? 'Tối đa ${_compactAmount(maximum)}' : 'Miễn phí ship';
+    } else if (isExplicitPercent && percent > 0) {
+      headline = '-$percent%';
+      sublabel = 'GIẢM GIÁ';
+    } else if (fixedAmount > 0) {
+      headline = '-${_compactAmount(fixedAmount)}';
+      sublabel = 'GIẢM TIỀN';
+    } else {
+      // Fallback for legacy payloads omitting structured type/amount fields
+      final pctMatch = RegExp(r'(\d{1,3})\s*%').firstMatch(title);
+      final vndFullMatch =
+          RegExp(r'(\d{1,3}(?:[.,]\d{3})+)\s*(?:đ|₫|vnd)', caseSensitive: false)
+              .firstMatch(title);
+      final shortMatch =
+          RegExp(r'(\d+(?:[.,]\d+)?)\s*(k|tr)\b', caseSensitive: false)
+              .firstMatch(title);
+      if (pctMatch != null) {
+        headline = '-${pctMatch.group(1)}%';
+        sublabel = 'GIẢM GIÁ';
+      } else if (vndFullMatch != null) {
+        final digits = vndFullMatch.group(1)!.replaceAll(RegExp(r'[.,]'), '');
+        final parsed = int.tryParse(digits) ?? 0;
+        headline = parsed > 0 ? '-${_compactAmount(parsed)}' : 'ƯU ĐÃI';
+        sublabel = parsed > 0 ? 'GIẢM TIỀN' : 'KONNI';
+      } else if (shortMatch != null) {
+        final numText = shortMatch.group(1)!.replaceAll('.', ',');
+        final unit = shortMatch.group(2)!.toUpperCase();
+        headline = '-$numText$unit';
+        sublabel = 'GIẢM TIỀN';
+      } else {
+        headline = 'ƯU ĐÃI';
+        sublabel = 'KONNI';
+      }
+    }
+
+    return _PromoMeta(
+      raw: promo,
+      code: code,
+      title: title,
+      description: description,
+      isFreeship: isFreeship,
+      isPercent: isExplicitPercent && percent > 0,
+      percent: percent,
+      fixedAmount: fixedAmount,
+      minimum: minimum,
+      maximum: maximum,
+      benefitHeadline: headline,
+      benefitSublabel: sublabel,
+      expiresAt: expiresAt,
+      maxUses: maxUses,
+      usedCount: usedCount,
+      excludeDiscountedItems: excludeDiscountedItems,
+      notStackableWithPoints: notStackableWithPoints,
+      hasScopeRestriction: hasScopeRestriction,
+    );
+  }
+}
+
+class PromotionsPage extends StatefulWidget {
   const PromotionsPage({super.key, required this.shop});
   final Shop shop;
 
   @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: Colors.white,
-      appBar: AppBar(
-        title: const Text('Ưu đãi & Mã giảm giá',
-            style: TextStyle(fontSize: 16.5, fontWeight: FontWeight.w700)),
-        backgroundColor: Colors.white,
-        surfaceTintColor: Colors.transparent,
-        bottom: const PreferredSize(
-          preferredSize: Size.fromHeight(1),
-          child: Divider(height: 1, color: _hairline),
+  State<PromotionsPage> createState() => _PromotionsPageState();
+}
+
+class _PromotionsPageState extends State<PromotionsPage> {
+  _PromoFilter _filter = _PromoFilter.all;
+
+  Shop get shop => widget.shop;
+
+  bool _isApplied(String code) =>
+      code.isNotEmpty &&
+      shop.coupon.trim().toUpperCase() == code.toUpperCase();
+
+  Future<void> _copyCode(String code) async {
+    HapticFeedback.lightImpact();
+    var copied = true;
+    try {
+      await Clipboard.setData(ClipboardData(text: code));
+    } catch (_) {
+      copied = false;
+    }
+    if (!mounted) return;
+    showAppToast(
+      context,
+      message: copied
+          ? 'Đã sao chép mã $code'
+          : 'Không thể sao chép tự động mã $code',
+      icon: copied ? Icons.content_copy_rounded : Icons.error_outline_rounded,
+      iconColor: copied ? KonniColors.success : KonniColors.danger,
+    );
+  }
+
+  Future<void> _applyCode(_PromoMeta meta) async {
+    if (shop.checkoutLocked || meta.isUnavailable || meta.code.isEmpty) return;
+    final code = meta.code;
+    final prev = shop.coupon.trim().toUpperCase();
+    if (prev == code.toUpperCase()) return;
+    HapticFeedback.lightImpact();
+    final saved = await shop.setCoupon(code);
+    if (!mounted) return;
+    showAppToast(
+      context,
+      message: saved
+          ? 'Đã áp dụng mã $code'
+          : 'Đã chọn $code nhưng chưa lưu được trên máy',
+      icon: saved
+          ? Icons.confirmation_number_outlined
+          : Icons.error_outline_rounded,
+      iconColor: saved ? KonniColors.success : KonniColors.danger,
+      actionLabel: saved ? 'Hoàn tác' : null,
+      onAction: saved
+          ? () {
+              if (shop.checkoutLocked) return;
+              shop.setCoupon(prev);
+            }
+          : null,
+    );
+  }
+
+  Future<void> _removeCode(String code) async {
+    if (shop.checkoutLocked) return;
+    final prev = shop.coupon.trim().toUpperCase();
+    if (prev.isEmpty) return;
+    HapticFeedback.lightImpact();
+    final saved = await shop.setCoupon('');
+    if (!mounted) return;
+    showAppToast(
+      context,
+      message: saved
+          ? 'Đã bỏ áp dụng mã $code'
+          : 'Chưa lưu được thay đổi bỏ mã $code',
+      icon: saved
+          ? Icons.remove_circle_outline_rounded
+          : Icons.error_outline_rounded,
+      iconColor: saved ? KonniColors.inkSubtle : KonniColors.danger,
+      actionLabel: saved ? 'Hoàn tác' : null,
+      onAction: saved
+          ? () {
+              if (shop.checkoutLocked) return;
+              shop.setCoupon(prev);
+            }
+          : null,
+    );
+  }
+
+  Widget _buildFilterPill({
+    required _PromoFilter value,
+    required int count,
+  }) {
+    final selected = _filter == value;
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: '${value.label}, $count mã',
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          key: Key('promotions-filter-${value.name}'),
+          borderRadius: BorderRadius.circular(999),
+          onTap: () {
+            if (_filter == value) return;
+            HapticFeedback.selectionClick();
+            setState(() => _filter = value);
+          },
+          child: AnimatedContainer(
+            duration: reduceMotion ? Duration.zero : KonniMotion.fast,
+            curve: KonniMotion.curve,
+            constraints: const BoxConstraints(minHeight: 44),
+            padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 10),
+            decoration: BoxDecoration(
+              color: selected ? KonniColors.brand : KonniColors.surfaceMuted,
+              borderRadius: BorderRadius.circular(999),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  value.label,
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w600,
+                    color: selected ? Colors.white : KonniColors.ink,
+                    height: 1.2,
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Text(
+                  '$count',
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                    color: selected
+                        ? Colors.white.withValues(alpha: 0.9)
+                        : KonniColors.inkMuted,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                    height: 1.2,
+                  ),
+                ),
+              ],
+            ),
+          ),
         ),
       ),
-      body: ListenableBuilder(
-        listenable: shop,
-        builder: (context, _) {
-          final promos = shop.catalog?.promotions ?? const <Json>[];
-          if (promos.isEmpty) {
-            return Center(
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
+    );
+  }
+
+  Widget _buildSummaryHeader(int totalCount, String activeCoupon) {
+    final summary = Wrap(
+      spacing: 8,
+      runSpacing: 6,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        Text.rich(
+          TextSpan(
+            children: [
+              TextSpan(
+                text: '$totalCount',
+                style: const TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w700,
+                  color: KonniColors.ink,
+                  fontFeatures: [FontFeature.tabularFigures()],
+                ),
+              ),
+              const TextSpan(
+                text: ' mã ưu đãi hiện có',
+                style: TextStyle(
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w500,
+                  color: KonniColors.inkMuted,
+                ),
+              ),
+            ],
+          ),
+        ),
+        if (activeCoupon.isNotEmpty)
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+            decoration: BoxDecoration(
+              color: KonniColors.successSoft,
+              borderRadius: BorderRadius.circular(999),
+            ),
+            child: Text(
+              'Đang dùng: $activeCoupon',
+              style: const TextStyle(
+                fontSize: 11.5,
+                fontWeight: FontWeight.w600,
+                color: KonniColors.success,
+                height: 1.2,
+              ),
+            ),
+          ),
+      ],
+    );
+
+    if (activeCoupon.isEmpty) {
+      return summary;
+    }
+
+    Widget buildClearBtn({required bool stacked}) => TextButton.icon(
+          key: const Key('promotions-clear-coupon'),
+          onPressed:
+              shop.checkoutLocked ? null : () => _removeCode(activeCoupon),
+          style: TextButton.styleFrom(
+            foregroundColor: KonniColors.inkMuted,
+            minimumSize: const Size(48, 44),
+            visualDensity: VisualDensity.standard,
+            alignment: stacked ? Alignment.centerLeft : Alignment.center,
+            padding: stacked
+                ? const EdgeInsets.only(right: 12, top: 6, bottom: 6)
+                : const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+            shape: const StadiumBorder(),
+            textStyle: const TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          icon: Icon(
+            Icons.close_rounded,
+            size: MediaQuery.textScalerOf(context).scale(16).clamp(16.0, 24.0),
+          ),
+          label: const Text('Bỏ mã'),
+        );
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final stackHeader =
+            MediaQuery.textScalerOf(context).scale(14) > 20 ||
+                constraints.maxWidth < 300;
+        if (stackHeader) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              summary,
+              const SizedBox(height: 2),
+              buildClearBtn(stacked: true),
+            ],
+          );
+        }
+        return Row(
+          children: [
+            Expanded(child: summary),
+            const SizedBox(width: 8),
+            buildClearBtn(stacked: false),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _buildErrorBanner() => Padding(
+        padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+        child: Container(
+          key: const Key('promotions-error-banner'),
+          padding: const EdgeInsets.fromLTRB(14, 10, 8, 10),
+          decoration: BoxDecoration(
+            color: KonniColors.brandSoft,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: KonniColors.brandBorder),
+          ),
+          child: Row(
+            children: [
+              const Icon(
+                Icons.cloud_off_rounded,
+                size: 18,
+                color: KonniColors.brand,
+              ),
+              const SizedBox(width: 10),
+              const Expanded(
+                child: Text(
+                  'Chưa cập nhật được ưu đãi mới. Đang hiển thị dữ liệu lần trước.',
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    color: KonniColors.ink,
+                    height: 1.35,
+                  ),
+                ),
+              ),
+              TextButton(
+                key: const Key('promotions-banner-retry'),
+                onPressed: shop.loading ? null : shop.refresh,
+                style: TextButton.styleFrom(
+                  foregroundColor: KonniColors.brand,
+                  minimumSize: const Size(48, 44),
+                  visualDensity: VisualDensity.standard,
+                  shape: const StadiumBorder(),
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                  textStyle: const TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                child: const Text('Thử lại'),
+              ),
+            ],
+          ),
+        ),
+      );
+
+  Widget _buildLockedNotice() => Padding(
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+        child: Container(
+          key: const Key('promotions-locked-banner'),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          decoration: BoxDecoration(
+            color: KonniColors.surfaceStage,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: KonniColors.border),
+          ),
+          child: const Row(
+            children: [
+              Icon(
+                Icons.lock_outline_rounded,
+                size: 17,
+                color: KonniColors.inkMuted,
+              ),
+              SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  'Đơn hàng đang được xử lý. Tạm khóa thay đổi mã ưu đãi.',
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    color: KonniColors.inkSecondary,
+                    height: 1.35,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+
+  Widget _buildLoadError() => KonniStaggerIn(
+        index: 0,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(24, 48, 24, 36),
+          child: Column(
+            children: [
+              Container(
+                width: 80,
+                height: 80,
+                decoration: const BoxDecoration(
+                  color: KonniColors.surfaceStage,
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(
+                  Icons.wifi_off_rounded,
+                  size: 32,
+                  color: KonniColors.inkMuted,
+                ),
+              ),
+              const SizedBox(height: 18),
+              const Text(
+                'Chưa tải được danh sách ưu đãi',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: -0.25,
+                  color: KonniColors.ink,
+                  height: 1.3,
+                ),
+              ),
+              const SizedBox(height: 8),
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 300),
+                child: const Text(
+                  'Vui lòng kiểm tra kết nối mạng và thử tải lại các mã giảm giá mới nhất.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    color: KonniColors.inkMuted,
+                    height: 1.45,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 20),
+              KonniSpringTap(
+                child: FilledButton(
+                  key: const Key('promotions-retry-load'),
+                  onPressed: shop.loading ? null : shop.refresh,
+                  style: FilledButton.styleFrom(
+                    backgroundColor: KonniColors.brand,
+                    foregroundColor: Colors.white,
+                    minimumSize: const Size(168, 48),
+                    visualDensity: VisualDensity.standard,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 24,
+                      vertical: 12,
+                    ),
+                    shape: const StadiumBorder(),
+                    textStyle: const TextStyle(
+                      fontSize: 14.5,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  child: const Text('Thử lại'),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+
+  Widget _buildEmptyHero({required String activeCoupon}) => KonniStaggerIn(
+        index: 0,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(24, 48, 24, 36),
+          child: Column(
+            children: [
+              SizedBox(
+                width: 96,
+                height: 96,
+                child: Stack(
+                  alignment: Alignment.center,
                   children: [
                     Container(
-                      width: 60,
-                      height: 60,
+                      width: 92,
+                      height: 92,
                       decoration: const BoxDecoration(
-                        color: Color(0xfffef3f2),
+                        color: KonniColors.brandSoft,
                         shape: BoxShape.circle,
+                      ),
+                    ),
+                    Container(
+                      width: 62,
+                      height: 62,
+                      decoration: BoxDecoration(
+                        color: KonniColors.canvas,
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: KonniColors.brandBorder,
+                          width: 1.5,
+                        ),
                       ),
                       child: const Icon(
                         Icons.confirmation_number_outlined,
                         size: 28,
-                        color: brand,
+                        color: KonniColors.brand,
                       ),
                     ),
-                    const SizedBox(height: 14),
-                    const Text(
-                      'Hiện chưa có mã giảm giá nào',
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w800,
-                        color: _charcoal,
+                    Positioned(
+                      right: 10,
+                      top: 12,
+                      child: Container(
+                        width: 24,
+                        height: 24,
+                        decoration: BoxDecoration(
+                          color: KonniColors.canvas,
+                          shape: BoxShape.circle,
+                          border: Border.all(color: KonniColors.brandBorder),
+                        ),
+                        child: const Icon(
+                          Icons.auto_awesome_rounded,
+                          size: 13,
+                          color: KonniColors.brand,
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 6),
-                    const Text(
-                      'Các mã ưu đãi mới của Konni Mart sẽ hiển thị tại đây.',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(fontSize: 13, color: _subText),
                     ),
                   ],
                 ),
               ),
-            );
-          }
-          return ListView.builder(
-            padding: const EdgeInsets.fromLTRB(16, 14, 16, 28),
-            itemCount: promos.length,
-            itemBuilder: (context, index) {
-              final promo = promos[index];
-              final code = str(promo['code']);
-              final name = str(promo['name']).isEmpty
-                  ? 'Ưu đãi Konni Mart'
-                  : str(promo['name']);
-              final desc = str(promo['description']);
-              final applied = code.isNotEmpty &&
-                  shop.coupon.toUpperCase() == code.toUpperCase();
-              return Container(
-                margin: const EdgeInsets.only(bottom: 12),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(
-                    color: applied ? brand : const Color(0xffe5e7eb),
-                    width: applied ? 1.3 : 1,
-                  ),
-                  boxShadow: const [
-                    BoxShadow(
-                      color: Color(0x0ad92d20),
-                      blurRadius: 12,
-                      offset: Offset(0, 4),
-                    ),
-                  ],
+              const SizedBox(height: 18),
+              const Text(
+                'Hiện chưa có mã giảm giá nào',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: -0.25,
+                  color: KonniColors.ink,
+                  height: 1.3,
                 ),
-                clipBehavior: Clip.antiAlias,
-                child: IntrinsicHeight(
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Container(
-                        width: 82,
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 8, vertical: 14),
-                        decoration: const BoxDecoration(
-                          gradient: LinearGradient(
-                            colors: [KonniColors.brand, KonniColors.brandPressed],
-                            begin: Alignment.topLeft,
-                            end: Alignment.bottomRight,
+              ),
+              const SizedBox(height: 8),
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 300),
+                child: const Text(
+                  'Các mã ưu đãi mới của Konni Mart sẽ hiển thị tại đây. Kéo xuống để kiểm tra lại bất cứ lúc nào.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    color: KonniColors.inkMuted,
+                    height: 1.45,
+                  ),
+                ),
+              ),
+              if (activeCoupon.isNotEmpty) ...[
+                const SizedBox(height: 14),
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: KonniColors.successSoft,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Text(
+                    'Đang áp dụng mã riêng: $activeCoupon',
+                    style: const TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                      color: KonniColors.success,
+                    ),
+                  ),
+                ),
+              ],
+              const SizedBox(height: 22),
+              KonniSpringTap(
+                child: FilledButton(
+                  key: const Key('promotions-continue-shopping'),
+                  onPressed: () => Navigator.maybePop(context),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: KonniColors.brand,
+                    foregroundColor: Colors.white,
+                    minimumSize: const Size(196, 48),
+                    visualDensity: VisualDensity.standard,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 26,
+                      vertical: 12,
+                    ),
+                    shape: const StadiumBorder(),
+                    textStyle: const TextStyle(
+                      fontSize: 14.5,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  child: const Text('Tiếp tục mua sắm'),
+                ),
+              ),
+              const SizedBox(height: 8),
+              TextButton.icon(
+                key: const Key('promotions-refresh-empty'),
+                onPressed: shop.loading ? null : shop.refresh,
+                style: TextButton.styleFrom(
+                  foregroundColor: KonniColors.inkMuted,
+                  minimumSize: const Size(48, 44),
+                  visualDensity: VisualDensity.standard,
+                  shape: const StadiumBorder(),
+                ),
+                icon: const Icon(Icons.refresh_rounded, size: 18),
+                label: const Text(
+                  'Tải lại ưu đãi',
+                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+
+  Widget _buildEmptyFilter(int totalCount, String activeCoupon) {
+    final (IconData icon, String heading, String body) = switch (_filter) {
+      _PromoFilter.freeship => (
+          Icons.local_shipping_outlined,
+          'Chưa có mã miễn phí giao hàng',
+          'Khi Konni Mart phát hành mã freeship mới, bạn sẽ thấy ngay tại đây.',
+        ),
+      _PromoFilter.discount => (
+          Icons.local_offer_outlined,
+          'Chưa có mã giảm tiền',
+          'Hiện chưa có mã giảm theo phần trăm hoặc số tiền cố định nào.',
+        ),
+      _PromoFilter.applied => activeCoupon.isNotEmpty
+          ? (
+              Icons.confirmation_number_outlined,
+              'Mã $activeCoupon đang dùng riêng',
+              'Mã này không nằm trong danh sách ưu đãi công khai hiện tại.',
+            )
+          : (
+              Icons.confirmation_number_outlined,
+              'Chưa áp dụng mã nào',
+              'Chọn một mã ưu đãi phù hợp để tự động áp dụng khi thanh toán.',
+            ),
+      _PromoFilter.all => (
+          Icons.confirmation_number_outlined,
+          'Không tìm thấy mã ưu đãi',
+          'Thử xem lại toàn bộ danh sách ưu đãi hiện có.',
+        ),
+    };
+
+    return KonniStaggerIn(
+      key: ValueKey('promo-empty-filter-${_filter.name}'),
+      index: 0,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(24, 36, 24, 28),
+        child: Column(
+          children: [
+            Container(
+              width: 64,
+              height: 64,
+              decoration: const BoxDecoration(
+                color: KonniColors.surfaceStage,
+                shape: BoxShape.circle,
+              ),
+              child: Icon(icon, size: 28, color: KonniColors.inkMuted),
+            ),
+            const SizedBox(height: 14),
+            Text(
+              heading,
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.w700,
+                color: KonniColors.ink,
+                height: 1.3,
+              ),
+            ),
+            const SizedBox(height: 6),
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 300),
+              child: Text(
+                body,
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  fontSize: 13.5,
+                  color: KonniColors.inkMuted,
+                  height: 1.45,
+                ),
+              ),
+            ),
+            const SizedBox(height: 18),
+            Wrap(
+              spacing: 10,
+              runSpacing: 10,
+              alignment: WrapAlignment.center,
+              children: [
+                if (_filter == _PromoFilter.applied && activeCoupon.isNotEmpty)
+                  OutlinedButton(
+                    key: const Key('promotions-empty-filter-remove'),
+                    onPressed: shop.checkoutLocked
+                        ? null
+                        : () => _removeCode(activeCoupon),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: KonniColors.brand,
+                      side: const BorderSide(color: KonniColors.brandBorder),
+                      minimumSize: const Size(124, 46),
+                      visualDensity: VisualDensity.standard,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 18,
+                        vertical: 10,
+                      ),
+                      shape: const StadiumBorder(),
+                      textStyle: const TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    child: const Text('Bỏ áp dụng'),
+                  ),
+                OutlinedButton(
+                  key: const Key('promotions-reset-filter'),
+                  onPressed: () => setState(() => _filter = _PromoFilter.all),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: KonniColors.ink,
+                    side: const BorderSide(color: KonniColors.borderStrong),
+                    minimumSize: const Size(152, 46),
+                    visualDensity: VisualDensity.standard,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 20,
+                      vertical: 10,
+                    ),
+                    shape: const StadiumBorder(),
+                    textStyle: const TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  child: Text('Xem tất cả ($totalCount)'),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: KonniColors.canvas,
+      appBar: AppBar(
+        backgroundColor: KonniColors.canvas,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        scrolledUnderElevation: 0,
+        titleSpacing: ModalRoute.of(context)?.canPop == true ? 4 : 16,
+        title: const Text(
+          'Ưu đãi & Mã giảm giá',
+          style: TextStyle(
+            fontSize: 18,
+            fontWeight: FontWeight.w700,
+            letterSpacing: -0.25,
+            color: KonniColors.ink,
+          ),
+        ),
+      ),
+      body: SafeArea(
+        top: false,
+        child: ListenableBuilder(
+          listenable: shop,
+          builder: (context, _) {
+            if (shop.loading && shop.catalog == null) {
+              return const _PromotionsSkeleton();
+            }
+
+            final promos = [
+              for (final raw in shop.catalog?.promotions ?? const <Json>[])
+                _PromoMeta.fromJson(raw),
+            ];
+            final activeCoupon = shop.coupon.trim().toUpperCase();
+            final freeshipPromos = promos.where((p) => p.isFreeship).toList();
+            final discountPromos = promos.where((p) => !p.isFreeship).toList();
+            final appliedPromos =
+                promos.where((p) => _isApplied(p.code)).toList();
+            final filtered = switch (_filter) {
+              _PromoFilter.all => promos,
+              _PromoFilter.freeship => freeshipPromos,
+              _PromoFilter.discount => discountPromos,
+              _PromoFilter.applied => appliedPromos,
+            };
+
+            final cartSubtotal = shop.subtotal;
+
+            return RefreshIndicator(
+              color: KonniColors.brand,
+              onRefresh: shop.refresh,
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 720),
+                  child: CustomScrollView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    slivers: [
+                      if (shop.catalog == null && shop.error != null)
+                        SliverToBoxAdapter(child: _buildLoadError())
+                      else ...[
+                        if (shop.error != null)
+                          SliverToBoxAdapter(child: _buildErrorBanner()),
+                        if (shop.checkoutLocked)
+                          SliverToBoxAdapter(child: _buildLockedNotice()),
+                        if (promos.isEmpty)
+                          SliverToBoxAdapter(
+                            child: _buildEmptyHero(activeCoupon: activeCoupon),
+                          )
+                        else ...[
+                          SliverToBoxAdapter(
+                            child: KonniStaggerIn(
+                              index: 0,
+                              child: Padding(
+                                padding:
+                                    const EdgeInsets.fromLTRB(16, 6, 12, 10),
+                                child: _buildSummaryHeader(
+                                  promos.length,
+                                  activeCoupon,
+                                ),
+                              ),
+                            ),
                           ),
+                          SliverToBoxAdapter(
+                            child: KonniStaggerIn(
+                              index: 1,
+                              child: SingleChildScrollView(
+                                scrollDirection: Axis.horizontal,
+                                padding:
+                                    const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                                child: Row(
+                                  children: [
+                                    _buildFilterPill(
+                                      value: _PromoFilter.all,
+                                      count: promos.length,
+                                    ),
+                                    const SizedBox(width: 8),
+                                    _buildFilterPill(
+                                      value: _PromoFilter.freeship,
+                                      count: freeshipPromos.length,
+                                    ),
+                                    const SizedBox(width: 8),
+                                    _buildFilterPill(
+                                      value: _PromoFilter.discount,
+                                      count: discountPromos.length,
+                                    ),
+                                    const SizedBox(width: 8),
+                                    _buildFilterPill(
+                                      value: _PromoFilter.applied,
+                                      count: appliedPromos.length,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                          if (filtered.isEmpty)
+                            SliverToBoxAdapter(
+                              child: _buildEmptyFilter(
+                                promos.length,
+                                activeCoupon,
+                              ),
+                            )
+                          else
+                            SliverPadding(
+                              padding:
+                                  const EdgeInsets.fromLTRB(16, 0, 16, 32),
+                              sliver: SliverList.separated(
+                                itemCount: filtered.length,
+                                separatorBuilder: (_, __) =>
+                                    const SizedBox(height: 12),
+                                itemBuilder: (context, index) {
+                                  final meta = filtered[index];
+                                  final applied = _isApplied(meta.code);
+                                  final eligibility = cartSubtotal > 0
+                                      ? shop.evaluateVoucherEligibility(
+                                          meta.raw,
+                                          orderSubtotal: cartSubtotal,
+                                          quantities: shop.cart,
+                                        )
+                                      : null;
+                                  final estimatedSaving = (cartSubtotal > 0 &&
+                                          !meta.isFreeship &&
+                                          eligibility?.eligible == true)
+                                      ? shop.estimateVoucherDiscount(
+                                          meta.raw,
+                                          cartSubtotal,
+                                          quantities: shop.cart,
+                                        )
+                                      : 0;
+                                  return KonniStaggerIn(
+                                    key: ValueKey(
+                                      'promo-item-${meta.code.isEmpty ? index : meta.code}',
+                                    ),
+                                    index: index + 2,
+                                    child: _VoucherTicketCardV2(
+                                      meta: meta,
+                                      applied: applied,
+                                      checkoutLocked: shop.checkoutLocked,
+                                      eligibility: eligibility,
+                                      estimatedSaving: estimatedSaving,
+                                      onCopy: (meta.code.isNotEmpty &&
+                                              !meta.isUnavailable)
+                                          ? () => _copyCode(meta.code)
+                                          : null,
+                                      onApply: (meta.code.isNotEmpty &&
+                                              !meta.isUnavailable)
+                                          ? () => _applyCode(meta)
+                                          : null,
+                                      onRemove: meta.code.isNotEmpty
+                                          ? () => _removeCode(meta.code)
+                                          : null,
+                                    ),
+                                  );
+                                },
+                              ),
+                            ),
+                        ],
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+}
+
+class _VoucherTicketCardV2 extends StatelessWidget {
+  const _VoucherTicketCardV2({
+    required this.meta,
+    required this.applied,
+    required this.checkoutLocked,
+    required this.eligibility,
+    required this.estimatedSaving,
+    required this.onCopy,
+    required this.onApply,
+    required this.onRemove,
+  });
+
+  final _PromoMeta meta;
+  final bool applied;
+  final bool checkoutLocked;
+  final VoucherEligibility? eligibility;
+  final int estimatedSaving;
+  final VoidCallback? onCopy;
+  final VoidCallback? onApply;
+  final VoidCallback? onRemove;
+
+  @override
+  Widget build(BuildContext context) {
+    final unavailable = meta.isUnavailable;
+    final accentColor = unavailable
+        ? KonniColors.inkSubtle
+        : (meta.isFreeship ? KonniColors.success : KonniColors.brand);
+    final accentDark = unavailable
+        ? KonniColors.inkMuted
+        : (meta.isFreeship
+            ? const Color(0xff116431)
+            : KonniColors.brandPressed);
+    final borderColor = unavailable
+        ? KonniColors.border
+        : (applied
+            ? (meta.isFreeship ? KonniColors.success : KonniColors.brand)
+            : KonniColors.border);
+    final bgColor =
+        unavailable ? KonniColors.surfaceSubtle : KonniColors.canvas;
+
+    final showMaxCap = meta.isPercent && meta.maximum > 0;
+    final conditionText = meta.minimum > 0
+        ? (showMaxCap
+            ? 'Đơn từ ${vnd(meta.minimum)} · Tối đa ${vnd(meta.maximum)}'
+            : 'Đơn tối thiểu ${vnd(meta.minimum)}')
+        : (showMaxCap
+            ? 'Áp dụng mọi đơn · Tối đa ${vnd(meta.maximum)}'
+            : 'Áp dụng cho mọi đơn hàng');
+
+    final ruleNotes = [
+      if (meta.excludeDiscountedItems) 'Không gồm hàng đang giảm giá',
+      if (meta.notStackableWithPoints) 'Không cộng dồn khi đổi điểm',
+      if (meta.hasScopeRestriction) 'Áp dụng cho sản phẩm/danh mục chọn lọc',
+    ];
+
+    final expiryText = meta.expiryLabel(DateTime.now());
+    final remaining = meta.remainingUses;
+    final usageText = meta.isExhausted
+        ? 'Đã hết lượt sử dụng'
+        : (remaining != null && remaining <= 10 ? 'Còn $remaining lượt' : null);
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final scaled14 = MediaQuery.textScalerOf(context).scale(14);
+        final narrow = constraints.maxWidth < 330 || scaled14 > 20;
+        final stubWidth = narrow ? 72.0 : 86.0;
+        const notchRadius = 7.0;
+        const cardRadius = 16.0;
+
+        return Semantics(
+          container: true,
+          label:
+              '${meta.title}, ${meta.benefitHeadline}${meta.code.isNotEmpty ? ', mã ${meta.code}' : ''}${applied ? ', đang áp dụng' : ''}',
+          child: CustomPaint(
+            key: Key('promo-card-${meta.code.isEmpty ? meta.title : meta.code}'),
+            painter: _NotchedTicketPainter(
+              stubWidth: stubWidth,
+              notchRadius: notchRadius,
+              borderRadius: cardRadius,
+              fillColor: bgColor,
+              borderColor: borderColor,
+              borderWidth: applied && !unavailable ? 1.4 : 1.0,
+              dividerColor: KonniColors.border,
+              showShadow: !unavailable,
+              paintForeground: false,
+            ),
+            foregroundPainter: _NotchedTicketPainter(
+              stubWidth: stubWidth,
+              notchRadius: notchRadius,
+              borderRadius: cardRadius,
+              fillColor: bgColor,
+              borderColor: applied && unavailable
+                  ? KonniColors.dangerBorder
+                  : borderColor,
+              borderWidth: applied ? 1.4 : 1.0,
+              dividerColor: Colors.white.withValues(alpha: unavailable ? 0.5 : 0.4),
+              showShadow: false,
+              paintForeground: true,
+            ),
+            child: ClipPath(
+              clipper: _NotchedTicketClipper(
+                stubWidth: stubWidth,
+                notchRadius: notchRadius,
+                borderRadius: cardRadius,
+              ),
+              child: IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    // Left benefit stub
+                    Container(
+                      width: stubWidth,
+                      padding: EdgeInsets.symmetric(
+                        horizontal: narrow ? 6 : 8,
+                        vertical: 14,
+                      ),
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          colors: [accentColor, accentDark],
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
                         ),
-                        child: const Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
+                      ),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          if (meta.isFreeship) ...[
+                            Icon(
+                              Icons.local_shipping_outlined,
+                              color: Colors.white,
+                              size: narrow ? 20 : 22,
+                            ),
+                            const SizedBox(height: 5),
+                          ] else if (meta.benefitHeadline == 'ƯU ĐÃI') ...[
                             Icon(
                               Icons.confirmation_number_outlined,
                               color: Colors.white,
-                              size: 24,
+                              size: narrow ? 20 : 22,
                             ),
-                            SizedBox(height: 6),
-                            Text(
-                              'KONNI\nVOUCHER',
+                            const SizedBox(height: 5),
+                          ],
+                          FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              meta.benefitHeadline,
+                              maxLines: 1,
                               textAlign: TextAlign.center,
                               style: TextStyle(
-                                fontSize: 10,
-                                height: 1.25,
+                                fontSize: meta.isFreeship
+                                    ? (narrow ? 12 : 13.5)
+                                    : (narrow ? 16 : 20),
                                 fontWeight: FontWeight.w800,
-                                letterSpacing: 0.6,
+                                letterSpacing: meta.isFreeship ? 0.3 : -0.4,
                                 color: Colors.white,
+                                height: 1.15,
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
                               ),
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              meta.benefitSublabel,
+                              maxLines: 1,
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                fontSize: narrow ? 9.5 : 10,
+                                fontWeight: FontWeight.w600,
+                                letterSpacing: 0.25,
+                                color: Colors.white.withValues(alpha: 0.9),
+                                height: 1.2,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    // Right details & action zone
+                    Expanded(
+                      child: Padding(
+                        padding: EdgeInsets.fromLTRB(
+                          narrow ? 10 : 12,
+                          12,
+                          narrow ? 10 : 12,
+                          10,
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Wrap(
+                                  spacing: 6,
+                                  runSpacing: 4,
+                                  crossAxisAlignment: WrapCrossAlignment.center,
+                                  children: [
+                                    Text(
+                                      meta.title,
+                                      style: TextStyle(
+                                        fontSize: 14.5,
+                                        fontWeight: FontWeight.w700,
+                                        color: unavailable
+                                            ? KonniColors.inkMuted
+                                            : KonniColors.ink,
+                                        height: 1.3,
+                                      ),
+                                    ),
+                                    if (applied)
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 7,
+                                          vertical: 2.5,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: unavailable
+                                              ? KonniColors.dangerSoft
+                                              : KonniColors.successSoft,
+                                          borderRadius:
+                                              BorderRadius.circular(999),
+                                        ),
+                                        child: Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            Icon(
+                                              unavailable
+                                                  ? Icons.error_outline_rounded
+                                                  : Icons.check_rounded,
+                                              size: 12,
+                                              color: unavailable
+                                                  ? KonniColors.danger
+                                                  : KonniColors.success,
+                                            ),
+                                            const SizedBox(width: 2.5),
+                                            Text(
+                                              unavailable
+                                                  ? 'Cần bỏ mã'
+                                                  : 'Đang dùng',
+                                              style: TextStyle(
+                                                fontSize: 10.5,
+                                                fontWeight: FontWeight.w700,
+                                                color: unavailable
+                                                    ? KonniColors.danger
+                                                    : KonniColors.success,
+                                                height: 1.2,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  conditionText,
+                                  style: TextStyle(
+                                    fontSize: 12.5,
+                                    color: unavailable
+                                        ? KonniColors.inkSubtle
+                                        : KonniColors.inkMuted,
+                                    height: 1.35,
+                                    fontFeatures: const [
+                                      FontFeature.tabularFigures(),
+                                    ],
+                                  ),
+                                ),
+                                if (meta.description.isNotEmpty) ...[
+                                  const SizedBox(height: 3),
+                                  Text(
+                                    meta.description,
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontSize: 12,
+                                      color: KonniColors.inkMuted,
+                                      height: 1.35,
+                                    ),
+                                  ),
+                                ],
+                                if (ruleNotes.isNotEmpty) ...[
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    ruleNotes.join(' · '),
+                                    style: TextStyle(
+                                      fontSize: 11.5,
+                                      color: unavailable
+                                          ? KonniColors.inkSubtle
+                                          : KonniColors.inkMuted,
+                                      height: 1.3,
+                                    ),
+                                  ),
+                                ],
+                                if (expiryText != null ||
+                                    usageText != null) ...[
+                                  const SizedBox(height: 5),
+                                  Wrap(
+                                    spacing: 8,
+                                    runSpacing: 4,
+                                    children: [
+                                      if (expiryText != null)
+                                        Text(
+                                          expiryText,
+                                          style: TextStyle(
+                                            fontSize: 11.5,
+                                            fontWeight:
+                                                (meta.isExpired ||
+                                                        meta.isExpiringSoon)
+                                                    ? FontWeight.w600
+                                                    : FontWeight.w500,
+                                            color: meta.isExpired
+                                                ? KonniColors.danger
+                                                : (meta.isExpiringSoon
+                                                    ? const Color(0xffb45309)
+                                                    : KonniColors.inkSubtle),
+                                            fontFeatures: const [
+                                              FontFeature.tabularFigures(),
+                                            ],
+                                          ),
+                                        ),
+                                      if (usageText != null)
+                                        Text(
+                                          usageText,
+                                          style: TextStyle(
+                                            fontSize: 11.5,
+                                            fontWeight: FontWeight.w600,
+                                            color: meta.isExhausted
+                                                ? KonniColors.danger
+                                                : const Color(0xffb45309),
+                                            fontFeatures: const [
+                                              FontFeature.tabularFigures(),
+                                            ],
+                                          ),
+                                        ),
+                                    ],
+                                  ),
+                                ],
+                                if (!unavailable && eligibility != null) ...[
+                                  const SizedBox(height: 5),
+                                  if (eligibility!.eligible && meta.isFreeship)
+                                    Text(
+                                      meta.maximum > 0
+                                          ? 'Đủ điều kiện miễn phí giao hàng (tối đa ${vnd(meta.maximum)})'
+                                          : 'Đủ điều kiện miễn phí giao hàng cho giỏ hiện tại',
+                                      style: const TextStyle(
+                                        fontSize: 11.5,
+                                        fontWeight: FontWeight.w600,
+                                        color: KonniColors.success,
+                                        height: 1.3,
+                                        fontFeatures: [
+                                          FontFeature.tabularFigures(),
+                                        ],
+                                      ),
+                                    )
+                                  else if (eligibility!.eligible &&
+                                      estimatedSaving > 0)
+                                    Text(
+                                      'Tiết kiệm ước tính ${vnd(estimatedSaving)} cho giỏ hiện tại',
+                                      style: const TextStyle(
+                                        fontSize: 11.5,
+                                        fontWeight: FontWeight.w600,
+                                        color: KonniColors.success,
+                                        height: 1.3,
+                                        fontFeatures: [
+                                          FontFeature.tabularFigures(),
+                                        ],
+                                      ),
+                                    )
+                                  else if (!eligibility!.eligible &&
+                                      eligibility!.reason.isNotEmpty)
+                                    Text(
+                                      eligibility!.reason,
+                                      style: const TextStyle(
+                                        fontSize: 11.5,
+                                        fontWeight: FontWeight.w500,
+                                        color: Color(0xffb45309),
+                                        height: 1.3,
+                                        fontFeatures: [
+                                          FontFeature.tabularFigures(),
+                                        ],
+                                      ),
+                                    ),
+                                ],
+                              ],
+                            ),
+                            if (meta.code.isNotEmpty) ...[
+                              const SizedBox(height: 10),
+                              const Divider(
+                                height: 1,
+                                color: KonniColors.surfaceMuted,
+                              ),
+                              const SizedBox(height: 6),
+                              SizedBox(
+                                width: double.infinity,
+                                child: Wrap(
+                                  spacing: 8,
+                                  runSpacing: 8,
+                                  alignment: WrapAlignment.spaceBetween,
+                                  crossAxisAlignment: WrapCrossAlignment.center,
+                                  children: [
+                                    Semantics(
+                                      button: !unavailable,
+                                      enabled: !unavailable,
+                                      label: unavailable
+                                          ? 'Mã ${meta.code}'
+                                          : 'Sao chép mã ${meta.code}',
+                                      child: Material(
+                                        color: Colors.transparent,
+                                        child: InkWell(
+                                          key: Key('promo-copy-${meta.code}'),
+                                          onTap: unavailable ? null : onCopy,
+                                          borderRadius:
+                                              BorderRadius.circular(10),
+                                          child: Container(
+                                            constraints: const BoxConstraints(
+                                              minHeight: 44,
+                                            ),
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 9,
+                                              vertical: 8,
+                                            ),
+                                            decoration: BoxDecoration(
+                                              color: KonniColors.surfaceStage,
+                                              borderRadius:
+                                                  BorderRadius.circular(10),
+                                              border: Border.all(
+                                                color: KonniColors.border,
+                                              ),
+                                            ),
+                                            child: Row(
+                                              mainAxisSize: MainAxisSize.min,
+                                              children: [
+                                                Flexible(
+                                                  child: Text(
+                                                    meta.code,
+                                                    style: TextStyle(
+                                                      fontSize: 12,
+                                                      fontWeight:
+                                                          FontWeight.w800,
+                                                      letterSpacing: 0.35,
+                                                      color: unavailable
+                                                          ? KonniColors.inkMuted
+                                                          : KonniColors.ink,
+                                                    ),
+                                                  ),
+                                                ),
+                                                if (!unavailable) ...[
+                                                  const SizedBox(width: 5),
+                                                  const Icon(
+                                                    Icons.content_copy_rounded,
+                                                    size: 13.5,
+                                                    color: KonniColors.inkMuted,
+                                                  ),
+                                                ],
+                                              ],
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                    if (unavailable && !applied)
+                                      FilledButton(
+                                        onPressed: null,
+                                        style: FilledButton.styleFrom(
+                                          disabledBackgroundColor:
+                                              KonniColors.surfaceMuted,
+                                          disabledForegroundColor:
+                                              KonniColors.inkMuted,
+                                          minimumSize: const Size(88, 44),
+                                          visualDensity: VisualDensity.standard,
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 14,
+                                            vertical: 10,
+                                          ),
+                                          shape: const StadiumBorder(),
+                                          textStyle: const TextStyle(
+                                            fontSize: 12.5,
+                                            fontWeight: FontWeight.w700,
+                                          ),
+                                        ),
+                                        child: Text(
+                                          meta.isExpired
+                                              ? 'Hết hạn'
+                                              : 'Hết lượt',
+                                        ),
+                                      )
+                                    else if (applied)
+                                      KonniSpringTap(
+                                        enabled: !checkoutLocked,
+                                        child: OutlinedButton(
+                                          key: Key('promo-apply-${meta.code}'),
+                                          onPressed:
+                                              checkoutLocked ? null : onRemove,
+                                          style: OutlinedButton.styleFrom(
+                                            backgroundColor: unavailable
+                                                ? KonniColors.dangerSoft
+                                                : (meta.isFreeship
+                                                    ? KonniColors.successSoft
+                                                    : KonniColors.brandSoft),
+                                            foregroundColor: unavailable
+                                                ? KonniColors.danger
+                                                : (meta.isFreeship
+                                                    ? KonniColors.success
+                                                    : KonniColors.brand),
+                                            side: BorderSide(
+                                              color: unavailable
+                                                  ? KonniColors.dangerBorder
+                                                  : (meta.isFreeship
+                                                      ? const Color(0xffbbf7d0)
+                                                      : KonniColors
+                                                          .brandBorder),
+                                            ),
+                                            minimumSize: const Size(96, 44),
+                                            visualDensity:
+                                                VisualDensity.standard,
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 14,
+                                              vertical: 10,
+                                            ),
+                                            shape: const StadiumBorder(),
+                                            textStyle: const TextStyle(
+                                              fontSize: 12.5,
+                                              fontWeight: FontWeight.w700,
+                                            ),
+                                          ),
+                                          child: const Text('Bỏ áp dụng'),
+                                        ),
+                                      )
+                                    else
+                                      KonniSpringTap(
+                                        enabled: !checkoutLocked,
+                                        child: FilledButton(
+                                          key: Key('promo-apply-${meta.code}'),
+                                          onPressed:
+                                              checkoutLocked ? null : onApply,
+                                          style: FilledButton.styleFrom(
+                                            elevation: 0,
+                                            backgroundColor: accentColor,
+                                            foregroundColor: Colors.white,
+                                            disabledBackgroundColor:
+                                                KonniColors.surfaceMuted,
+                                            disabledForegroundColor:
+                                                KonniColors.inkMuted,
+                                            minimumSize: const Size(92, 44),
+                                            visualDensity:
+                                                VisualDensity.standard,
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 16,
+                                              vertical: 10,
+                                            ),
+                                            shape: const StadiumBorder(),
+                                            textStyle: const TextStyle(
+                                              fontSize: 12.5,
+                                              fontWeight: FontWeight.w700,
+                                            ),
+                                          ),
+                                          child: const Text('Áp dụng'),
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+Path _buildNotchedTicketPath(
+  Size size, {
+  required double stubWidth,
+  required double notchRadius,
+  required double borderRadius,
+}) {
+  if (size.width <= 0 || size.height <= 0) return Path();
+  final r = borderRadius.clamp(0.0, size.height / 2);
+  final minX = r + notchRadius + 4;
+  final maxX = size.width - r - notchRadius - 4;
+  if (maxX <= minX) {
+    return Path()
+      ..addRRect(
+        RRect.fromRectAndRadius(Offset.zero & size, Radius.circular(r)),
+      );
+  }
+  final nr = notchRadius;
+  final x = stubWidth.clamp(minX, maxX);
+
+  return Path()
+    ..moveTo(r, 0)
+    ..lineTo(x - nr, 0)
+    ..arcToPoint(
+      Offset(x + nr, 0),
+      radius: Radius.circular(nr),
+      clockwise: false,
+    )
+    ..lineTo(size.width - r, 0)
+    ..arcToPoint(
+      Offset(size.width, r),
+      radius: Radius.circular(r),
+    )
+    ..lineTo(size.width, size.height - r)
+    ..arcToPoint(
+      Offset(size.width - r, size.height),
+      radius: Radius.circular(r),
+    )
+    ..lineTo(x + nr, size.height)
+    ..arcToPoint(
+      Offset(x - nr, size.height),
+      radius: Radius.circular(nr),
+      clockwise: false,
+    )
+    ..lineTo(r, size.height)
+    ..arcToPoint(
+      Offset(0, size.height - r),
+      radius: Radius.circular(r),
+    )
+    ..lineTo(0, r)
+    ..arcToPoint(
+      Offset(r, 0),
+      radius: Radius.circular(r),
+    )
+    ..close();
+}
+
+class _NotchedTicketClipper extends CustomClipper<Path> {
+  const _NotchedTicketClipper({
+    required this.stubWidth,
+    required this.notchRadius,
+    required this.borderRadius,
+  });
+
+  final double stubWidth;
+  final double notchRadius;
+  final double borderRadius;
+
+  @override
+  Path getClip(Size size) => _buildNotchedTicketPath(
+        size,
+        stubWidth: stubWidth,
+        notchRadius: notchRadius,
+        borderRadius: borderRadius,
+      );
+
+  @override
+  bool shouldReclip(covariant _NotchedTicketClipper oldClipper) =>
+      oldClipper.stubWidth != stubWidth ||
+      oldClipper.notchRadius != notchRadius ||
+      oldClipper.borderRadius != borderRadius;
+}
+
+class _NotchedTicketPainter extends CustomPainter {
+  const _NotchedTicketPainter({
+    required this.stubWidth,
+    required this.notchRadius,
+    required this.borderRadius,
+    required this.fillColor,
+    required this.borderColor,
+    required this.borderWidth,
+    required this.dividerColor,
+    required this.showShadow,
+    required this.paintForeground,
+  });
+
+  final double stubWidth;
+  final double notchRadius;
+  final double borderRadius;
+  final Color fillColor;
+  final Color borderColor;
+  final double borderWidth;
+  final Color dividerColor;
+  final bool showShadow;
+  final bool paintForeground;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (size.width <= 0 || size.height <= 0) return;
+    final path = _buildNotchedTicketPath(
+      size,
+      stubWidth: stubWidth,
+      notchRadius: notchRadius,
+      borderRadius: borderRadius,
+    );
+
+    if (!paintForeground) {
+      if (showShadow) {
+        canvas.drawShadow(
+          path.shift(const Offset(0, 2)),
+          const Color(0x14111827),
+          6,
+          true,
+        );
+      }
+      canvas.drawPath(path, Paint()..color = fillColor);
+      return;
+    }
+
+    // Crisp dashed perforation seam painted on top of the stub/body boundary
+    final r = borderRadius.clamp(0.0, size.height / 2);
+    final minX = r + notchRadius + 4;
+    final maxX = size.width - r - notchRadius - 4;
+    if (maxX > minX) {
+      final x = stubWidth.clamp(minX, maxX);
+      final dashPaint = Paint()
+        ..color = dividerColor
+        ..strokeWidth = 1.1;
+      var y = notchRadius + 5.0;
+      final maxY = size.height - notchRadius - 5.0;
+      while (y < maxY) {
+        final endY = (y + 4.0) > maxY ? maxY : (y + 4.0);
+        canvas.drawLine(Offset(x, y), Offset(x, endY), dashPaint);
+        y += 7.0;
+      }
+    }
+
+    canvas.drawPath(
+      path,
+      Paint()
+        ..color = borderColor
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = borderWidth,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _NotchedTicketPainter oldDelegate) =>
+      oldDelegate.stubWidth != stubWidth ||
+      oldDelegate.notchRadius != notchRadius ||
+      oldDelegate.borderRadius != borderRadius ||
+      oldDelegate.fillColor != fillColor ||
+      oldDelegate.borderColor != borderColor ||
+      oldDelegate.borderWidth != borderWidth ||
+      oldDelegate.dividerColor != dividerColor ||
+      oldDelegate.showShadow != showShadow ||
+      oldDelegate.paintForeground != paintForeground;
+}
+
+class _PromotionsSkeleton extends StatelessWidget {
+  const _PromotionsSkeleton();
+
+  @override
+  Widget build(BuildContext context) {
+    Widget bar(double width, double height, {double radius = 6}) => Container(
+          width: width,
+          height: height,
+          decoration: BoxDecoration(
+            color: KonniColors.surfaceMuted,
+            borderRadius: BorderRadius.circular(radius),
+          ),
+        );
+
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 720),
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
+          children: [
+            Align(alignment: Alignment.centerLeft, child: bar(140, 16)),
+            const SizedBox(height: 14),
+            Row(
+              children: [
+                bar(78, 40, radius: 999),
+                const SizedBox(width: 8),
+                bar(92, 40, radius: 999),
+                const SizedBox(width: 8),
+                bar(92, 40, radius: 999),
+              ],
+            ),
+            const SizedBox(height: 18),
+            for (var i = 0; i < 3; i++) ...[
+              Container(
+                height: 132,
+                decoration: BoxDecoration(
+                  color: KonniColors.surfaceSubtle,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: KonniColors.border),
+                ),
+                clipBehavior: Clip.antiAlias,
+                child: Row(
+                  children: [
+                    Container(
+                      width: 92,
+                      color: KonniColors.surfaceMuted,
+                    ),
+                    Expanded(
+                      child: Padding(
+                        padding: const EdgeInsets.all(14),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                bar(170, 15),
+                                const SizedBox(height: 8),
+                                bar(120, 12),
+                              ],
+                            ),
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                bar(88, 36, radius: 10),
+                                bar(86, 36, radius: 999),
+                              ],
                             ),
                           ],
                         ),
                       ),
-                      Expanded(
-                        child: Padding(
-                          padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
-                          child: Row(
-                            children: [
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  children: [
-                                    Text(
-                                      name,
-                                      style: const TextStyle(
-                                        fontSize: 14.5,
-                                        fontWeight: FontWeight.w700,
-                                        color: _charcoal,
-                                      ),
-                                    ),
-                                    if (code.isNotEmpty) ...[
-                                      const SizedBox(height: 5),
-                                      Container(
-                                        padding: const EdgeInsets.symmetric(
-                                            horizontal: 8, vertical: 3),
-                                        decoration: BoxDecoration(
-                                          color: const Color(0xfff4f5f7),
-                                          borderRadius:
-                                              BorderRadius.circular(6),
-                                          border:
-                                              Border.all(color: sakuraBorder),
-                                        ),
-                                        child: Text(
-                                          code,
-                                          style: const TextStyle(
-                                            fontSize: 11.5,
-                                            fontWeight: FontWeight.w800,
-                                            color: brand,
-                                          ),
-                                        ),
-                                      ),
-                                    ],
-                                    if (desc.isNotEmpty) ...[
-                                      const SizedBox(height: 5),
-                                      Text(
-                                        desc,
-                                        style: const TextStyle(
-                                          fontSize: 12,
-                                          height: 1.35,
-                                          color: _subText,
-                                        ),
-                                      ),
-                                    ],
-                                  ],
-                                ),
-                              ),
-                              if (code.isNotEmpty) ...[
-                                const SizedBox(width: 10),
-                                OutlinedButton(
-                                  onPressed: () async {
-                                    await shop.setCoupon(code);
-                                    await Clipboard.setData(
-                                        ClipboardData(text: code));
-                                    if (context.mounted) {
-                                      ScaffoldMessenger.of(context)
-                                          .showSnackBar(
-                                        SnackBar(
-                                            content:
-                                                Text('Đã áp dụng mã $code.')),
-                                      );
-                                    }
-                                  },
-                                  style: OutlinedButton.styleFrom(
-                                    backgroundColor:
-                                        applied ? brand : Colors.white,
-                                    foregroundColor:
-                                        applied ? Colors.white : brand,
-                                    side: const BorderSide(color: brand),
-                                    padding: const EdgeInsets.symmetric(
-                                        horizontal: 12, vertical: 8),
-                                    minimumSize: Size.zero,
-                                    shape: RoundedRectangleBorder(
-                                        borderRadius:
-                                            BorderRadius.circular(999)),
-                                  ),
-                                  child: Text(
-                                    applied ? 'Đang dùng' : 'Dùng mã',
-                                    style: const TextStyle(
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w700,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ],
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
-              );
-            },
-          );
-        },
+              ),
+              const SizedBox(height: 12),
+            ],
+          ],
+        ),
       ),
     );
   }

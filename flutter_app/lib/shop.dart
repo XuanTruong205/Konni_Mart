@@ -1162,16 +1162,27 @@ class Shop extends ChangeNotifier {
     await _preferences?.setString('konni.coupon', coupon);
   }
 
-  Future<void> setCoupon(String value) async {
-    if (pending != null || ordering) return;
+  Future<bool> setCoupon(String value) async {
+    if (checkoutLocked) return false;
     coupon = value.trim().toUpperCase();
-    if (coupon.isNotEmpty) {
-      savedVoucherCodes.add(coupon);
-      await _preferences?.setStringList(
-          'konni.saved-vouchers', savedVoucherCodes.toList());
+    var saved = true;
+    try {
+      final prefs = _preferences;
+      if (prefs == null) {
+        saved = false;
+      } else {
+        if (coupon.isNotEmpty) {
+          savedVoucherCodes.add(coupon);
+          await prefs.setStringList(
+              'konni.saved-vouchers', savedVoucherCodes.toList());
+        }
+        saved = await prefs.setString('konni.coupon', coupon);
+      }
+    } catch (_) {
+      saved = false;
     }
     notifyListeners();
-    await _preferences?.setString('konni.coupon', coupon);
+    return saved;
   }
 
   List<String> _stringList(Object? value) => value is List
@@ -1283,15 +1294,21 @@ class Shop extends ChangeNotifier {
     if (!check.eligible) return 0;
     final baseSubtotal = check.eligibleSubtotal;
     final type = str(promo['type'] ?? promo['promo_type']).toLowerCase();
+    final percentVal = integer(promo['percent']) > 0
+        ? integer(promo['percent'])
+        : integer(promo['percent_off']);
+    final fixedVal = integer(promo['fixedAmount']) > 0
+        ? integer(promo['fixedAmount'])
+        : integer(promo['fixed_amount_vnd']);
     final rawVal = (type == 'percent' || type == 'percentage')
-        ? (integer(promo['percent']) > 0
-            ? promo['percent']
+        ? (percentVal > 0
+            ? percentVal
             : promo['value'] ??
                 promo['discount_value'] ??
                 promo['amount'] ??
                 promo['discount'])
-        : (integer(promo['fixedAmount']) > 0
-            ? promo['fixedAmount']
+        : (fixedVal > 0
+            ? fixedVal
             : promo['value'] ??
                 promo['discount_value'] ??
                 promo['amount'] ??
