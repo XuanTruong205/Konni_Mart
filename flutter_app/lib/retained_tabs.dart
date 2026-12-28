@@ -4,6 +4,10 @@ import 'package:flutter/material.dart';
 
 /// Keeps visited tabs alive while the viewport lays out only the current page
 /// (plus adjacent page during interactive finger swipe when [onIndexChanged] is provided).
+///
+/// Includes a smart outer pointer tracker so horizontal tab swipes work reliably
+/// even when the user touches on top of a nested horizontal carousel/shelf inside
+/// [HomePage] that has already hit its scroll edge (essential inside mobile WebViews / Expo).
 class RetainedTabView extends StatefulWidget {
   const RetainedTabView({
     super.key,
@@ -42,6 +46,14 @@ class _RetainedTabViewState extends State<RetainedTabView>
   int _direction = 1;
   bool _programmaticAnim = false;
   int? _preparedNeighbor;
+
+  // Smart fallback pointer tracking when an inner horizontal list (e.g. Flash Sale / Craving shelf)
+  // wins the gesture arena at its boundary or inside a mobile WebView.
+  int? _activePointer;
+  Offset? _downPos;
+  Duration? _downStamp;
+  double? _startPage;
+  double _innerHorizontalTravel = 0.0;
 
   Widget _page(int index, bool active) => _RetainedPage(
         key: ValueKey(index),
@@ -82,6 +94,81 @@ class _RetainedTabViewState extends State<RetainedTabView>
     widget.onPrepareIndex?.call(candidate);
   }
 
+  void _handlePointerDown(PointerDownEvent event) {
+    if (widget.onIndexChanged == null || _programmaticAnim) return;
+    _activePointer = event.pointer;
+    _downPos = event.position;
+    _downStamp = event.timeStamp;
+    _startPage = _controller.hasClients
+        ? (_controller.page ?? widget.index.toDouble())
+        : widget.index.toDouble();
+    _innerHorizontalTravel = 0.0;
+  }
+
+  void _handlePointerUp(PointerUpEvent event) {
+    if (_activePointer != event.pointer) return;
+    final startPos = _downPos;
+    final startStamp = _downStamp;
+    final startPage = _startPage;
+    final innerTravel = _innerHorizontalTravel;
+    _activePointer = null;
+    _downPos = null;
+    _downStamp = null;
+    _startPage = null;
+    _innerHorizontalTravel = 0.0;
+
+    if (widget.onIndexChanged == null ||
+        _programmaticAnim ||
+        innerTravel > 28.0 ||
+        startPos == null ||
+        startStamp == null) {
+      return;
+    }
+
+    // If PageView already settled or crossed halfway to another tab natively, let PageView finish.
+    final currentPage = _controller.hasClients
+        ? (_controller.page ?? widget.index.toDouble())
+        : widget.index.toDouble();
+    final pageTarget = currentPage.round();
+    if (pageTarget != widget.index ||
+        (startPage != null && (currentPage - startPage).abs() >= 0.48)) {
+      return;
+    }
+
+    final dx = event.position.dx - startPos.dx;
+    final dy = event.position.dy - startPos.dy;
+    final dtMs = (event.timeStamp - startStamp).inMilliseconds;
+    final vx = dtMs <= 0 ? 1000.0 : (dx.abs() / dtMs) * 1000.0;
+
+    // Clear horizontal swipe intent: |dx| >= 56px and predominantly horizontal
+    if (dx.abs() >= 56 &&
+        dx.abs() > dy.abs() * 1.5 &&
+        (dx.abs() >= 76 || vx >= 220)) {
+      final nextIndex = (dx < 0 ? widget.index + 1 : widget.index - 1)
+          .clamp(0, widget.children.length - 1);
+      if (nextIndex != widget.index) {
+        if (_pages[nextIndex] == null) {
+          setState(() {
+            _content[nextIndex] = widget.children[nextIndex];
+            _pages[nextIndex] = _page(nextIndex, true);
+          });
+        }
+        widget.onPrepareIndex?.call(nextIndex);
+        widget.onIndexChanged?.call(nextIndex);
+      }
+    }
+  }
+
+  void _handlePointerCancel(PointerCancelEvent event) {
+    if (_activePointer == event.pointer) {
+      _activePointer = null;
+      _downPos = null;
+      _downStamp = null;
+      _startPage = null;
+      _innerHorizontalTravel = 0.0;
+    }
+  }
+
   @override
   void didUpdateWidget(covariant RetainedTabView oldWidget) {
     super.didUpdateWidget(oldWidget);
@@ -108,20 +195,21 @@ class _RetainedTabViewState extends State<RetainedTabView>
       // Already swiped there interactively
       if (distance < 0.02) return;
 
-      // Neighboring tab tap with interactive swipe enabled -> smooth finger-like slide
-      if (widget.onIndexChanged != null && !reduceMotion && distance <= 1.05) {
+    // Smooth horizontal slide whenever switching tabs (up to 4 tabs across the bar)
+      if (widget.onIndexChanged != null && !reduceMotion) {
         _programmaticAnim = true;
         unawaited(
           _controller
               .animateToPage(
                 widget.index,
-                duration: const Duration(milliseconds: 280),
+                duration: Duration(
+                  milliseconds: distance > 1.5 ? 320 : 270,
+                ),
                 curve: Curves.easeOutCubic,
               )
               .whenComplete(() => _programmaticAnim = false),
         );
       } else {
-        // Distant tab jump (e.g. tab 0 -> tab 3) -> instant jump without laying out intermediate tabs + directional slide-in
         _controller.jumpToPage(widget.index);
         if (!reduceMotion) {
           _switchCtrl.forward(from: 0.0);
@@ -186,7 +274,34 @@ class _RetainedTabViewState extends State<RetainedTabView>
       },
     );
 
-    if (reduceMotion) return pageView;
+    Widget wrapped = pageView;
+    if (swipeEnabled) {
+      wrapped = NotificationListener<ScrollUpdateNotification>(
+        onNotification: (notification) {
+          final isOuterPage = notification.metrics is PageMetrics &&
+              notification.depth == 0;
+          if (!isOuterPage &&
+              notification.metrics.axis == Axis.horizontal &&
+              !notification.metrics.outOfRange) {
+            final delta = notification.scrollDelta ?? 0.0;
+            // Only count real in-bounds travel (ignore 0-extent shelves where maxScrollExtent <= 0)
+            if (notification.metrics.maxScrollExtent > 1.0) {
+              _innerHorizontalTravel += delta.abs();
+            }
+          }
+          return false;
+        },
+        child: Listener(
+          behavior: HitTestBehavior.translucent,
+          onPointerDown: _handlePointerDown,
+          onPointerUp: _handlePointerUp,
+          onPointerCancel: _handlePointerCancel,
+          child: pageView,
+        ),
+      );
+    }
+
+    if (reduceMotion) return wrapped;
     return AnimatedBuilder(
       animation: _switchCtrl,
       builder: (_, child) {
@@ -201,7 +316,7 @@ class _RetainedTabViewState extends State<RetainedTabView>
           ),
         );
       },
-      child: pageView,
+      child: wrapped,
     );
   }
 }

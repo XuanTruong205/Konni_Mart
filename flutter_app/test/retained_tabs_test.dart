@@ -102,6 +102,50 @@ void main() {
     expect(current, 0);
     expect(find.text('swipe-tab-0'), findsOneWidget);
   });
+
+  testWidgets(
+      'horizontal swipe over nested horizontal shelf at scroll boundary still switches tab',
+      (tester) async {
+    final visited = <int>{0, 1};
+    var current = 0;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: StatefulBuilder(
+          builder: (_, setState) => Scaffold(
+            body: RetainedTabView(
+              index: current,
+              onPrepareIndex: (i) => setState(() => visited.add(i)),
+              onIndexChanged: (i) => setState(() => current = i),
+              children: [
+                ListView(
+                  children: [
+                    SizedBox(
+                      height: 220,
+                      child: ListView(
+                        scrollDirection: Axis.horizontal,
+                        children: const [
+                          SizedBox(width: 220, child: Text('inner-shelf')),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const Center(child: Text('catalog-tab')),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+
+    // Drag left across the nested horizontal shelf (which is already at its right edge)
+    await tester.drag(find.text('inner-shelf'), const Offset(-180, 0));
+    await tester.pumpAndSettle();
+
+    expect(current, 1);
+    expect(find.text('catalog-tab'), findsOneWidget);
+  });
 }
 
 class _Counter extends StatefulWidget {
