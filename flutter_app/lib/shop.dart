@@ -1079,6 +1079,53 @@ class Shop extends ChangeNotifier {
     }
   }
 
+  Future<bool> clearFavorites() async {
+    if (favorites.isEmpty &&
+        outOfStockFavoriteIds.isEmpty &&
+        backInStockFavoriteIds.isEmpty) {
+      return true;
+    }
+    favorites.clear();
+    outOfStockFavoriteIds.clear();
+    backInStockFavoriteIds.clear();
+    notifyListeners();
+    try {
+      await _preferences?.remove('konni.oos-favorites');
+      await _preferences?.remove('konni.back-in-stock-favorites');
+      return await _preferences?.remove('konni.favorites') ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<bool> restoreFavorites(
+    Iterable<String> favIds, {
+    Iterable<String> oosIds = const [],
+    Iterable<String> backInStockIds = const [],
+  }) async {
+    favorites
+      ..clear()
+      ..addAll(favIds);
+    outOfStockFavoriteIds
+      ..clear()
+      ..addAll(oosIds.where(favorites.contains));
+    backInStockFavoriteIds
+      ..clear()
+      ..addAll(backInStockIds.where(favorites.contains));
+    notifyListeners();
+    try {
+      await _preferences?.setStringList(
+          'konni.oos-favorites', outOfStockFavoriteIds.toList());
+      await _preferences?.setStringList(
+          'konni.back-in-stock-favorites', backInStockFavoriteIds.toList());
+      return await _preferences?.setStringList(
+              'konni.favorites', favorites.toList()) ??
+          false;
+    } catch (_) {
+      return false;
+    }
+  }
+
   Future<bool> enableBackInStockAlert(String id) async {
     if (!favorites.contains(id)) {
       return toggleFavorite(id);

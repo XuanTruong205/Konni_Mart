@@ -500,30 +500,43 @@ class _ProductTileState extends State<ProductTile> {
                   ),
                 if (favorite)
                   Positioned(
-                    top: 8,
-                    right: 8,
+                    top: 0,
+                    right: 0,
                     child: SizedBox(
-                      width: 28,
-                      height: 28,
-                      child: Material(
-                        color: Colors.white.withValues(alpha: 0.92),
-                        shape: const CircleBorder(),
-                        clipBehavior: Clip.antiAlias,
-                        child: DuoHeartPop(
-                          isFavorite: true,
-                          size: 15.5,
-                          tooltip: 'Bỏ yêu thích',
-                          onTap: () {
-                            shop.toggleFavorite(product.id);
-                            showAppToast(
-                              context,
-                              message:
-                                  'Đã bỏ "${product.name}" khỏi Yêu thích',
-                              icon: Icons.favorite_border_rounded,
-                              iconColor: KonniColors.inkSubtle,
-                            );
-                          },
-                        ),
+                      width: 44,
+                      height: 44,
+                      child: Stack(
+                        alignment: Alignment.center,
+                        children: [
+                          IgnorePointer(
+                            child: Container(
+                              width: 28,
+                              height: 28,
+                              decoration: BoxDecoration(
+                                color: Colors.white.withValues(alpha: 0.92),
+                                shape: BoxShape.circle,
+                              ),
+                            ),
+                          ),
+                          Positioned.fill(
+                            child: DuoHeartPop(
+                              key: ValueKey('favorite-toggle-${product.id}'),
+                              isFavorite: true,
+                              size: 15.5,
+                              tooltip: 'Bỏ yêu thích',
+                              onTap: () {
+                                shop.toggleFavorite(product.id);
+                                showAppToast(
+                                  context,
+                                  message:
+                                      'Đã bỏ "${product.name}" khỏi Yêu thích',
+                                  icon: Icons.favorite_border_rounded,
+                                  iconColor: KonniColors.inkSubtle,
+                                );
+                              },
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   ),
@@ -837,106 +850,787 @@ class ProductSearch extends SearchDelegate<void> {
   }
 }
 
-class FavoritesPage extends StatelessWidget {
+enum _FavoritesFilter {
+  all('Tất cả'),
+  inStock('Còn hàng'),
+  onSale('Đang giảm giá');
+
+  const _FavoritesFilter(this.label);
+  final String label;
+}
+
+class FavoritesPage extends StatefulWidget {
   const FavoritesPage({super.key, required this.shop});
   final Shop shop;
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-        backgroundColor: const Color(0xfff4f5f7),
-        appBar: AppBar(
-          title: const Text('Sản phẩm yêu thích',
-              style: TextStyle(fontSize: 16.5, fontWeight: FontWeight.w700)),
-          backgroundColor: Colors.white,
-          surfaceTintColor: Colors.transparent,
-          bottom: const PreferredSize(
-            preferredSize: Size.fromHeight(1),
-            child: Divider(height: 1, color: Color(0xffe5e7eb)),
+  State<FavoritesPage> createState() => _FavoritesPageState();
+}
+
+class _FavoritesPageState extends State<FavoritesPage> {
+  _FavoritesFilter _filter = _FavoritesFilter.all;
+
+  Shop get shop => widget.shop;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.shop.addListener(_syncFilterOnShopChange);
+  }
+
+  @override
+  void didUpdateWidget(covariant FavoritesPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.shop != widget.shop) {
+      oldWidget.shop.removeListener(_syncFilterOnShopChange);
+      widget.shop.addListener(_syncFilterOnShopChange);
+      _syncFilterOnShopChange();
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.shop.removeListener(_syncFilterOnShopChange);
+    super.dispose();
+  }
+
+  void _syncFilterOnShopChange() {
+    if (!mounted || _filter == _FavoritesFilter.all) return;
+    final hasAnySaved =
+        shop.products.any((p) => shop.favorites.contains(p.id));
+    if (!hasAnySaved) {
+      setState(() => _filter = _FavoritesFilter.all);
+    }
+  }
+
+  bool _isInStock(Product p) => p.purchasable && p.stock > 0;
+  bool _isOnSale(Product p) => p.originalPrice > p.price;
+
+  List<Product> _buildSuggestions(List<Product> catalog) {
+    final available = catalog.where(_isInStock).toList();
+    available.sort((a, b) {
+      final saleCmp =
+          (_isOnSale(b) ? 1 : 0).compareTo(_isOnSale(a) ? 1 : 0);
+      if (saleCmp != 0) return saleCmp;
+      return b.soldCount.compareTo(a.soldCount);
+    });
+    return available.take(6).toList();
+  }
+
+  Future<void> _confirmClearAll(int count) async {
+    if (shop.favorites.isEmpty) return;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Xóa tất cả yêu thích?'),
+        content: Text(
+          count > 0
+              ? 'Toàn bộ $count sản phẩm đã lưu sẽ được xóa khỏi danh sách yêu thích.'
+              : 'Các sản phẩm đã lưu không còn bán sẽ được xóa khỏi danh sách.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            style: TextButton.styleFrom(
+              foregroundColor: KonniColors.inkMuted,
+              minimumSize: const Size(48, 44),
+              shape: const StadiumBorder(),
+            ),
+            child: const Text('Giữ lại'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            style: FilledButton.styleFrom(
+              backgroundColor: KonniColors.brand,
+              foregroundColor: Colors.white,
+              minimumSize: const Size(48, 44),
+              shape: const StadiumBorder(),
+            ),
+            child: const Text('Xóa hết'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    final prevFavs = shop.favorites.toList();
+    final prevOos = shop.outOfStockFavoriteIds.toList();
+    final prevBackInStock = shop.backInStockFavoriteIds.toList();
+    final saved = await shop.clearFavorites();
+    if (!mounted) return;
+    setState(() => _filter = _FavoritesFilter.all);
+    showAppToast(
+      context,
+      message: saved
+          ? 'Đã xóa tất cả yêu thích'
+          : 'Chưa lưu được thay đổi xóa yêu thích',
+      icon: saved ? Icons.favorite_border_rounded : Icons.error_outline_rounded,
+      iconColor: saved ? KonniColors.inkSubtle : KonniColors.danger,
+      actionLabel: 'Hoàn tác',
+      onAction: () => shop.restoreFavorites(
+        prevFavs,
+        oosIds: prevOos,
+        backInStockIds: prevBackInStock,
+      ),
+    );
+  }
+
+  Widget _buildFilterPill({
+    required _FavoritesFilter value,
+    required int count,
+  }) {
+    final selected = _filter == value;
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: '${value.label}, $count sản phẩm',
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          key: Key('favorites-filter-${value.name}'),
+          borderRadius: BorderRadius.circular(999),
+          onTap: () {
+            if (_filter == value) return;
+            HapticFeedback.selectionClick();
+            setState(() => _filter = value);
+          },
+          child: AnimatedContainer(
+            duration: reduceMotion ? Duration.zero : KonniMotion.fast,
+            curve: KonniMotion.curve,
+            constraints: const BoxConstraints(minHeight: 44),
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+            decoration: BoxDecoration(
+              color: selected ? KonniColors.brand : KonniColors.surfaceMuted,
+              borderRadius: BorderRadius.circular(999),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  value.label,
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w600,
+                    color: selected ? Colors.white : KonniColors.ink,
+                    height: 1.2,
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Text(
+                  '$count',
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                    color: selected
+                        ? Colors.white.withValues(alpha: 0.9)
+                        : KonniColors.inkMuted,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                    height: 1.2,
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
-        body: ListenableBuilder(
-            listenable: shop,
-            builder: (context, _) {
-              final products = shop.products
-                  .where((p) => shop.favorites.contains(p.id))
-                  .toList();
-              final suggestions = products.isEmpty
-                  ? shop.products.where((p) => p.stock > 0).take(6).toList()
-                  : const <Product>[];
-              return ListView(
-                padding: const EdgeInsets.only(bottom: 28),
-                children: [
-                  if (products.isEmpty) ...[
+      ),
+    );
+  }
+
+  Widget _buildEmptyHero({
+    required bool hasStaleFavorites,
+  }) =>
+      KonniStaggerIn(
+        index: 0,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(24, 24, 24, 20),
+          child: Column(
+            children: [
+              SizedBox(
+                width: 96,
+                height: 96,
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: [
                     Container(
-                      color: Colors.white,
-                      padding: const EdgeInsets.fromLTRB(20, 28, 20, 24),
-                      child: Column(
-                        children: [
-                          const Icon(Icons.favorite_border_rounded,
-                              size: 32, color: Color(0xff6b7280)),
-                          const SizedBox(height: 10),
-                          const Text(
-                            'Bạn chưa lưu sản phẩm yêu thích.',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                                fontSize: 15,
-                                fontWeight: FontWeight.w700,
-                                color: Color(0xff111827)),
-                          ),
-                          const SizedBox(height: 4),
-                          const Text(
-                            'Chạm vào biểu tượng trái tim trên sản phẩm để lưu lại.',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                                fontSize: 13, color: Color(0xff6b7280)),
-                          ),
-                          const SizedBox(height: 14),
-                          OutlinedButton(
-                            onPressed: () => Navigator.maybePop(context),
-                            style: OutlinedButton.styleFrom(
-                              foregroundColor: brand,
-                              side: const BorderSide(color: brand),
-                              shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(10)),
-                            ),
-                            child: const Text('Tiếp tục mua sắm',
-                                style: TextStyle(fontWeight: FontWeight.w600)),
-                          ),
-                        ],
+                      width: 92,
+                      height: 92,
+                      decoration: const BoxDecoration(
+                        color: KonniColors.brandSoft,
+                        shape: BoxShape.circle,
                       ),
                     ),
-                    if (suggestions.isNotEmpty) ...[
-                      const Padding(
-                        padding: EdgeInsets.fromLTRB(16, 18, 16, 10),
-                        child: Text(
-                          'Gợi ý cho mẹ & bé',
-                          style: TextStyle(
-                              fontSize: 15,
-                              fontWeight: FontWeight.w700,
-                              color: Color(0xff111827)),
+                    Container(
+                      width: 62,
+                      height: 62,
+                      decoration: BoxDecoration(
+                        color: KonniColors.canvas,
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: KonniColors.brandBorder,
+                          width: 1.5,
                         ),
                       ),
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 16),
-                        child: ProductGrid(products: suggestions, shop: shop),
-                      ),
-                    ],
-                  ] else ...[
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
-                      child: Text(
-                        '${products.length} sản phẩm đã lưu',
-                        style: const TextStyle(
-                            fontSize: 13, color: Color(0xff6b7280)),
+                      child: const Icon(
+                        Icons.favorite_rounded,
+                        size: 28,
+                        color: KonniColors.brand,
                       ),
                     ),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 16),
-                      child: ProductGrid(products: products, shop: shop),
+                    Positioned(
+                      right: 10,
+                      top: 12,
+                      child: Container(
+                        width: 24,
+                        height: 24,
+                        decoration: BoxDecoration(
+                          color: KonniColors.canvas,
+                          shape: BoxShape.circle,
+                          border: Border.all(color: KonniColors.brandBorder),
+                        ),
+                        child: const Icon(
+                          Icons.auto_awesome_rounded,
+                          size: 13,
+                          color: KonniColors.brand,
+                        ),
+                      ),
                     ),
                   ],
-                ],
+                ),
+              ),
+              const SizedBox(height: 18),
+              const Text(
+                'Chưa có sản phẩm yêu thích',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: -0.25,
+                  color: KonniColors.ink,
+                  height: 1.3,
+                ),
+              ),
+              const SizedBox(height: 8),
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 300),
+                child: const Text(
+                  'Chạm vào biểu tượng trái tim trên sản phẩm bạn ưng ý để lưu lại và mua nhanh lần sau.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    color: KonniColors.inkMuted,
+                    height: 1.45,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 20),
+              KonniSpringTap(
+                child: FilledButton(
+                  key: const Key('favorites-continue-shopping'),
+                  onPressed: () => Navigator.maybePop(context),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: KonniColors.brand,
+                    foregroundColor: Colors.white,
+                    minimumSize: const Size(196, 48),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 26,
+                      vertical: 12,
+                    ),
+                    shape: const StadiumBorder(),
+                    textStyle: const TextStyle(
+                      fontSize: 14.5,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  child: const Text('Tiếp tục mua sắm'),
+                ),
+              ),
+              if (hasStaleFavorites) ...[
+                const SizedBox(height: 12),
+                TextButton(
+                  key: const Key('favorites-clear-stale'),
+                  onPressed: () => _confirmClearAll(0),
+                  style: TextButton.styleFrom(
+                    foregroundColor: KonniColors.inkMuted,
+                    minimumSize: const Size(48, 44),
+                    shape: const StadiumBorder(),
+                  ),
+                  child: const Text(
+                    'Xóa danh sách sản phẩm ngừng bán',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      );
+
+  Widget _buildEmptyFilter(int totalCount) {
+    final isStock = _filter == _FavoritesFilter.inStock;
+    return KonniStaggerIn(
+      key: ValueKey('empty-filter-${_filter.name}'),
+      index: 0,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(24, 36, 24, 28),
+        child: Column(
+          children: [
+            Container(
+              width: 64,
+              height: 64,
+              decoration: const BoxDecoration(
+                color: KonniColors.surfaceStage,
+                shape: BoxShape.circle,
+              ),
+              child: Icon(
+                isStock
+                    ? Icons.inventory_2_outlined
+                    : Icons.local_offer_outlined,
+                size: 28,
+                color: KonniColors.inkMuted,
+              ),
+            ),
+            const SizedBox(height: 14),
+            Text(
+              isStock
+                  ? 'Chưa có sản phẩm còn hàng'
+                  : 'Chưa có sản phẩm đang giảm giá',
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.w700,
+                color: KonniColors.ink,
+                height: 1.3,
+              ),
+            ),
+            const SizedBox(height: 6),
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 290),
+              child: Text(
+                isStock
+                    ? 'Các sản phẩm bạn đã lưu hiện đang tạm hết hàng.'
+                    : 'Khi các sản phẩm đã lưu có ưu đãi mới, chúng sẽ xuất hiện tại đây.',
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  fontSize: 13.5,
+                  color: KonniColors.inkMuted,
+                  height: 1.45,
+                ),
+              ),
+            ),
+            const SizedBox(height: 18),
+            OutlinedButton(
+              key: const Key('favorites-reset-filter'),
+              onPressed: () => setState(() => _filter = _FavoritesFilter.all),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: KonniColors.ink,
+                side: const BorderSide(color: KonniColors.borderStrong),
+                minimumSize: const Size(156, 46),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+                shape: const StadiumBorder(),
+                textStyle: const TextStyle(
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              child: Text('Xem tất cả ($totalCount)'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildLoadError() => KonniStaggerIn(
+        index: 0,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(24, 36, 24, 32),
+          child: Column(
+            children: [
+              Container(
+                width: 80,
+                height: 80,
+                decoration: const BoxDecoration(
+                  color: KonniColors.surfaceStage,
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(
+                  Icons.wifi_off_rounded,
+                  size: 32,
+                  color: KonniColors.inkMuted,
+                ),
+              ),
+              const SizedBox(height: 18),
+              const Text(
+                'Chưa tải được danh sách sản phẩm',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: -0.25,
+                  color: KonniColors.ink,
+                  height: 1.3,
+                ),
+              ),
+              const SizedBox(height: 8),
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 300),
+                child: Text(
+                  shop.favorites.isNotEmpty
+                      ? 'Sản phẩm yêu thích của bạn vẫn được giữ nguyên. Kiểm tra kết nối mạng và thử lại nhé.'
+                      : 'Vui lòng kiểm tra kết nối mạng và thử tải lại.',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    fontSize: 13.5,
+                    color: KonniColors.inkMuted,
+                    height: 1.45,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 20),
+              KonniSpringTap(
+                child: FilledButton(
+                  key: const Key('favorites-retry-load'),
+                  onPressed: shop.loading ? null : shop.refresh,
+                  style: FilledButton.styleFrom(
+                    backgroundColor: KonniColors.brand,
+                    foregroundColor: Colors.white,
+                    minimumSize: const Size(168, 48),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 24,
+                      vertical: 12,
+                    ),
+                    shape: const StadiumBorder(),
+                    textStyle: const TextStyle(
+                      fontSize: 14.5,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  child: const Text('Thử lại'),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+
+  Widget _buildErrorBanner() => Padding(
+        padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+        child: Container(
+          key: const Key('favorites-error-banner'),
+          padding: const EdgeInsets.fromLTRB(14, 10, 8, 10),
+          decoration: BoxDecoration(
+            color: KonniColors.brandSoft,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: KonniColors.brandBorder),
+          ),
+          child: Row(
+            children: [
+              const Icon(
+                Icons.cloud_off_rounded,
+                size: 18,
+                color: KonniColors.brand,
+              ),
+              const SizedBox(width: 10),
+              const Expanded(
+                child: Text(
+                  'Chưa cập nhật được sản phẩm. Đang hiển thị dữ liệu lần trước.',
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    color: KonniColors.ink,
+                    height: 1.35,
+                  ),
+                ),
+              ),
+              TextButton(
+                key: const Key('favorites-banner-retry'),
+                onPressed: shop.loading ? null : shop.refresh,
+                style: TextButton.styleFrom(
+                  foregroundColor: KonniColors.brand,
+                  minimumSize: const Size(48, 44),
+                  shape: const StadiumBorder(),
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                  textStyle: const TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                child: const Text('Thử lại'),
+              ),
+            ],
+          ),
+        ),
+      );
+
+  Widget _buildSummaryHeader(int savedCount, int backInStockCount) {
+    final summary = Wrap(
+      spacing: 8,
+      runSpacing: 6,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        Text.rich(
+          TextSpan(
+            children: [
+              TextSpan(
+                text: '$savedCount',
+                style: const TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w700,
+                  color: KonniColors.ink,
+                  fontFeatures: [FontFeature.tabularFigures()],
+                ),
+              ),
+              const TextSpan(
+                text: ' sản phẩm đã lưu',
+                style: TextStyle(
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w500,
+                  color: KonniColors.inkMuted,
+                ),
+              ),
+            ],
+          ),
+        ),
+        if (backInStockCount > 0)
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+            decoration: BoxDecoration(
+              color: KonniColors.successSoft,
+              borderRadius: BorderRadius.circular(999),
+            ),
+            child: Text(
+              '$backInStockCount có hàng lại',
+              style: const TextStyle(
+                fontSize: 11.5,
+                fontWeight: FontWeight.w600,
+                color: KonniColors.success,
+                height: 1.2,
+              ),
+            ),
+          ),
+      ],
+    );
+
+    Widget buildClearBtn({required bool stacked}) => TextButton.icon(
+          key: const Key('favorites-clear-all'),
+          onPressed: () => _confirmClearAll(savedCount),
+          style: TextButton.styleFrom(
+            foregroundColor: KonniColors.inkMuted,
+            minimumSize: const Size(48, 44),
+            alignment:
+                stacked ? Alignment.centerLeft : Alignment.center,
+            padding: stacked
+                ? const EdgeInsets.only(right: 12, top: 8, bottom: 8)
+                : const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            shape: const StadiumBorder(),
+            textStyle: const TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          icon: Icon(
+            Icons.delete_outline_rounded,
+            size: MediaQuery.textScalerOf(context).scale(17).clamp(17.0, 26.0),
+          ),
+          label: const Text('Xóa hết'),
+        );
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final stackHeader =
+            MediaQuery.textScalerOf(context).scale(14) > 20 ||
+                constraints.maxWidth < 290;
+        if (stackHeader) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              summary,
+              const SizedBox(height: 2),
+              buildClearBtn(stacked: true),
+            ],
+          );
+        }
+        return Row(
+          children: [
+            Expanded(child: summary),
+            const SizedBox(width: 8),
+            buildClearBtn(stacked: false),
+          ],
+        );
+      },
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        backgroundColor: KonniColors.canvas,
+        appBar: AppBar(
+          backgroundColor: KonniColors.canvas,
+          surfaceTintColor: Colors.transparent,
+          elevation: 0,
+          scrolledUnderElevation: 0,
+          titleSpacing: ModalRoute.of(context)?.canPop == true ? 4 : 16,
+          title: const Text(
+            'Sản phẩm yêu thích',
+            style: TextStyle(
+              fontSize: 18,
+              fontWeight: FontWeight.w700,
+              letterSpacing: -0.25,
+              color: KonniColors.ink,
+            ),
+          ),
+        ),
+        body: SafeArea(
+          top: false,
+          child: ListenableBuilder(
+            listenable: shop,
+            builder: (context, _) {
+              if (shop.loading && shop.products.isEmpty) {
+                return const HomeSkeletonLoader();
+              }
+
+              final savedProducts = shop.products
+                  .where((p) => shop.favorites.contains(p.id))
+                  .toList();
+              final backInStockCount = shop.backInStockFavorites
+                  .where((p) => shop.favorites.contains(p.id) && _isInStock(p))
+                  .length;
+              final inStockCount = savedProducts.where(_isInStock).length;
+              final onSaleCount = savedProducts.where(_isOnSale).length;
+              final filtered = switch (_filter) {
+                _FavoritesFilter.all => savedProducts,
+                _FavoritesFilter.inStock =>
+                  savedProducts.where(_isInStock).toList(),
+                _FavoritesFilter.onSale =>
+                  savedProducts.where(_isOnSale).toList(),
+              };
+              final suggestions =
+                  shop.products.isNotEmpty && savedProducts.isEmpty
+                      ? _buildSuggestions(shop.products)
+                      : const <Product>[];
+
+              return RefreshIndicator(
+                color: KonniColors.brand,
+                onRefresh: shop.refresh,
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 1180),
+                    child: CustomScrollView(
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      slivers: [
+                        if (shop.products.isEmpty && shop.error != null)
+                          SliverToBoxAdapter(child: _buildLoadError())
+                        else ...[
+                          if (shop.error != null)
+                            SliverToBoxAdapter(child: _buildErrorBanner()),
+                          if (savedProducts.isEmpty) ...[
+                            SliverToBoxAdapter(
+                              child: _buildEmptyHero(
+                                hasStaleFavorites: shop.favorites.isNotEmpty,
+                              ),
+                            ),
+                            if (suggestions.isNotEmpty) ...[
+                              const SliverToBoxAdapter(
+                                child: KonniStaggerIn(
+                                  index: 1,
+                                  child: Padding(
+                                    padding:
+                                        EdgeInsets.fromLTRB(16, 12, 16, 12),
+                                    child: Row(
+                                      children: [
+                                        Expanded(
+                                          child: Text(
+                                            'Gợi ý cho mẹ & bé',
+                                            style: TextStyle(
+                                              fontSize: 17,
+                                              fontWeight: FontWeight.w700,
+                                              letterSpacing: -0.2,
+                                              color: KonniColors.ink,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              SliverPadding(
+                                padding:
+                                    const EdgeInsets.fromLTRB(16, 0, 16, 32),
+                                sliver: ProductGrid(
+                                  products: suggestions,
+                                  shop: shop,
+                                ).asSliver(),
+                              ),
+                            ] else
+                              const SliverToBoxAdapter(
+                                child: SizedBox(height: 32),
+                              ),
+                          ] else ...[
+                            SliverToBoxAdapter(
+                              child: KonniStaggerIn(
+                                index: 0,
+                                child: Padding(
+                                  padding:
+                                      const EdgeInsets.fromLTRB(16, 6, 12, 8),
+                                  child: _buildSummaryHeader(
+                                    savedProducts.length,
+                                    backInStockCount,
+                                  ),
+                                ),
+                              ),
+                            ),
+                            SliverToBoxAdapter(
+                              child: KonniStaggerIn(
+                                index: 1,
+                                child: SingleChildScrollView(
+                                  scrollDirection: Axis.horizontal,
+                                  padding:
+                                      const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                                  child: Row(
+                                    children: [
+                                      _buildFilterPill(
+                                        value: _FavoritesFilter.all,
+                                        count: savedProducts.length,
+                                      ),
+                                      const SizedBox(width: 8),
+                                      _buildFilterPill(
+                                        value: _FavoritesFilter.inStock,
+                                        count: inStockCount,
+                                      ),
+                                      const SizedBox(width: 8),
+                                      _buildFilterPill(
+                                        value: _FavoritesFilter.onSale,
+                                        count: onSaleCount,
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                            if (filtered.isEmpty)
+                              SliverToBoxAdapter(
+                                child: _buildEmptyFilter(savedProducts.length),
+                              )
+                            else
+                              SliverPadding(
+                                padding:
+                                    const EdgeInsets.fromLTRB(16, 0, 16, 32),
+                                sliver: ProductGrid(
+                                  products: filtered,
+                                  shop: shop,
+                                ).asSliver(),
+                              ),
+                          ],
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
               );
-            }),
+            },
+          ),
+        ),
       );
 }
