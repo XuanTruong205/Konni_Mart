@@ -12,11 +12,18 @@ class RetainedTabView extends StatefulWidget {
   State<RetainedTabView> createState() => _RetainedTabViewState();
 }
 
-class _RetainedTabViewState extends State<RetainedTabView> {
+class _RetainedTabViewState extends State<RetainedTabView>
+    with SingleTickerProviderStateMixin {
   late final PageController _controller =
       PageController(initialPage: widget.index);
   late final List<Widget> _content = List.of(widget.children);
   late final List<Widget?> _pages = List.filled(widget.children.length, null);
+  late final AnimationController _switchCtrl = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 220),
+    value: 1.0,
+  );
+  int _direction = 1;
 
   Widget _page(int index, bool active) => _RetainedPage(
         key: ValueKey(index),
@@ -34,29 +41,53 @@ class _RetainedTabViewState extends State<RetainedTabView> {
     super.didUpdateWidget(oldWidget);
     assert(oldWidget.children.length == widget.children.length);
     if (oldWidget.index != widget.index) {
+      _direction = widget.index > oldWidget.index ? 1 : -1;
       _pages[oldWidget.index] = _page(oldWidget.index, false);
     }
     _content[widget.index] = widget.children[widget.index];
     _pages[widget.index] = _page(widget.index, true);
     if (oldWidget.index != widget.index && _controller.hasClients) {
       _controller.jumpToPage(widget.index);
+      if (!MediaQuery.disableAnimationsOf(context)) {
+        _switchCtrl.forward(from: 0.0);
+      }
     }
   }
 
   @override
   void dispose() {
+    _switchCtrl.dispose();
     _controller.dispose();
     super.dispose();
   }
 
   @override
-  Widget build(BuildContext context) => PageView.builder(
-        controller: _controller,
-        physics: const NeverScrollableScrollPhysics(),
-        itemCount: widget.children.length,
-        itemBuilder: (context, index) =>
-            _pages[index] ?? const SizedBox.shrink(),
-      );
+  Widget build(BuildContext context) {
+    final pageView = PageView.builder(
+      controller: _controller,
+      physics: const NeverScrollableScrollPhysics(),
+      itemCount: widget.children.length,
+      itemBuilder: (context, index) =>
+          _pages[index] ?? const SizedBox.shrink(),
+    );
+    if (MediaQuery.disableAnimationsOf(context)) return pageView;
+    return AnimatedBuilder(
+      animation: _switchCtrl,
+      builder: (_, child) {
+        final t = Curves.easeOutCubic.transform(_switchCtrl.value);
+        final dx = (1.0 - t) * 14.0 * _direction;
+        final opacity = 0.42 + 0.58 * t;
+        return Opacity(
+          opacity: opacity.clamp(0.0, 1.0),
+          child: Transform.translate(
+            offset: Offset(dx, 0),
+            child: child,
+          ),
+        );
+      },
+      child: pageView,
+    );
+  }
 }
 
 class _RetainedPage extends StatefulWidget {

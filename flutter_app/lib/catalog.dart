@@ -314,11 +314,21 @@ class ProductGrid extends StatelessWidget {
       });
 }
 
-void pushProduct(BuildContext context, Shop shop, Product product) =>
+void pushProduct(
+  BuildContext context,
+  Shop shop,
+  Product product, {
+  String? heroTag,
+}) =>
     Navigator.push<void>(
       context,
       MaterialPageRoute(
-          builder: (_) => ProductPage(shop: shop, product: product)),
+        builder: (_) => ProductPage(
+          shop: shop,
+          product: product,
+          heroTag: heroTag,
+        ),
+      ),
     );
 
 double _lineHeight(BuildContext context, TextStyle style) {
@@ -327,7 +337,7 @@ double _lineHeight(BuildContext context, TextStyle style) {
   return MediaQuery.textScalerOf(context).scale(fontSize) * height + 1.0;
 }
 
-class ProductTile extends StatelessWidget {
+class ProductTile extends StatefulWidget {
   const ProductTile({
     super.key,
     required this.shop,
@@ -341,7 +351,20 @@ class ProductTile extends StatelessWidget {
   final String? badgeText;
 
   @override
+  State<ProductTile> createState() => _ProductTileState();
+}
+
+class _ProductTileState extends State<ProductTile> {
+  static int _heroSeq = 0;
+  late final String _heroTag =
+      'konni-prod-${widget.product.id}-${++_heroSeq}';
+
+  @override
   Widget build(BuildContext context) {
+    final shop = widget.shop;
+    final product = widget.product;
+    final showMetaRow = widget.showMetaRow;
+    final badgeText = widget.badgeText;
     final discounted = product.originalPrice > product.price;
     final discountPct = discounted
         ? ((1 - product.price / product.originalPrice) * 100).floor()
@@ -384,35 +407,49 @@ class ProductTile extends StatelessWidget {
       return '';
     }();
     final effectiveBadge =
-        (badgeText != null && badgeText!.isNotEmpty) ? badgeText! : tagLabel;
+        (badgeText != null && badgeText.isNotEmpty) ? badgeText : tagLabel;
+
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    Widget heroImage = ProductImage(
+      src: product.image,
+      fit: BoxFit.contain,
+    );
+    if (!reduceMotion) {
+      heroImage = Hero(tag: _heroTag, child: heroImage);
+    }
 
     return RepaintBoundary(
-      child: ColoredBox(
-        color: Colors.white,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Stack(
-              children: [
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(KonniRadius.productImage),
-                  child: Material(
-                    color: KonniColors.surfaceStage,
-                    child: InkWell(
-                      onTap: () => pushProduct(context, shop, product),
-                      child: AspectRatio(
-                        aspectRatio: 1.04,
-                        child: Padding(
-                          padding: const EdgeInsets.all(10),
-                          child: ProductImage(
-                            src: product.image,
-                            fit: BoxFit.contain,
+      child: KonniSpringTap(
+        pressScale: 0.968,
+        child: ColoredBox(
+          color: Colors.white,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Stack(
+                children: [
+                  ClipRRect(
+                    borderRadius:
+                        BorderRadius.circular(KonniRadius.productImage),
+                    child: Material(
+                      color: KonniColors.surfaceStage,
+                      child: InkWell(
+                        onTap: () => pushProduct(
+                          context,
+                          shop,
+                          product,
+                          heroTag: _heroTag,
+                        ),
+                        child: AspectRatio(
+                          aspectRatio: 1.04,
+                          child: Padding(
+                            padding: const EdgeInsets.all(10),
+                            child: heroImage,
                           ),
                         ),
                       ),
                     ),
                   ),
-                ),
                 if (discounted && discountPct > 0)
                   Positioned(
                     top: 8,
@@ -564,7 +601,12 @@ class ProductTile extends StatelessWidget {
                     const SizedBox(height: 2),
                   ],
                   InkWell(
-                    onTap: () => pushProduct(context, shop, product),
+                    onTap: () => pushProduct(
+                      context,
+                      shop,
+                      product,
+                      heroTag: _heroTag,
+                    ),
                     child: SizedBox(
                       height: titleHeight,
                       child: Text(
@@ -614,6 +656,7 @@ class ProductTile extends StatelessWidget {
               ),
             ),
           ],
+        ),
         ),
       ),
     );

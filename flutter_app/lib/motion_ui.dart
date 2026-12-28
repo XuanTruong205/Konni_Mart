@@ -569,27 +569,69 @@ class _DuoBadgeBounceState extends State<DuoBadgeBounce>
   }
 }
 
-/// Animated numeric/price label sliding vertically when updated.
-class DuoPriceCounter extends StatelessWidget {
+/// Animated numeric/price label with directional odometer vertical roll
+/// (rolls upward when value increases, rolls downward when value decreases).
+class DuoPriceCounter extends StatefulWidget {
   const DuoPriceCounter({
     super.key,
     required this.text,
     this.style,
+    this.numericValue,
+    this.textAlign,
   });
 
   final String text;
   final TextStyle? style;
+  final int? numericValue;
+  final TextAlign? textAlign;
+
+  @override
+  State<DuoPriceCounter> createState() => _DuoPriceCounterState();
+}
+
+class _DuoPriceCounterState extends State<DuoPriceCounter> {
+  int _direction = 1;
+
+  @override
+  void didUpdateWidget(covariant DuoPriceCounter oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.numericValue != null &&
+        oldWidget.numericValue != null &&
+        widget.numericValue != oldWidget.numericValue) {
+      _direction = widget.numericValue! > oldWidget.numericValue! ? 1 : -1;
+    } else if (widget.text != oldWidget.text) {
+      _direction = widget.text.compareTo(oldWidget.text) >= 0 ? 1 : -1;
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final reduce = MediaQuery.disableAnimationsOf(context);
+    if (reduce) {
+      return Text(
+        widget.text,
+        textAlign: widget.textAlign,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: widget.style,
+      );
+    }
     return AnimatedSwitcher(
-      duration: reduce ? Duration.zero : const Duration(milliseconds: 200),
+      duration: const Duration(milliseconds: 210),
       switchInCurve: Curves.easeOutCubic,
-      switchOutCurve: Curves.easeIn,
+      switchOutCurve: Curves.easeInCubic,
+      layoutBuilder: (currentChild, previousChildren) => Stack(
+        alignment: Alignment.centerLeft,
+        children: [
+          ...previousChildren,
+          if (currentChild != null) currentChild,
+        ],
+      ),
       transitionBuilder: (child, anim) {
+        final isIncoming = child.key == ValueKey<String>(widget.text);
+        final dy = isIncoming ? 0.34 * _direction : -0.34 * _direction;
         final slide = Tween<Offset>(
-          begin: const Offset(0, 0.22),
+          begin: Offset(0, dy),
           end: Offset.zero,
         ).animate(anim);
         return FadeTransition(
@@ -598,9 +640,12 @@ class DuoPriceCounter extends StatelessWidget {
         );
       },
       child: Text(
-        text,
-        key: ValueKey(text),
-        style: style,
+        widget.text,
+        key: ValueKey<String>(widget.text),
+        textAlign: widget.textAlign,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: widget.style,
       ),
     );
   }
@@ -637,4 +682,283 @@ class DuoFadeSlideIn extends StatelessWidget {
       child: child,
     );
   }
+}
+
+/// Choreographed staggered cascade entrance (Ticker-driven, zero pending Timers).
+/// Animates [Opacity], [Transform.translate], and subtle [Transform.scale] on GPU.
+class KonniStaggerIn extends StatelessWidget {
+  const KonniStaggerIn({
+    super.key,
+    required this.index,
+    required this.child,
+    this.stepMs = 45,
+    this.baseMs = 300,
+    this.maxStaggerIndex = 8,
+    this.offsetY = 14,
+    this.offsetX = 0,
+    this.scaleFrom = 0.975,
+  });
+
+  final int index;
+  final Widget child;
+  final int stepMs;
+  final int baseMs;
+  final int maxStaggerIndex;
+  final double offsetY;
+  final double offsetX;
+  final double scaleFrom;
+
+  @override
+  Widget build(BuildContext context) {
+    if (MediaQuery.disableAnimationsOf(context)) return child;
+    final clamped = index.clamp(0, maxStaggerIndex);
+    final delayMs = clamped * stepMs;
+    final totalMs = delayMs + baseMs;
+    final startFrac = totalMs > 0 ? delayMs / totalMs : 0.0;
+
+    return TweenAnimationBuilder<double>(
+      tween: Tween<double>(begin: 0.0, end: 1.0),
+      duration: Duration(milliseconds: totalMs),
+      curve: Interval(startFrac, 1.0, curve: KonniMotion.curve),
+      builder: (_, t, inner) {
+        final inv = 1.0 - t;
+        final scale = scaleFrom + (1.0 - scaleFrom) * t;
+        return Opacity(
+          opacity: t.clamp(0.0, 1.0),
+          child: Transform.translate(
+            offset: Offset(offsetX * inv, offsetY * inv),
+            child: Transform.scale(scale: scale, child: inner),
+          ),
+        );
+      },
+      child: child,
+    );
+  }
+}
+
+/// Tactile physical spring press wrapper using [Listener] so it never competes
+/// in the gesture arena with inner [InkWell]s or [IconButton]s.
+class KonniSpringTap extends StatefulWidget {
+  const KonniSpringTap({
+    super.key,
+    required this.child,
+    this.pressScale = 0.96,
+    this.enabled = true,
+  });
+
+  final Widget child;
+  final double pressScale;
+  final bool enabled;
+
+  @override
+  State<KonniSpringTap> createState() => _KonniSpringTapState();
+}
+
+class _KonniSpringTapState extends State<KonniSpringTap> {
+  bool _pressed = false;
+
+  void _set(bool value) {
+    if (_pressed == value || !mounted) return;
+    setState(() => _pressed = value);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!widget.enabled || MediaQuery.disableAnimationsOf(context)) {
+      return widget.child;
+    }
+    return Listener(
+      behavior: HitTestBehavior.translucent,
+      onPointerDown: (_) => _set(true),
+      onPointerUp: (_) => _set(false),
+      onPointerCancel: (_) => _set(false),
+      child: AnimatedScale(
+        scale: _pressed ? widget.pressScale : 1.0,
+        duration: _pressed
+            ? const Duration(milliseconds: 95)
+            : const Duration(milliseconds: 280),
+        curve: _pressed ? Curves.easeOut : Curves.easeOutBack,
+        child: widget.child,
+      ),
+    );
+  }
+}
+
+/// Self-drawing circular ring + continuous checkmark stroke + dual expanding
+/// pulse rings matching 00:11 of the reference video.
+class KonniAnimatedCheckmark extends StatefulWidget {
+  const KonniAnimatedCheckmark({
+    super.key,
+    this.size = 92,
+    this.color = Colors.white,
+  });
+
+  final double size;
+  final Color color;
+
+  @override
+  State<KonniAnimatedCheckmark> createState() => _KonniAnimatedCheckmarkState();
+}
+
+class _KonniAnimatedCheckmarkState extends State<KonniAnimatedCheckmark>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _ctrl;
+
+  @override
+  void initState() {
+    super.initState();
+    _ctrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 780),
+    )..forward();
+  }
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final reduce = MediaQuery.disableAnimationsOf(context);
+    return SizedBox(
+      width: widget.size * 1.35,
+      height: widget.size * 1.35,
+      child: AnimatedBuilder(
+        animation: _ctrl,
+        builder: (_, __) => CustomPaint(
+          painter: _AnimatedCheckmarkPainter(
+            progress: reduce ? 1.0 : _ctrl.value,
+            baseSize: widget.size,
+            color: widget.color,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _AnimatedCheckmarkPainter extends CustomPainter {
+  const _AnimatedCheckmarkPainter({
+    required this.progress,
+    required this.baseSize,
+    required this.color,
+  });
+
+  final double progress;
+  final double baseSize;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = Offset(size.width / 2, size.height / 2);
+    final radius = baseSize / 2;
+
+    // 1. Expanding outer pulse rings (fade cleanly to 0 at progress == 1.0)
+    if (progress > 0.25 && progress < 1.0) {
+      for (final shift in [0.25, 0.42]) {
+        if (progress <= shift) continue;
+        final rt = ((progress - shift) / (1.0 - shift)).clamp(0.0, 1.0);
+        final ringRadius = radius * (1.0 + 0.48 * Curves.easeOut.transform(rt));
+        final ringAlpha = (1.0 - rt) * 0.34;
+        final ringPaint = Paint()
+          ..color = color.withValues(alpha: ringAlpha)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.6;
+        canvas.drawCircle(center, ringRadius, ringPaint);
+      }
+    }
+
+    // 2. Soft inner translucent fill
+    final fillT = Curves.easeOut.transform((progress / 0.45).clamp(0.0, 1.0));
+    canvas.drawCircle(
+      center,
+      radius * (0.82 + 0.18 * fillT),
+      Paint()..color = color.withValues(alpha: 0.15 * fillT),
+    );
+
+    // 3. Self-drawing 360-degree circle stroke
+    final circleT =
+        Curves.easeOutCubic.transform((progress / 0.56).clamp(0.0, 1.0));
+    if (circleT > 0) {
+      final circlePaint = Paint()
+        ..color = color.withValues(alpha: 0.88)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.4
+        ..strokeCap = StrokeCap.round;
+      canvas.drawArc(
+        Rect.fromCircle(center: center, radius: radius),
+        -math.pi / 2,
+        math.pi * 2 * circleT,
+        false,
+        circlePaint,
+      );
+    }
+
+    // 4. Continuous self-drawing checkmark path
+    final checkRaw = ((progress - 0.38) / 0.52).clamp(0.0, 1.0);
+    if (checkRaw > 0) {
+      final checkT = Curves.easeOutBack.transform(checkRaw).clamp(0.0, 1.06);
+      final p0 = Offset(center.dx - radius * 0.34, center.dy + radius * 0.02);
+      final p1 = Offset(center.dx - radius * 0.08, center.dy + radius * 0.28);
+      final p2 = Offset(center.dx + radius * 0.38, center.dy - radius * 0.22);
+
+      final seg1Len = (p1 - p0).distance;
+      final seg2Len = (p2 - p1).distance;
+      final totalLen = seg1Len + seg2Len;
+      final drawn = totalLen * checkT.clamp(0.0, 1.0);
+
+      final path = Path()..moveTo(p0.dx, p0.dy);
+      if (drawn <= seg1Len) {
+        final f = (drawn / seg1Len).clamp(0.0, 1.0);
+        path.lineTo(
+          p0.dx + (p1.dx - p0.dx) * f,
+          p0.dy + (p1.dy - p0.dy) * f,
+        );
+      } else {
+        path.lineTo(p1.dx, p1.dy);
+        final f = ((drawn - seg1Len) / seg2Len).clamp(0.0, 1.0);
+        path.lineTo(
+          p1.dx + (p2.dx - p1.dx) * f,
+          p1.dy + (p2.dy - p1.dy) * f,
+        );
+      }
+
+      final checkPaint = Paint()
+        ..color = color
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 3.6
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round;
+      canvas.drawPath(path, checkPaint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _AnimatedCheckmarkPainter oldDelegate) =>
+      oldDelegate.progress != progress || oldDelegate.color != color;
+}
+
+/// Scope provided by [StoreShell] so any Quick-Add / Add-to-Cart tap can fly a
+/// parabolic particle directly into the floating circular Cart FAB and trigger
+/// a squash-and-stretch landing pulse without global GlobalKey collisions.
+class KonniCartFlightScope extends InheritedWidget {
+  const KonniCartFlightScope({
+    super.key,
+    required this.cartFabKey,
+    required this.landingTick,
+    required super.child,
+  });
+
+  final GlobalKey cartFabKey;
+  final ValueNotifier<int> landingTick;
+
+  static KonniCartFlightScope? maybeOf(BuildContext context) =>
+      context.getInheritedWidgetOfExactType<KonniCartFlightScope>();
+
+  @override
+  bool updateShouldNotify(covariant KonniCartFlightScope oldWidget) =>
+      oldWidget.cartFabKey != cartFabKey ||
+      oldWidget.landingTick != landingTick;
 }

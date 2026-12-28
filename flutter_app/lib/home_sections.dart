@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 
 import 'api.dart';
 import 'catalog.dart';
+import 'motion_ui.dart';
 import 'purchase_ui.dart';
 import 'quick_add_sheet.dart';
 import 'shop.dart';
@@ -464,14 +465,25 @@ class HomeCategoryGrid extends StatelessWidget {
           spacing: gap,
           runSpacing: 12,
           children: [
-            for (final category in visible)
-              _CategoryTile(
-                width: tileWidth,
-                name: str(category['name']),
-                image: _imageForCategory(category),
-                style: _styleForCategory(category),
-                compact: scale <= 1.2,
-                onTap: () => onBrowse(categoryId: str(category['id'])),
+            for (final (catIdx, category) in visible.indexed)
+              KonniStaggerIn(
+                index: catIdx,
+                stepMs: 28,
+                baseMs: 260,
+                maxStaggerIndex: 9,
+                offsetY: 10,
+                scaleFrom: 0.92,
+                child: KonniSpringTap(
+                  pressScale: 0.93,
+                  child: _CategoryTile(
+                    width: tileWidth,
+                    name: str(category['name']),
+                    image: _imageForCategory(category),
+                    style: _styleForCategory(category),
+                    compact: scale <= 1.2,
+                    onTap: () => onBrowse(categoryId: str(category['id'])),
+                  ),
+                ),
               ),
           ],
         );
@@ -704,8 +716,8 @@ class _FlashCountdownState extends State<_FlashCountdown> {
           color: KonniColors.surfaceMuted,
           borderRadius: BorderRadius.circular(6),
         ),
-        child: Text(
-          value,
+        child: DuoPriceCounter(
+          text: value,
           style: const TextStyle(
             color: KonniColors.ink,
             fontSize: 11.5,
@@ -769,9 +781,11 @@ class _FlashSaleCard extends StatelessWidget {
         ? ((1 - product.price / product.originalPrice) * 100).floor()
         : 0;
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
+    return KonniSpringTap(
+      pressScale: 0.965,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
         SizedBox(
           height: imageHeight,
           width: double.infinity,
@@ -871,6 +885,7 @@ class _FlashSaleCard extends StatelessWidget {
           ],
         ),
       ],
+      ),
     );
   }
 }
@@ -1268,6 +1283,16 @@ class _HomeCravingSectionState extends State<HomeCravingSection> {
             child: AnimatedSwitcher(
               duration: reduceMotion ? Duration.zero : KonniMotion.normal,
               switchInCurve: KonniMotion.curve,
+              transitionBuilder: (child, anim) => FadeTransition(
+                opacity: anim,
+                child: SlideTransition(
+                  position: Tween<Offset>(
+                    begin: const Offset(0.04, 0),
+                    end: Offset.zero,
+                  ).animate(anim),
+                  child: child,
+                ),
+              ),
               child: LayoutBuilder(
                 key: ValueKey('craving-list-$activeId'),
                 builder: (context, constraints) {
@@ -1354,7 +1379,9 @@ class OrderAgainStrip extends StatelessWidget {
               separatorBuilder: (_, __) => const SizedBox(width: 10),
               itemBuilder: (context, index) {
                 final product = products[index];
-                return Material(
+                return KonniSpringTap(
+                  pressScale: 0.97,
+                  child: Material(
                   color: KonniColors.surfaceStage,
                   borderRadius: BorderRadius.circular(18),
                   clipBehavior: Clip.antiAlias,
@@ -1424,6 +1451,7 @@ class OrderAgainStrip extends StatelessWidget {
                       ),
                     ),
                   ),
+                ),
                 );
               },
             ),

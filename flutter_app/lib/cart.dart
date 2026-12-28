@@ -8,6 +8,7 @@ import 'catalog.dart';
 import 'cart_reference_ui.dart';
 import 'checkout.dart';
 import 'growth_widgets.dart';
+import 'motion_ui.dart';
 import 'orders.dart';
 import 'purchase_ui.dart';
 import 'shop.dart';
@@ -492,23 +493,46 @@ class _CartPageState extends State<CartPage> {
                             ),
                             const SizedBox(height: 10),
                           ],
-                          for (final entry
-                              in shop.cart.entries.toList().asMap().entries) ...[
-                            if (entry.key > 0)
-                              const Divider(
-                                height: 1,
-                                color: KonniColors.border,
-                              ),
-                            Padding(
-                              padding: const EdgeInsets.symmetric(vertical: 11),
-                              key: ValueKey(entry.value.key),
-                              child: _line(
-                                context,
-                                entry.value,
-                                selected.contains(entry.value.key),
-                              ),
+                          AnimatedSize(
+                            duration: MediaQuery.disableAnimationsOf(context)
+                                ? Duration.zero
+                                : KonniMotion.normal,
+                            curve: KonniMotion.curve,
+                            alignment: Alignment.topCenter,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                for (final entry in shop.cart.entries
+                                    .toList()
+                                    .asMap()
+                                    .entries) ...[
+                                  if (entry.key > 0)
+                                    const Divider(
+                                      height: 1,
+                                      color: KonniColors.border,
+                                    ),
+                                  KonniStaggerIn(
+                                    key: ValueKey('cart-row-${entry.value.key}'),
+                                    index: entry.key,
+                                    stepMs: 36,
+                                    baseMs: 240,
+                                    maxStaggerIndex: 6,
+                                    offsetY: 10,
+                                    child: Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                          vertical: 11),
+                                      key: ValueKey(entry.value.key),
+                                      child: _line(
+                                        context,
+                                        entry.value,
+                                        selected.contains(entry.value.key),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ],
                             ),
-                          ],
+                          ),
                           Align(
                             alignment: Alignment.centerLeft,
                             child: TextButton.icon(
@@ -720,21 +744,18 @@ class _CartPageState extends State<CartPage> {
             Flexible(
                 child: Align(
                     alignment: Alignment.centerRight,
-                    child: AnimatedSwitcher(
-                      duration: KonniMotion.fast,
-                      child: Text(value,
-                          key: ValueKey(value),
-                          textAlign: TextAlign.right,
-                          style: KonniText.price(
-                              fontSize: strong ? 18 : 13,
-                              color: strong
-                                  ? KonniColors.brand
-                                  : green
-                                      ? KonniColors.success
-                                      : KonniColors.ink,
-                              fontWeight: strong
-                                  ? FontWeight.w700
-                                  : FontWeight.w600)),
+                    child: DuoPriceCounter(
+                      text: value,
+                      textAlign: TextAlign.right,
+                      style: KonniText.price(
+                          fontSize: strong ? 18 : 13,
+                          color: strong
+                              ? KonniColors.brand
+                              : green
+                                  ? KonniColors.success
+                                  : KonniColors.ink,
+                          fontWeight:
+                              strong ? FontWeight.w700 : FontWeight.w600),
                     )))
           ]));
 

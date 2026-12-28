@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'api.dart';
 import 'cart.dart' show CartRoute;
 import 'catalog.dart' show ProductImage, pushProduct;
+import 'motion_ui.dart';
 import 'purchase_ui.dart';
 import 'shop.dart';
 
@@ -310,6 +311,7 @@ Future<void> showQuickAddSheet(
       isScrollControlled: true,
       useSafeArea: true,
       showDragHandle: true,
+      barrierColor: const Color(0x73111827),
       backgroundColor: KonniColors.canvas,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(
@@ -508,31 +510,28 @@ class _QuickAddSheetState extends State<_QuickAddSheet> {
                 ),
               ),
               const SizedBox(width: 12),
-              AnimatedSwitcher(
-                duration: reduceMotion ? Duration.zero : KonniMotion.fast,
-                child: Column(
-                  key: ValueKey(_selected.id),
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  DuoPriceCounter(
+                    text: vnd(_selected.price),
+                    numericValue: _selected.price,
+                    style: KonniText.price(
+                      fontSize: 17.5,
+                      color: KonniColors.brand,
+                    ),
+                  ),
+                  if (discounted)
                     Text(
-                      vnd(_selected.price),
+                      vnd(_selected.originalPrice),
                       style: KonniText.price(
-                        fontSize: 17.5,
-                        color: KonniColors.brand,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w400,
+                        color: KonniColors.inkMuted,
+                        decoration: TextDecoration.lineThrough,
                       ),
                     ),
-                    if (discounted)
-                      Text(
-                        vnd(_selected.originalPrice),
-                        style: KonniText.price(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w400,
-                          color: KonniColors.inkMuted,
-                          decoration: TextDecoration.lineThrough,
-                        ),
-                      ),
-                  ],
-                ),
+                ],
               ),
             ],
           ),
@@ -642,14 +641,17 @@ class _QuickAddSheetState extends State<_QuickAddSheet> {
                     ),
                     ConstrainedBox(
                       constraints: const BoxConstraints(minWidth: 26),
-                      child: Text(
-                        '$_qty',
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w700,
-                          color: KonniColors.ink,
-                          fontFeatures: [FontFeature.tabularFigures()],
+                      child: Center(
+                        child: DuoPriceCounter(
+                          text: '$_qty',
+                          numericValue: _qty,
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w700,
+                            color: KonniColors.ink,
+                            fontFeatures: [FontFeature.tabularFigures()],
+                          ),
                         ),
                       ),
                     ),
@@ -688,13 +690,14 @@ class _QuickAddSheetState extends State<_QuickAddSheet> {
                             color: Colors.white,
                           ),
                         )
-                      : Text(
-                          ctaLabel,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
+                      : DuoPriceCounter(
+                          text: ctaLabel,
+                          numericValue: totalVnd,
+                          textAlign: TextAlign.center,
                           style: const TextStyle(
                             fontSize: 14.5,
                             fontWeight: FontWeight.w700,
+                            color: Colors.white,
                             fontFeatures: [FontFeature.tabularFigures()],
                           ),
                         ),

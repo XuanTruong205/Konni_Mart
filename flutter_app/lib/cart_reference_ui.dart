@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'api.dart';
 import 'catalog.dart';
+import 'motion_ui.dart';
 import 'purchase_ui.dart';
 import 'shop.dart';
 
@@ -121,15 +122,18 @@ class CartProductCardContent extends StatelessWidget {
           ),
           ConstrainedBox(
             constraints: const BoxConstraints(minWidth: 20),
-            child: Text(
-              '$quantity',
-              textAlign: TextAlign.center,
-              style: const TextStyle(
-                fontSize: 13.5,
-                height: 1.2,
-                color: KonniColors.ink,
-                fontWeight: FontWeight.w700,
-                fontFeatures: [FontFeature.tabularFigures()],
+            child: Center(
+              child: DuoPriceCounter(
+                text: '$quantity',
+                numericValue: quantity,
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  fontSize: 13.5,
+                  height: 1.2,
+                  color: KonniColors.ink,
+                  fontWeight: FontWeight.w700,
+                  fontFeatures: [FontFeature.tabularFigures()],
+                ),
               ),
             ),
           ),

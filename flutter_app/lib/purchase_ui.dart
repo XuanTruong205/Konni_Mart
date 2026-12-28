@@ -1,9 +1,11 @@
 // Material remains available through the Flutter SDK for older toolchains.
 // ignore_for_file: deprecated_member_use
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import 'konni_theme.dart';
 export 'konni_theme.dart';
+import 'motion_ui.dart' show KonniCartFlightScope;
 
 // Backward-compatible aliases pointing to KonniColors (single source of truth).
 const brand = KonniColors.brand;
@@ -159,20 +161,54 @@ void showAddedToCartToast(
 
 OverlayEntry? _activeCartBurst;
 
-/// Subtle "+1" pill that floats upward toward the cart badge when adding an item.
+/// Parabolic Bézier "Fly-to-Cart" arc from the tapped control directly into the
+/// floating circular Crimson Cart FAB, triggering a landing bounce on impact.
 void showAddToCartBurst(BuildContext context, {int quantity = 1}) {
   if (MediaQuery.disableAnimationsOf(context)) return;
   final overlay = Overlay.maybeOf(context, rootOverlay: true);
   if (overlay == null) return;
+  final overlayBox = overlay.context.findRenderObject() as RenderBox?;
+  final screenSize = overlayBox?.size ?? MediaQuery.sizeOf(context);
+
+  Offset start = Offset(screenSize.width * 0.55, screenSize.height * 0.52);
+  final originObj = context.findRenderObject();
+  if (originObj is RenderBox && originObj.hasSize && originObj.attached) {
+    final global = originObj.localToGlobal(
+      originObj.size.center(Offset.zero),
+      ancestor: overlayBox,
+    );
+    if (global.dx.isFinite && global.dy.isFinite) {
+      start = global;
+    }
+  }
+
+  final flightScope = KonniCartFlightScope.maybeOf(context);
+  Offset end = Offset(screenSize.width - 43, screenSize.height - 44);
+  final targetObj = flightScope?.cartFabKey.currentContext?.findRenderObject();
+  if (targetObj is RenderBox && targetObj.hasSize && targetObj.attached) {
+    final global = targetObj.localToGlobal(
+      targetObj.size.center(Offset.zero),
+      ancestor: overlayBox,
+    );
+    if (global.dx.isFinite && global.dy.isFinite) {
+      end = global;
+    }
+  }
+
   _activeCartBurst?.remove();
   _activeCartBurst = null;
   late OverlayEntry entry;
   entry = OverlayEntry(
     builder: (_) => _CartPlusBurst(
       label: '+$quantity',
+      start: start,
+      end: end,
       onDone: () {
         if (entry.mounted) entry.remove();
         if (identical(_activeCartBurst, entry)) _activeCartBurst = null;
+        if (flightScope != null) {
+          flightScope.landingTick.value++;
+        }
       },
     ),
   );
@@ -526,8 +562,15 @@ class _ShimmerBoxState extends State<ShimmerBox>
 }
 
 class _CartPlusBurst extends StatefulWidget {
-  const _CartPlusBurst({required this.label, required this.onDone});
+  const _CartPlusBurst({
+    required this.label,
+    required this.start,
+    required this.end,
+    required this.onDone,
+  });
   final String label;
+  final Offset start;
+  final Offset end;
   final VoidCallback onDone;
 
   @override
@@ -538,7 +581,7 @@ class _CartPlusBurstState extends State<_CartPlusBurst>
     with SingleTickerProviderStateMixin {
   late final AnimationController _ctrl = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 620),
+    duration: const Duration(milliseconds: 520),
   );
 
   @override
@@ -558,53 +601,72 @@ class _CartPlusBurstState extends State<_CartPlusBurst>
 
   @override
   Widget build(BuildContext context) {
+    final p0 = widget.start;
+    final p2 = widget.end;
+    final peakY = math.min(p0.dy, p2.dy) - 96.0;
+    final p1 = Offset((p0.dx + p2.dx) * 0.52, peakY);
+
     return Stack(
       children: [
         AnimatedBuilder(
           animation: _ctrl,
           builder: (_, child) {
-            final t = Curves.easeOutCubic.transform(_ctrl.value);
-            final opacity = t < 0.7 ? 1.0 : ((1.0 - t) / 0.3).clamp(0.0, 1.0);
+            final raw = _ctrl.value;
+            final t = Curves.easeInOutCubic.transform(raw);
+            final inv = 1.0 - t;
+            final x = inv * inv * p0.dx + 2 * inv * t * p1.dx + t * t * p2.dx;
+            final y = inv * inv * p0.dy + 2 * inv * t * p1.dy + t * t * p2.dy;
+            final scale = raw < 0.22
+                ? 0.85 + 0.32 * Curves.easeOutBack.transform(raw / 0.22)
+                : 1.17 - 0.68 * ((raw - 0.22) / 0.78).clamp(0.0, 1.0);
+            final opacity =
+                raw < 0.84 ? 1.0 : ((1.0 - raw) / 0.16).clamp(0.0, 1.0);
+
             return Positioned(
-              right: 26,
-              bottom: 84 + (t * 78),
+              left: x - 22,
+              top: y - 14,
               child: IgnorePointer(
                 child: Opacity(
                   opacity: opacity,
-                  child: Transform.scale(
-                    scale: 0.85 +
-                        (0.25 * (1 - (t - 0.3).abs()).clamp(0.0, 1.0)),
-                    child: child,
-                  ),
+                  child: Transform.scale(scale: scale, child: child),
                 ),
               ),
             );
           },
-          child: Material(
-          color: brand,
-          elevation: 4,
-          shape: const StadiumBorder(),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Icon(Icons.shopping_cart_outlined,
-                    size: 13, color: Colors.white),
-                const SizedBox(width: 3),
-                Text(
-                  widget.label,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w800,
-                  ),
+          child: DecoratedBox(
+            decoration: const BoxDecoration(
+              color: KonniColors.brand,
+              borderRadius: BorderRadius.all(Radius.circular(999)),
+              boxShadow: [
+                BoxShadow(
+                  color: Color(0x45c8102e),
+                  blurRadius: 12,
+                  offset: Offset(0, 4),
                 ),
               ],
             ),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(Icons.shopping_bag_rounded,
+                      size: 13, color: Colors.white),
+                  const SizedBox(width: 3),
+                  Text(
+                    widget.label,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      decoration: TextDecoration.none,
+                    ),
+                  ),
+                ],
+              ),
+            ),
           ),
         ),
-      ),
       ],
     );
   }

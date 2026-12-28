@@ -9,6 +9,7 @@ import 'api.dart';
 import 'catalog.dart';
 import 'growth_widgets.dart';
 import 'home_sections.dart';
+import 'motion_ui.dart';
 import 'orders.dart';
 import 'purchase_ui.dart';
 import 'shop.dart';
@@ -713,20 +714,24 @@ class _HomePageState extends State<HomePage> {
           slivers: [
             SliverToBoxAdapter(
               child: wrapSection(
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-                  child: Align(
-                    alignment: Alignment.centerLeft,
-                    child: Text(
-                      greetingText,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 22,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: -0.45,
-                        height: 1.18,
-                        color: KonniColors.ink,
+                KonniStaggerIn(
+                  index: 0,
+                  offsetY: 12,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        greetingText,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 22,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: -0.45,
+                          height: 1.18,
+                          color: KonniColors.ink,
+                        ),
                       ),
                     ),
                   ),
@@ -745,9 +750,13 @@ class _HomePageState extends State<HomePage> {
                 title: Center(
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(maxWidth: 1120),
-                    child: BrowseSearch(
-                      shop: shop,
-                      label: 'Tìm tên, thương hiệu hoặc quy cách',
+                    child: KonniStaggerIn(
+                      index: 1,
+                      offsetY: 10,
+                      child: BrowseSearch(
+                        shop: shop,
+                        label: 'Tìm tên, thương hiệu hoặc quy cách',
+                      ),
                     ),
                   ),
                 ),
@@ -790,8 +799,18 @@ class _HomePageState extends State<HomePage> {
                   wrapSection(_HomeNotice(catalog.pauseReason.isEmpty
                       ? 'Cửa hàng đang tạm ngưng nhận đơn mới.'
                       : 'Tạm ngưng nhận đơn. ${catalog.pauseReason}')),
-                for (final section in buildOrderedSections())
-                  section is SizedBox ? section : wrapSection(section),
+                for (final (secIdx, section) in buildOrderedSections().indexed)
+                  section is SizedBox
+                      ? section
+                      : wrapSection(
+                          KonniStaggerIn(
+                            index: secIdx + 2,
+                            stepMs: 42,
+                            maxStaggerIndex: 7,
+                            offsetY: 16,
+                            child: section,
+                          ),
+                        ),
                 if (recommendedList.isNotEmpty)
                   wrapSection(HorizontalProductShelf(
                     title: str(recommendedGroup['title']).trim().isNotEmpty

@@ -19,9 +19,15 @@ import 'short_video_widgets.dart';
 import 'variant_comparison.dart';
 
 class ProductPage extends StatefulWidget {
-  const ProductPage({super.key, required this.shop, required this.product});
+  const ProductPage({
+    super.key,
+    required this.shop,
+    required this.product,
+    this.heroTag,
+  });
   final Shop shop;
   final Product product;
+  final String? heroTag;
 
   @override
   State<ProductPage> createState() => _ProductPageState();
@@ -459,6 +465,7 @@ class _ProductPageState extends State<ProductPage> {
                       onThumbnailTap: _selectGalleryImage,
                       isFavorite: isFav,
                       onToggleFavorite: _favorite,
+                      heroTag: widget.heroTag,
                       onOpenZoom: () => Navigator.of(context).push<void>(
                         MaterialPageRoute(
                           fullscreenDialog: true,

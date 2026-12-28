@@ -142,4 +142,60 @@ void main() {
       expect(find.text('450.000 ₫'), findsOneWidget);
     }
   });
+
+  testWidgets(
+      'KonniStaggerIn, KonniSpringTap, KonniAnimatedCheckmark & directional DuoPriceCounter settle cleanly',
+      (tester) async {
+    for (final disableAnimations in [false, true]) {
+      var tapped = 0;
+      var amount = 100000;
+      late StateSetter setHostState;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: MediaQuery(
+            data: MediaQueryData(disableAnimations: disableAnimations),
+            child: Scaffold(
+              body: StatefulBuilder(
+                builder: (_, setState) {
+                  setHostState = setState;
+                  return Column(
+                    children: [
+                      const KonniStaggerIn(
+                        index: 2,
+                        child: Text('Cascade Block'),
+                      ),
+                      KonniSpringTap(
+                        child: FilledButton(
+                          onPressed: () => tapped++,
+                          child: const Text('Chạm lò xo'),
+                        ),
+                      ),
+                      const KonniAnimatedCheckmark(size: 72),
+                      DuoPriceCounter(
+                        text: '$amount ₫',
+                        numericValue: amount,
+                      ),
+                    ],
+                  );
+                },
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.pumpAndSettle();
+      expect(find.text('Cascade Block'), findsOneWidget);
+      await tester.tap(find.text('Chạm lò xo'));
+      await tester.pumpAndSettle();
+      expect(tapped, 1);
+
+      setHostState(() => amount = 200000);
+      await tester.pump(const Duration(milliseconds: 80));
+      await tester.pumpAndSettle();
+      expect(find.text('200000 ₫'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    }
+  });
 }

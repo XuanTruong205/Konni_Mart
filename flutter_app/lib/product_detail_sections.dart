@@ -26,6 +26,7 @@ class ProductDetailGallery extends StatelessWidget {
     required this.isFavorite,
     required this.onToggleFavorite,
     required this.onOpenZoom,
+    this.heroTag,
   });
 
   final Product item;
@@ -37,6 +38,7 @@ class ProductDetailGallery extends StatelessWidget {
   final bool isFavorite;
   final VoidCallback onToggleFavorite;
   final VoidCallback onOpenZoom;
+  final String? heroTag;
 
   @override
   Widget build(BuildContext context) {
@@ -69,15 +71,23 @@ class ProductDetailGallery extends StatelessWidget {
                         controller: pageController,
                         itemCount: total,
                         onPageChanged: onPageChanged,
-                        itemBuilder: (context, index) => Padding(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 16, vertical: 10),
-                          child: ProductImage(
+                        itemBuilder: (context, index) {
+                          Widget img = ProductImage(
                             key: Key('detail-gallery-$index'),
                             src: images.isEmpty ? '' : images[index],
                             fit: BoxFit.contain,
-                          ),
-                        ),
+                          );
+                          if (index == 0 &&
+                              heroTag != null &&
+                              !MediaQuery.disableAnimationsOf(context)) {
+                            img = Hero(tag: heroTag!, child: img);
+                          }
+                          return Padding(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 16, vertical: 10),
+                            child: img,
+                          );
+                        },
                       ),
                     ),
                   ),

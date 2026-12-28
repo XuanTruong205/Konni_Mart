@@ -277,64 +277,96 @@ class _PhoneAuthSheetState extends State<_PhoneAuthSheet>
               child: Center(
                 child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 28),
-                  child: DuoFadeSlideIn(
-                    offsetY: 16,
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Container(
-                          width: 72,
-                          height: 72,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: Colors.white.withValues(alpha: 0.14),
-                            border: Border.all(
-                              color: Colors.white.withValues(alpha: 0.35),
-                            ),
-                          ),
-                          padding: const EdgeInsets.all(6),
-                          child: ClipOval(
-                            child: Image.asset(
-                              'assets/konni-mart-logo.jpg',
-                              fit: BoxFit.cover,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 22),
-                        Text(
-                          'Chào mừng trở lại,\n$_welcomeName',
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(
-                            fontSize: 28,
-                            height: 1.2,
-                            fontWeight: FontWeight.w700,
-                            letterSpacing: -0.5,
-                            color: Colors.white,
-                          ),
-                        ),
-                        if (_welcomeSub.isNotEmpty) ...[
-                          const SizedBox(height: 12),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 14,
-                              vertical: 6,
-                            ),
-                            decoration: BoxDecoration(
-                              color: Colors.white.withValues(alpha: 0.16),
-                              borderRadius: BorderRadius.circular(999),
-                            ),
-                            child: Text(
-                              _welcomeSub,
-                              textAlign: TextAlign.center,
-                              style: const TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w600,
-                                color: Colors.white,
+                  child: AnimatedBuilder(
+                    animation: _welcomeCtrl,
+                    builder: (_, child) {
+                      final t = _welcomeCtrl.value;
+                      // 0.0 -> 0.45: spring glide-in from left; 0.78 -> 1.0: zoom out right (00:05)
+                      final dx = t < 0.45
+                          ? -54.0 *
+                              (1.0 -
+                                  Curves.easeOutBack
+                                      .transform((t / 0.45).clamp(0.0, 1.0)))
+                          : t > 0.78
+                              ? 95.0 *
+                                  Curves.easeInCubic
+                                      .transform(((t - 0.78) / 0.22).clamp(0.0, 1.0))
+                              : 0.0;
+                      final alpha = t > 0.82
+                          ? (1.0 - (t - 0.82) / 0.18).clamp(0.0, 1.0)
+                          : (t / 0.28).clamp(0.0, 1.0);
+                      return Opacity(
+                        opacity: alpha,
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Transform.translate(
+                              offset: Offset(dx, 0),
+                              child: Container(
+                                width: 80,
+                                height: 80,
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  color: Colors.white.withValues(alpha: 0.16),
+                                  border: Border.all(
+                                    color: Colors.white.withValues(alpha: 0.38),
+                                  ),
+                                ),
+                                padding: const EdgeInsets.all(6),
+                                child: ClipOval(
+                                  child: Image.asset(
+                                    'assets/konni-mart-logo.jpg',
+                                    fit: BoxFit.cover,
+                                  ),
+                                ),
                               ),
                             ),
+                            const SizedBox(height: 22),
+                            child!,
+                          ],
+                        ),
+                      );
+                    },
+                    child: DuoFadeSlideIn(
+                      offsetY: 16,
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            'Chào mừng trở lại,\n$_welcomeName',
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(
+                              fontSize: 28,
+                              height: 1.2,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: -0.5,
+                              color: Colors.white,
+                            ),
                           ),
+                          if (_welcomeSub.isNotEmpty) ...[
+                            const SizedBox(height: 12),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 6,
+                              ),
+                              decoration: BoxDecoration(
+                                color: Colors.white.withValues(alpha: 0.16),
+                                borderRadius: BorderRadius.circular(999),
+                              ),
+                              child: Text(
+                                _welcomeSub,
+                                textAlign: TextAlign.center,
+                                style: const TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w600,
+                                  color: Colors.white,
+                                ),
+                              ),
+                            ),
+                          ],
                         ],
-                      ],
+                      ),
                     ),
                   ),
                 ),
@@ -497,33 +529,43 @@ class _PhoneAuthSheetState extends State<_PhoneAuthSheet>
                       ),
                       SliverFillRemaining(
                         hasScrollBody: false,
-                        child: ClipRRect(
-                          borderRadius: const BorderRadius.vertical(
-                            top: Radius.circular(KonniRadius.sheetLarge),
-                          ),
-                          child: Material(
-                            color: Colors.white,
-                            child: SafeArea(
-                              top: false,
-                              child: Padding(
-                                padding:
-                                    const EdgeInsets.fromLTRB(22, 24, 22, 24),
-                                child: Column(
-                                  mainAxisSize: MainAxisSize.min,
-                                  crossAxisAlignment:
-                                      CrossAxisAlignment.stretch,
-                                  children: [
-                                    Text(
-                                      _stepOtp
-                                          ? 'Nhập mã xác thực'
-                                          : 'Đăng nhập bằng số điện thoại',
-                                      style: const TextStyle(
-                                        fontSize: 18,
-                                        fontWeight: FontWeight.w700,
-                                        letterSpacing: -0.25,
-                                        color: _charcoal,
+                        child: KonniStaggerIn(
+                          index: 1,
+                          stepMs: 90,
+                          baseMs: 360,
+                          offsetY: 42,
+                          scaleFrom: 0.99,
+                          child: ClipRRect(
+                            borderRadius: const BorderRadius.vertical(
+                              top: Radius.circular(KonniRadius.sheetLarge),
+                            ),
+                            child: Material(
+                              color: Colors.white,
+                              child: SafeArea(
+                                top: false,
+                                child: Padding(
+                                  padding:
+                                      const EdgeInsets.fromLTRB(22, 24, 22, 24),
+                                  child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.stretch,
+                                    children: [
+                                      KonniStaggerIn(
+                                        index: 2,
+                                        offsetY: 12,
+                                        child: Text(
+                                          _stepOtp
+                                              ? 'Nhập mã xác thực'
+                                              : 'Đăng nhập bằng số điện thoại',
+                                          style: const TextStyle(
+                                            fontSize: 18,
+                                            fontWeight: FontWeight.w700,
+                                            letterSpacing: -0.25,
+                                            color: _charcoal,
+                                          ),
+                                        ),
                                       ),
-                                    ),
                                     const SizedBox(height: 16),
                                     if (!_stepOtp && showZaloQuickBtn) ...[
                                       OutlinedButton.icon(
@@ -762,6 +804,7 @@ class _PhoneAuthSheetState extends State<_PhoneAuthSheet>
                               ),
                             ),
                           ),
+                        ),
                         ),
                       ),
                     ],

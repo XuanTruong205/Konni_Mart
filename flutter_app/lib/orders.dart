@@ -255,41 +255,15 @@ class _OrderReceiptPageState extends State<OrderReceiptPage> {
                               child: Column(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
-                                  TweenAnimationBuilder<double>(
-                                    tween: Tween<double>(
-                                      begin:
-                                          MediaQuery.disableAnimationsOf(context)
-                                              ? 1.0
-                                              : 0.42,
-                                      end: 1.0,
-                                    ),
-                                    duration: const Duration(milliseconds: 560),
-                                    curve: Curves.elasticOut,
-                                    builder: (_, s, child) =>
-                                        Transform.scale(scale: s, child: child),
-                                    child: Container(
-                                      width: 86,
-                                      height: 86,
-                                      decoration: BoxDecoration(
-                                        color: Colors.white
-                                            .withValues(alpha: 0.16),
-                                        shape: BoxShape.circle,
-                                        border: Border.all(
-                                          color: Colors.white
-                                              .withValues(alpha: 0.78),
-                                          width: 2,
-                                        ),
-                                      ),
-                                      child: const Icon(
-                                        Icons.check_rounded,
-                                        size: 44,
-                                        color: Colors.white,
-                                      ),
-                                    ),
+                                  const KonniAnimatedCheckmark(
+                                    size: 88,
+                                    color: Colors.white,
                                   ),
-                                  const SizedBox(height: 20),
-                                  const DuoFadeSlideIn(
-                                    offsetY: 10,
+                                  const SizedBox(height: 16),
+                                  const KonniStaggerIn(
+                                    index: 2,
+                                    stepMs: 75,
+                                    offsetY: 12,
                                     child: Text(
                                       'Đã gửi đơn',
                                       textAlign: TextAlign.center,
@@ -302,8 +276,10 @@ class _OrderReceiptPageState extends State<OrderReceiptPage> {
                                     ),
                                   ),
                                   const SizedBox(height: 8),
-                                  DuoFadeSlideIn(
-                                    offsetY: 8,
+                                  KonniStaggerIn(
+                                    index: 3,
+                                    stepMs: 75,
+                                    offsetY: 10,
                                     child: Text(
                                       orderStatus(order),
                                       textAlign: TextAlign.center,
@@ -315,8 +291,10 @@ class _OrderReceiptPageState extends State<OrderReceiptPage> {
                                     ),
                                   ),
                                   const SizedBox(height: 6),
-                                  DuoFadeSlideIn(
-                                    offsetY: 8,
+                                  KonniStaggerIn(
+                                    index: 4,
+                                    stepMs: 75,
+                                    offsetY: 10,
                                     child: Text(
                                       etaLine,
                                       textAlign: TextAlign.center,
