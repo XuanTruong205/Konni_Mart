@@ -33,13 +33,18 @@ class MemberTierProgressSection extends StatelessWidget {
       return const SizedBox.shrink();
     }
     final tier = object(loyalty['tier']);
-    final nextTier = loyalty['nextTier'] is Map ? object(loyalty['nextTier']) : null;
-    final tierName = str(tier['name']).isNotEmpty ? str(tier['name']) : 'Thành viên';
-    final bonusRate = (tier['bonusRate'] is num) ? (tier['bonusRate'] as num).toDouble() : 1.0;
+    final nextTier =
+        loyalty['nextTier'] is Map ? object(loyalty['nextTier']) : null;
+    final tierName =
+        str(tier['name']).isNotEmpty ? str(tier['name']) : 'Thành viên';
+    final bonusRate =
+        (tier['bonusRate'] is num) ? (tier['bonusRate'] as num).toDouble() : 1.0;
     final lifetimeSpent = integer(loyalty['lifetimeSpentVnd']);
     final currentMin = integer(tier['minSpend']);
-    final nextMin = nextTier != null ? integer(nextTier['minSpend']) : currentMin;
-    final remaining = nextTier != null ? (nextMin - lifetimeSpent).clamp(0, nextMin) : 0;
+    final nextMin =
+        nextTier != null ? integer(nextTier['minSpend']) : currentMin;
+    final remaining =
+        nextTier != null ? (nextMin - lifetimeSpent).clamp(0, nextMin) : 0;
     final span = nextMin > currentMin ? (nextMin - currentMin) : 1;
     final progress = nextTier == null
         ? 1.0
@@ -48,81 +53,131 @@ class MemberTierProgressSection extends StatelessWidget {
     final nextRate = (nextTier?['bonusRate'] is num)
         ? (nextTier!['bonusRate'] as num).toDouble()
         : bonusRate;
+    final bonusLabel = bonusRate == bonusRate.roundToDouble()
+        ? '${bonusRate.toInt()}'
+        : bonusRate.toStringAsFixed(1);
+    final nextRateLabel = nextRate == nextRate.roundToDouble()
+        ? '${nextRate.toInt()}'
+        : nextRate.toStringAsFixed(1);
+    final hintText = nextTier != null
+        ? 'Còn ${vnd(remaining)} để lên hạng $nextName · tích x$nextRateLabel điểm'
+        : 'Bạn đang ở hạng cao nhất tại Konni Mart!';
 
-    return Material(
-      color: Colors.white,
-      child: InkWell(
-        onTap: onTapCard,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Wrap(
-                spacing: 8,
-                runSpacing: 4,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                    decoration: BoxDecoration(
-                      color: const Color(0xfffef3f2),
-                      borderRadius: BorderRadius.circular(6),
-                      border: Border.all(color: const Color(0xffe5e7eb)),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Konni3dGlyph(
-                            kind: KonniIconKind.loyaltyMedal, size: 15),
-                        const SizedBox(width: 4),
-                        Text(
-                          tierName,
-                          style: const TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w700,
-                            color: brand,
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: KonniSpringTap(
+        pressScale: 0.985,
+        enabled: onTapCard != null,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(KonniRadius.card),
+            boxShadow: konniCardShadow,
+          ),
+          child: Material(
+            key: const Key('member-tier-progress-card'),
+            color: KonniColors.canvas,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(KonniRadius.card),
+              side: const BorderSide(color: KonniColors.border),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: onTapCard,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 48),
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 6,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 9, vertical: 4),
+                            decoration: BoxDecoration(
+                              color: KonniColors.brandSoft,
+                              borderRadius: BorderRadius.circular(999),
+                              border: Border.all(color: KonniColors.brandBorder),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Konni3dGlyph(
+                                    kind: KonniIconKind.loyaltyMedal, size: 15),
+                                const SizedBox(width: 4),
+                                Flexible(
+                                  child: Text(
+                                    tierName,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w700,
+                                      color: KonniColors.brand,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
-                        ),
-                      ],
-                    ),
+                          Text(
+                            'Tích x$bonusLabel điểm',
+                            style: const TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: KonniColors.inkMuted,
+                            ),
+                          ),
+                          Text(
+                            '· Đã chi ${vnd(lifetimeSpent)}',
+                            style: const TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: KonniColors.ink,
+                              fontFeatures: [FontFeature.tabularFigures()],
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 11),
+                      DuoXpProgressBar(
+                        value: progress,
+                        height: 8,
+                        trackColor: KonniColors.surfaceMuted,
+                      ),
+                      const SizedBox(height: 9),
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(
+                            child: Text(
+                              hintText,
+                              style: const TextStyle(
+                                fontSize: 12.5,
+                                height: 1.4,
+                                color: KonniColors.inkSecondary,
+                              ),
+                            ),
+                          ),
+                          if (onTapCard != null) ...[
+                            const SizedBox(width: 4),
+                            const Icon(
+                              Icons.chevron_right_rounded,
+                              size: 18,
+                              color: KonniColors.inkSubtle,
+                            ),
+                          ],
+                        ],
+                      ),
+                    ],
                   ),
-                  Text(
-                    'Tích x${bonusRate == bonusRate.roundToDouble() ? bonusRate.toInt() : bonusRate.toStringAsFixed(1)} điểm',
-                    style: const TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      color: _subText,
-                    ),
-                  ),
-                  Text(
-                    '· Đã chi ${vnd(lifetimeSpent)}',
-                    style: const TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      color: _charcoal,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 10),
-              DuoXpProgressBar(
-                value: progress,
-                height: 8,
-                trackColor: const Color(0xffe5e7eb),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                nextTier != null
-                    ? 'Còn ${vnd(remaining)} nữa để lên hạng $nextName — tích x${nextRate == nextRate.roundToDouble() ? nextRate.toInt() : nextRate.toStringAsFixed(1)} điểm & ưu đãi thành viên'
-                    : 'Bạn đang ở hạng cao nhất tại Konni Mart!',
-                style: const TextStyle(
-                  fontSize: 12.5,
-                  height: 1.35,
-                  color: _charcoal,
                 ),
               ),
-            ],
+            ),
           ),
         ),
       ),
@@ -211,94 +266,172 @@ class _DailyCheckinSectionState extends State<DailyCheckinSection> {
     final todayReward =
         rewards[(nextDay - 1).clamp(0, rewards.length - 1)];
 
-    return DuoConfettiBurst(
-      trigger: _celebrateSeq,
-      child: Material(
-        color: Colors.white,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
-          child: Stack(
-            clipBehavior: Clip.none,
-            children: [
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
+    final largeText = MediaQuery.textScalerOf(context).scale(14) > 19;
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: DuoConfettiBurst(
+        trigger: _celebrateSeq,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(KonniRadius.card),
+            boxShadow: konniCardShadow,
+          ),
+          child: Material(
+            key: const Key('daily-checkin-card'),
+            color: KonniColors.canvas,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(KonniRadius.card),
+              side: const BorderSide(color: KonniColors.border),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+              child: Stack(
+                clipBehavior: Clip.none,
                 children: [
-                  Row(
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      const Konni3dGlyph(kind: KonniIconKind.coin, size: 18),
-                      const SizedBox(width: 6),
-                      const Expanded(
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 6,
+                        alignment: WrapAlignment.spaceBetween,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Konni3dGlyph(
+                                  kind: KonniIconKind.coin, size: 19),
+                              const SizedBox(width: 7),
+                              const Flexible(
+                                child: Text(
+                                  'Điểm danh nhận điểm mỗi ngày',
+                                  style: TextStyle(
+                                    fontSize: 14.5,
+                                    fontWeight: FontWeight.w700,
+                                    letterSpacing: -0.1,
+                                    color: KonniColors.ink,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          if (signedIn && streakDay > 0)
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 9, vertical: 3),
+                              decoration: BoxDecoration(
+                                color: KonniColors.brandSoft,
+                                borderRadius: BorderRadius.circular(999),
+                              ),
+                              child: Text(
+                                'Chuỗi $streakDay/7 ngày',
+                                style: const TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: KonniColors.brand,
+                                  fontFeatures: [FontFeature.tabularFigures()],
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      LayoutBuilder(
+                        builder: (context, constraints) {
+                          final wrapGrid =
+                              largeText || constraints.maxWidth < 305;
+                          final cells = [
+                            for (var i = 0; i < 7; i++)
+                              _dayCell(
+                                day: i + 1,
+                                points: rewards[i],
+                                done: signedIn && (i + 1) <= streakDay,
+                                isToday: signedIn &&
+                                    !checkedToday &&
+                                    (i + 1) == nextDay,
+                                isDay7: i == 6,
+                              ),
+                          ];
+                          if (wrapGrid) {
+                            return Column(
+                              children: [
+                                Row(
+                                  children: [
+                                    for (var i = 0; i < 4; i++) ...[
+                                      if (i > 0) const SizedBox(width: 6),
+                                      Expanded(child: cells[i]),
+                                    ],
+                                  ],
+                                ),
+                                const SizedBox(height: 6),
+                                Row(
+                                  children: [
+                                    for (var i = 4; i < 7; i++) ...[
+                                      if (i > 4) const SizedBox(width: 6),
+                                      Expanded(child: cells[i]),
+                                    ],
+                                    const SizedBox(width: 6),
+                                    const Spacer(),
+                                  ],
+                                ),
+                              ],
+                            );
+                          }
+                          return Row(
+                            children: [
+                              for (var i = 0; i < 7; i++) ...[
+                                if (i > 0) const SizedBox(width: 6),
+                                Expanded(child: cells[i]),
+                              ],
+                            ],
+                          );
+                        },
+                      ),
+                      const SizedBox(height: 13),
+                      DuoPressButton(
+                        buttonKey: const Key('daily-checkin-btn'),
+                        height: 46,
+                        borderRadius: KonniRadius.control,
+                        depth: checkedToday ? 0 : 3,
+                        backgroundColor: checkedToday
+                            ? KonniColors.surfaceMuted
+                            : KonniColors.brand,
+                        foregroundColor:
+                            checkedToday ? KonniColors.inkMuted : Colors.white,
+                        disabledBackgroundColor: KonniColors.surfaceMuted,
+                        disabledForegroundColor: KonniColors.inkMuted,
+                        onPressed: _busy || checkedToday ? null : _checkin,
                         child: Text(
-                          'Điểm danh nhận điểm mỗi ngày',
-                          style: TextStyle(
-                            fontSize: 14.5,
+                          _busy
+                              ? 'Đang điểm danh...'
+                              : !signedIn
+                                  ? 'Đăng nhập để điểm danh nhận +$todayReward điểm'
+                                  : checkedToday
+                                      ? 'Đã điểm danh hôm nay ✓ (Quay lại ngày mai)'
+                                      : 'Điểm danh ngày $nextDay — Nhận +$todayReward điểm',
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            fontSize: 13.5,
                             fontWeight: FontWeight.w700,
-                            color: _charcoal,
                           ),
                         ),
                       ),
-                      if (signedIn && streakDay > 0)
-                        Text(
-                          'Chuỗi $streakDay/7 ngày',
-                          style: const TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w700,
-                            color: brand,
-                          ),
-                        ),
                     ],
                   ),
-                  const SizedBox(height: 10),
-                  Row(
-                    children: [
-                      for (var i = 0; i < 7; i++) ...[
-                        if (i > 0) const SizedBox(width: 5),
-                        Expanded(
-                          child: _dayCell(
-                            day: i + 1,
-                            points: rewards[i],
-                            done: signedIn && (i + 1) <= streakDay,
-                            isToday: signedIn && !checkedToday && (i + 1) == nextDay,
-                            isDay7: i == 6,
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  DuoPressButton(
-                    buttonKey: const Key('daily-checkin-btn'),
-                    height: 42,
-                    borderRadius: 10,
-                    depth: checkedToday ? 0 : 4,
-                    backgroundColor: checkedToday ? const Color(0xfff3f4f6) : brand,
-                    foregroundColor: checkedToday ? _subText : Colors.white,
-                    disabledBackgroundColor: const Color(0xfff3f4f6),
-                    disabledForegroundColor: _subText,
-                    onPressed: _busy || checkedToday ? null : _checkin,
-                    child: Text(
-                      _busy
-                          ? 'Đang điểm danh...'
-                          : !signedIn
-                              ? 'Đăng nhập để điểm danh nhận +$todayReward điểm'
-                              : checkedToday
-                                  ? 'Đã điểm danh hôm nay ✓ (Quay lại ngày mai)'
-                                  : 'Điểm danh ngày $nextDay — Nhận +$todayReward điểm',
-                      style: const TextStyle(
-                          fontSize: 13, fontWeight: FontWeight.w700),
+                  Positioned(
+                    right: 12,
+                    bottom: 52,
+                    child: DuoFloatingReward(
+                      trigger: _celebrateSeq,
+                      label: _floatingLabel,
                     ),
                   ),
                 ],
               ),
-              Positioned(
-                right: 12,
-                bottom: 46,
-                child: DuoFloatingReward(
-                  trigger: _celebrateSeq,
-                  label: _floatingLabel,
-                ),
-              ),
-            ],
+            ),
           ),
         ),
       ),
@@ -313,50 +446,68 @@ class _DailyCheckinSectionState extends State<DailyCheckinSection> {
     required bool isDay7,
   }) {
     final bg = done
-        ? const Color(0xfffef3f2)
+        ? KonniColors.brandSoft
         : isToday
-            ? Colors.white
-            : _fieldFill;
-    final border = done || isToday ? brand : _hairline;
-    return Container(
-      padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 2),
-      decoration: BoxDecoration(
-        color: bg,
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: border, width: isToday ? 1.3 : 1),
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(
-            'N$day',
-            style: TextStyle(
-              fontSize: 10,
-              fontWeight: FontWeight.w600,
-              color: done || isToday ? brand : _subText,
+            ? KonniColors.canvas
+            : KonniColors.surfaceStage;
+    final BoxBorder? border = (done || isToday)
+        ? Border.all(
+            color: KonniColors.brand,
+            width: isToday ? 1.4 : 1.0,
+          )
+        : null;
+    return Semantics(
+      label: done
+          ? 'Ngày $day, đã nhận $points điểm'
+          : isToday
+              ? 'Ngày $day, hôm nay nhận $points điểm'
+              : 'Ngày $day, $points điểm',
+      excludeSemantics: true,
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 7, horizontal: 2),
+        decoration: BoxDecoration(
+          color: bg,
+          borderRadius: BorderRadius.circular(KonniRadius.chip),
+          border: border,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              'N$day',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 10.5,
+                fontWeight: FontWeight.w600,
+                color: done || isToday ? KonniColors.brand : KonniColors.inkMuted,
+              ),
             ),
-          ),
-          const SizedBox(height: 3),
-          done
-              ? const Icon(
-                  Icons.check_circle_rounded,
-                  size: 16,
-                  color: brand,
-                )
-              : Konni3dGlyph(
-                  kind: isDay7 ? KonniIconKind.gift : KonniIconKind.coin,
-                  size: 17,
-                ),
-          const SizedBox(height: 2),
-          Text(
-            '+$points',
-            style: TextStyle(
-              fontSize: 10.5,
-              fontWeight: FontWeight.w800,
-              color: done || isDay7 ? brand : _charcoal,
+            const SizedBox(height: 4),
+            done
+                ? const Icon(
+                    Icons.check_circle_rounded,
+                    size: 17,
+                    color: KonniColors.brand,
+                  )
+                : Konni3dGlyph(
+                    kind: isDay7 ? KonniIconKind.gift : KonniIconKind.coin,
+                    size: 17,
+                  ),
+            const SizedBox(height: 3),
+            Text(
+              '+$points',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 10.5,
+                fontWeight: FontWeight.w700,
+                color: done || isDay7 ? KonniColors.brand : KonniColors.ink,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -387,12 +538,13 @@ Future<void> showMemberBarcodeSheet(BuildContext context, Shop shop) async {
   await showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
-    backgroundColor: Colors.white,
+    backgroundColor: KonniColors.canvas,
     shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      borderRadius:
+          BorderRadius.vertical(top: Radius.circular(KonniRadius.sheet)),
     ),
     builder: (ctx) => SafeArea(
-      child: Padding(
+      child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -406,14 +558,18 @@ Future<void> showMemberBarcodeSheet(BuildContext context, Shop shop) async {
                     style: TextStyle(
                       fontSize: 17,
                       fontWeight: FontWeight.w700,
-                      color: _charcoal,
+                      color: KonniColors.ink,
                     ),
                   ),
                 ),
                 IconButton(
                   tooltip: 'Đóng',
+                  constraints: const BoxConstraints(
+                    minWidth: 44,
+                    minHeight: 44,
+                  ),
                   onPressed: () => Navigator.pop(ctx),
-                  icon: const Icon(Icons.close),
+                  icon: const Icon(Icons.close, color: KonniColors.ink),
                 ),
               ],
             ),
@@ -421,16 +577,10 @@ Future<void> showMemberBarcodeSheet(BuildContext context, Shop shop) async {
             Container(
               padding: const EdgeInsets.all(18),
               decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: _hairline),
-                boxShadow: const [
-                  BoxShadow(
-                    color: Color(0x0a000000),
-                    blurRadius: 12,
-                    offset: Offset(0, 4),
-                  ),
-                ],
+                color: KonniColors.canvas,
+                borderRadius: BorderRadius.circular(KonniRadius.card),
+                border: Border.all(color: KonniColors.border),
+                boxShadow: konniCardShadow,
               ),
               child: Column(
                 children: [
@@ -439,9 +589,19 @@ Future<void> showMemberBarcodeSheet(BuildContext context, Shop shop) async {
                       ClipOval(
                         child: Image.asset(
                           'assets/konni-mart-logo.jpg',
-                          width: 34,
-                          height: 34,
+                          width: 36,
+                          height: 36,
                           fit: BoxFit.cover,
+                          errorBuilder: (_, __, ___) => Container(
+                            width: 36,
+                            height: 36,
+                            color: KonniColors.brandSoft,
+                            child: const Icon(
+                              Icons.storefront_rounded,
+                              size: 20,
+                              color: KonniColors.brand,
+                            ),
+                          ),
                         ),
                       ),
                       const SizedBox(width: 10),
@@ -451,12 +611,12 @@ Future<void> showMemberBarcodeSheet(BuildContext context, Shop shop) async {
                           children: [
                             Text(
                               displayName,
-                              maxLines: 1,
+                              maxLines: 2,
                               overflow: TextOverflow.ellipsis,
                               style: const TextStyle(
                                 fontSize: 15,
                                 fontWeight: FontWeight.w700,
-                                color: _charcoal,
+                                color: KonniColors.ink,
                               ),
                             ),
                             Text(
@@ -464,7 +624,8 @@ Future<void> showMemberBarcodeSheet(BuildContext context, Shop shop) async {
                               style: const TextStyle(
                                 fontSize: 12.5,
                                 fontWeight: FontWeight.w600,
-                                color: brand,
+                                color: KonniColors.brand,
+                                fontFeatures: [FontFeature.tabularFigures()],
                               ),
                             ),
                           ],
@@ -478,9 +639,9 @@ Future<void> showMemberBarcodeSheet(BuildContext context, Shop shop) async {
                     padding: const EdgeInsets.symmetric(
                         horizontal: 14, vertical: 14),
                     decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(color: const Color(0xffe5e7eb)),
+                      color: KonniColors.canvas,
+                      borderRadius: BorderRadius.circular(KonniRadius.control),
+                      border: Border.all(color: KonniColors.border),
                     ),
                     child: Column(
                       children: [
@@ -494,11 +655,13 @@ Future<void> showMemberBarcodeSheet(BuildContext context, Shop shop) async {
                         const SizedBox(height: 8),
                         SelectableText(
                           memberCode,
+                          textAlign: TextAlign.center,
                           style: const TextStyle(
                             fontSize: 17,
-                            letterSpacing: 2.4,
+                            letterSpacing: 2.2,
                             fontWeight: FontWeight.w800,
-                            color: _charcoal,
+                            color: KonniColors.ink,
+                            fontFeatures: [FontFeature.tabularFigures()],
                           ),
                         ),
                       ],
@@ -511,10 +674,10 @@ Future<void> showMemberBarcodeSheet(BuildContext context, Shop shop) async {
                     style: TextStyle(
                       fontSize: 12,
                       height: 1.45,
-                      color: _subText,
+                      color: KonniColors.inkMuted,
                     ),
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 14),
                   OutlinedButton.icon(
                     onPressed: () {
                       Clipboard.setData(ClipboardData(text: memberCode));
@@ -527,11 +690,15 @@ Future<void> showMemberBarcodeSheet(BuildContext context, Shop shop) async {
                     icon: const Icon(Icons.copy_rounded, size: 16),
                     label: const Text('Sao chép mã thẻ'),
                     style: OutlinedButton.styleFrom(
-                      foregroundColor: _charcoal,
-                      side: const BorderSide(color: _fieldBorder),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(10),
+                      foregroundColor: KonniColors.ink,
+                      side: const BorderSide(color: KonniColors.borderStrong),
+                      minimumSize: const Size(0, 44),
+                      visualDensity: VisualDensity.standard,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 18,
+                        vertical: 10,
                       ),
+                      shape: const StadiumBorder(),
                     ),
                   ),
                 ],
