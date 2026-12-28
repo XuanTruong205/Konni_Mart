@@ -1,5 +1,6 @@
 // Material remains available through the Flutter SDK for older toolchains.
 // ignore_for_file: deprecated_member_use
+import 'package:flutter/cupertino.dart' show CupertinoPageTransitionsBuilder;
 import 'package:flutter/material.dart';
 
 /// Unified color palette for Konni Mart Cam Ranh (pure white canvas + single
@@ -58,10 +59,13 @@ abstract final class KonniMotion {
   static const spring = Curves.easeOutBack;
 }
 
-/// Smooth horizontal slide + fade page transition matching modern mobile apps,
-/// automatically disabling motion when [MediaQuery.disableAnimationsOf] is set.
+/// Interactive iOS/Zalo-style slide transition with edge-swipe-to-go-back gesture,
+/// parallax secondary page shift, and left-edge shadow across all platforms
+/// (Android, iOS, Web touch & mouse), respecting [MediaQuery.disableAnimationsOf].
 class KonniSlideFadeTransitionsBuilder extends PageTransitionsBuilder {
   const KonniSlideFadeTransitionsBuilder();
+
+  static const _cupertinoBuilder = CupertinoPageTransitionsBuilder();
 
   @override
   Widget buildTransitions<T>(
@@ -74,24 +78,12 @@ class KonniSlideFadeTransitionsBuilder extends PageTransitionsBuilder {
     if (route.isFirst || MediaQuery.disableAnimationsOf(context)) {
       return child;
     }
-    final curved = CurvedAnimation(
-      parent: animation,
-      curve: KonniMotion.curve,
-      reverseCurve: Curves.easeInCubic,
-    );
-    final slide = Tween<Offset>(
-      begin: const Offset(0.06, 0),
-      end: Offset.zero,
-    ).animate(curved);
-    final fade = Tween<double>(begin: 0.0, end: 1.0).animate(
-      CurvedAnimation(
-        parent: animation,
-        curve: const Interval(0.0, 0.75, curve: Curves.easeOut),
-      ),
-    );
-    return FadeTransition(
-      opacity: fade,
-      child: SlideTransition(position: slide, child: child),
+    return _cupertinoBuilder.buildTransitions<T>(
+      route,
+      context,
+      animation,
+      secondaryAnimation,
+      child,
     );
   }
 }

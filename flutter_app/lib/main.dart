@@ -1,6 +1,7 @@
 // Material remains available through the Flutter SDK for older toolchains.
 // ignore_for_file: deprecated_member_use
 import 'dart:async';
+import 'dart:ui' show PointerDeviceKind;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -90,6 +91,14 @@ class _KonniMartState extends State<KonniMart> with WidgetsBindingObserver {
   Widget build(BuildContext context) => MaterialApp(
         title: 'KONNI MART',
         debugShowCheckedModeBanner: false,
+        scrollBehavior: const MaterialScrollBehavior().copyWith(
+          dragDevices: const {
+            PointerDeviceKind.touch,
+            PointerDeviceKind.mouse,
+            PointerDeviceKind.trackpad,
+            PointerDeviceKind.stylus,
+          },
+        ),
         locale: const Locale('vi'),
         supportedLocales: const [Locale('vi'), Locale('en')],
         localizationsDelegates: GlobalMaterialLocalizations.delegates,
@@ -140,6 +149,11 @@ class _StoreShellState extends State<StoreShell> {
       _ordersFilterRequest.value = (seq: nextSeq, group: group);
     }
     _selectTab(3);
+  }
+
+  void _prepareTab(int value) {
+    if (_visitedTabs.contains(value)) return;
+    setState(() => _visitedTabs.add(value));
   }
 
   void _selectTab(int value) {
@@ -331,6 +345,8 @@ class _StoreShellState extends State<StoreShell> {
                 bottom: false,
                 child: RetainedTabView(
                   index: index,
+                  onPrepareIndex: _prepareTab,
+                  onIndexChanged: _selectTab,
                   children: [
                     RepaintBoundary(
                       child: _visitedTabs.contains(0)

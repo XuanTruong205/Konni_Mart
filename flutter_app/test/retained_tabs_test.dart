@@ -58,6 +58,50 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     selected.dispose();
   });
+
+  testWidgets('interactive horizontal swipe glides to neighbor tab & pre-mounts lazily',
+      (tester) async {
+    final visited = <int>{0};
+    var current = 0;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: StatefulBuilder(
+          builder: (_, setState) => Scaffold(
+            body: RetainedTabView(
+              index: current,
+              onPrepareIndex: (i) => setState(() => visited.add(i)),
+              onIndexChanged: (i) => setState(() {
+                visited.add(i);
+                current = i;
+              }),
+              children: [
+                for (var i = 0; i < 3; i++)
+                  visited.contains(i)
+                      ? Center(child: Text('swipe-tab-$i'))
+                      : const SizedBox.shrink(),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+
+    expect(find.text('swipe-tab-0'), findsOneWidget);
+    expect(find.text('swipe-tab-1'), findsNothing);
+
+    await tester.fling(find.byType(PageView), const Offset(-320, 0), 1200);
+    await tester.pumpAndSettle();
+
+    expect(current, 1);
+    expect(find.text('swipe-tab-1'), findsOneWidget);
+
+    await tester.fling(find.byType(PageView), const Offset(320, 0), 1200);
+    await tester.pumpAndSettle();
+
+    expect(current, 0);
+    expect(find.text('swipe-tab-0'), findsOneWidget);
+  });
 }
 
 class _Counter extends StatefulWidget {
