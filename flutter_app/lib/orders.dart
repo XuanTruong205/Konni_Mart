@@ -186,9 +186,9 @@ class _OrderReceiptPageState extends State<OrderReceiptPage> {
                 constraints: const BoxConstraints(maxWidth: 520),
                 child: Column(
                   children: [
-                    // Clean top utility bar
+                    // Clean top utility bar aligned on the 18px card rail
                     Padding(
-                      padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+                      padding: const EdgeInsets.fromLTRB(18, 8, 18, 0),
                       child: SizedBox(
                         width: double.infinity,
                         child: Wrap(
@@ -197,27 +197,39 @@ class _OrderReceiptPageState extends State<OrderReceiptPage> {
                           spacing: 8,
                           runSpacing: 6,
                           children: [
-                            IconButton(
-                              tooltip: 'Về trang chủ',
-                              constraints: const BoxConstraints(
-                                  minWidth: 44, minHeight: 44),
-                              onPressed: () {
-                                shop.goHomeTab();
-                                Navigator.of(context)
-                                    .popUntil((r) => r.isFirst);
-                              },
-                              icon: Container(
-                                width: 36,
-                                height: 36,
-                                decoration: BoxDecoration(
-                                  shape: BoxShape.circle,
-                                  color: Colors.white,
-                                  border: Border.all(color: hairline),
-                                ),
-                                child: const Icon(
-                                  Icons.close_rounded,
-                                  size: 19,
-                                  color: charcoal,
+                            Semantics(
+                              button: true,
+                              label: 'Về trang chủ',
+                              child: Tooltip(
+                                message: 'Về trang chủ',
+                                child: InkWell(
+                                  customBorder: const CircleBorder(),
+                                  onTap: () {
+                                    shop.goHomeTab();
+                                    Navigator.of(context)
+                                        .popUntil((r) => r.isFirst);
+                                  },
+                                  child: SizedBox(
+                                    width: 44,
+                                    height: 44,
+                                    child: Align(
+                                      alignment: Alignment.centerLeft,
+                                      child: Container(
+                                        width: 36,
+                                        height: 36,
+                                        decoration: BoxDecoration(
+                                          shape: BoxShape.circle,
+                                          color: Colors.white,
+                                          border: Border.all(color: hairline),
+                                        ),
+                                        child: const Icon(
+                                          Icons.close_rounded,
+                                          size: 19,
+                                          color: charcoal,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
                                 ),
                               ),
                             ),
@@ -254,13 +266,21 @@ class _OrderReceiptPageState extends State<OrderReceiptPage> {
                         ),
                       ),
                     ),
-                    // Scrollable unified hero + receipt ticket card
+                    // Vertically balanced hero + receipt ticket card
                     Expanded(
-                      child: SingleChildScrollView(
-                        padding: const EdgeInsets.fromLTRB(18, 10, 18, 20),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
+                      child: LayoutBuilder(
+                        builder: (context, constraints) =>
+                            SingleChildScrollView(
+                          padding: const EdgeInsets.fromLTRB(18, 12, 18, 24),
+                          child: ConstrainedBox(
+                            constraints: BoxConstraints(
+                              minHeight: (constraints.maxHeight - 36)
+                                  .clamp(0.0, double.infinity),
+                            ),
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
                             PendingOrderCard(shop: shop),
                             KonniSakuraBurst(
                               autoPlay: true,
@@ -556,10 +576,10 @@ class _OrderReceiptPageState extends State<OrderReceiptPage> {
                                         ),
                                       ),
                                     ],
-                                    // Calm 3-step next-steps strip
+                                    // Mathematically centered 3-column progress track
                                     Container(
                                       padding: const EdgeInsets.fromLTRB(
-                                          14, 12, 14, 13),
+                                          12, 13, 12, 13),
                                       decoration: const BoxDecoration(
                                         color: KonniColors.surfaceSubtle,
                                         borderRadius: BorderRadius.vertical(
@@ -570,24 +590,34 @@ class _OrderReceiptPageState extends State<OrderReceiptPage> {
                                         ),
                                       ),
                                       child: Row(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
                                         children: [
-                                          _receiptProgressStep(
-                                            label: 'Đã gửi',
-                                            done: true,
+                                          const Expanded(
+                                            child: _ReceiptStepColumn(
+                                              label: 'Đã gửi',
+                                              done: true,
+                                              isFirst: true,
+                                              isLast: false,
+                                            ),
                                           ),
-                                          const _ReceiptStepConnector(
-                                              done: false),
-                                          _receiptProgressStep(
-                                            label: 'Soạn hàng',
-                                            done: false,
+                                          const Expanded(
+                                            child: _ReceiptStepColumn(
+                                              label: 'Soạn hàng',
+                                              done: false,
+                                              isFirst: false,
+                                              isLast: false,
+                                            ),
                                           ),
-                                          const _ReceiptStepConnector(
-                                              done: false),
-                                          _receiptProgressStep(
-                                            label: pickup
-                                                ? 'Chờ nhận'
-                                                : 'Giao hàng',
-                                            done: false,
+                                          Expanded(
+                                            child: _ReceiptStepColumn(
+                                              label: pickup
+                                                  ? 'Chờ nhận'
+                                                  : 'Giao hàng',
+                                              done: false,
+                                              isFirst: false,
+                                              isLast: true,
+                                            ),
                                           ),
                                         ],
                                       ),
@@ -664,6 +694,8 @@ class _OrderReceiptPageState extends State<OrderReceiptPage> {
                         ),
                       ),
                     ),
+                        ),
+                      ),
                     // Crisp thumb-zone bottom action dock
                     Container(
                       width: double.infinity,
@@ -1272,61 +1304,74 @@ class _OrderReceiptPageState extends State<OrderReceiptPage> {
   }
 }
 
-Widget _receiptProgressStep({
-  required String label,
-  required bool done,
-}) {
-  return Flexible(
-    child: Row(
+class _ReceiptStepColumn extends StatelessWidget {
+  const _ReceiptStepColumn({
+    required this.label,
+    required this.done,
+    required this.isFirst,
+    required this.isLast,
+  });
+
+  final String label;
+  final bool done;
+  final bool isFirst;
+  final bool isLast;
+
+  @override
+  Widget build(BuildContext context) {
+    final lineColor = done ? KonniColors.success : KonniColors.borderStrong;
+    return Column(
       mainAxisSize: MainAxisSize.min,
-      mainAxisAlignment: MainAxisAlignment.center,
       children: [
-        Container(
-          width: 18,
-          height: 18,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: done ? KonniColors.success : Colors.white,
-            border: Border.all(
-              color: done ? KonniColors.success : KonniColors.borderStrong,
-              width: 1.5,
+        Row(
+          children: [
+            Expanded(
+              child: Container(
+                height: 1.5,
+                color: isFirst ? Colors.transparent : lineColor,
+              ),
             ),
-          ),
-          child: done
-              ? const Icon(Icons.check_rounded, size: 11, color: Colors.white)
-              : null,
+            Container(
+              width: 18,
+              height: 18,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: done ? KonniColors.success : Colors.white,
+                border: Border.all(
+                  color: done ? KonniColors.success : KonniColors.borderStrong,
+                  width: 1.5,
+                ),
+              ),
+              child: done
+                  ? const Icon(Icons.check_rounded,
+                      size: 11, color: Colors.white)
+                  : null,
+            ),
+            Expanded(
+              child: Container(
+                height: 1.5,
+                color: isLast ? Colors.transparent : KonniColors.borderStrong,
+              ),
+            ),
+          ],
         ),
-        const SizedBox(width: 5),
-        Flexible(
+        const SizedBox(height: 6),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 2),
           child: Text(
             label,
-            maxLines: 1,
+            maxLines: 2,
+            textAlign: TextAlign.center,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
               fontSize: 11.5,
+              height: 1.25,
               fontWeight: done ? FontWeight.w700 : FontWeight.w500,
               color: done ? KonniColors.ink : KonniColors.inkMuted,
             ),
           ),
         ),
       ],
-    ),
-  );
-}
-
-class _ReceiptStepConnector extends StatelessWidget {
-  const _ReceiptStepConnector({required this.done});
-
-  final bool done;
-
-  @override
-  Widget build(BuildContext context) {
-    return Expanded(
-      child: Container(
-        height: 1.5,
-        margin: const EdgeInsets.symmetric(horizontal: 6),
-        color: done ? KonniColors.success : KonniColors.borderStrong,
-      ),
     );
   }
 }
