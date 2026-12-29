@@ -2,7 +2,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 
-import 'konni_theme.dart' show KonniMotion;
+import 'konni_theme.dart' show KonniHorizontalGestureNotification, KonniMotion;
 
 /// Keeps visited tabs alive while the viewport lays out only the current page
 /// (plus adjacent page during interactive finger swipe when [onIndexChanged] is provided).
@@ -71,6 +71,7 @@ class _RetainedTabViewState extends State<RetainedTabView>
   Duration? _downStamp;
   double? _startPage;
   double _innerHorizontalTravel = 0.0;
+  bool _innerHorizontalClaimed = false;
 
   Widget _page(int index, bool active) => _RetainedPage(
         key: ValueKey(index),
@@ -129,6 +130,7 @@ class _RetainedTabViewState extends State<RetainedTabView>
         ? (_controller.page ?? widget.index.toDouble())
         : widget.index.toDouble();
     _innerHorizontalTravel = 0.0;
+    _innerHorizontalClaimed = false;
   }
 
   void _handlePointerUp(PointerUpEvent event) {
@@ -137,14 +139,17 @@ class _RetainedTabViewState extends State<RetainedTabView>
     final startStamp = _downStamp;
     final startPage = _startPage;
     final innerTravel = _innerHorizontalTravel;
+    final innerClaimed = _innerHorizontalClaimed;
     _activePointer = null;
     _downPos = null;
     _downStamp = null;
     _startPage = null;
     _innerHorizontalTravel = 0.0;
+    _innerHorizontalClaimed = false;
 
     if (widget.onIndexChanged == null ||
         _programmaticAnim ||
+        innerClaimed ||
         innerTravel > 28.0 ||
         startPos == null ||
         startStamp == null) {
@@ -192,6 +197,7 @@ class _RetainedTabViewState extends State<RetainedTabView>
       _downStamp = null;
       _startPage = null;
       _innerHorizontalTravel = 0.0;
+      _innerHorizontalClaimed = false;
     }
   }
 
@@ -325,27 +331,33 @@ class _RetainedTabViewState extends State<RetainedTabView>
 
     Widget wrapped = pageView;
     if (swipeEnabled) {
-      wrapped = NotificationListener<ScrollUpdateNotification>(
-        onNotification: (notification) {
-          final isOuterPage = notification.metrics is PageMetrics &&
-              notification.depth == 0;
-          if (!isOuterPage &&
-              notification.metrics.axis == Axis.horizontal &&
-              !notification.metrics.outOfRange) {
-            final delta = notification.scrollDelta ?? 0.0;
-            // Only count real in-bounds travel (ignore 0-extent shelves where maxScrollExtent <= 0)
-            if (notification.metrics.maxScrollExtent > 1.0) {
-              _innerHorizontalTravel += delta.abs();
-            }
-          }
-          return false;
+      wrapped = NotificationListener<KonniHorizontalGestureNotification>(
+        onNotification: (_) {
+          _innerHorizontalClaimed = true;
+          return true;
         },
-        child: Listener(
-          behavior: HitTestBehavior.translucent,
-          onPointerDown: _handlePointerDown,
-          onPointerUp: _handlePointerUp,
-          onPointerCancel: _handlePointerCancel,
-          child: pageView,
+        child: NotificationListener<ScrollUpdateNotification>(
+          onNotification: (notification) {
+            final isOuterPage = notification.metrics is PageMetrics &&
+                notification.depth == 0;
+            if (!isOuterPage &&
+                notification.metrics.axis == Axis.horizontal &&
+                !notification.metrics.outOfRange) {
+              final delta = notification.scrollDelta ?? 0.0;
+              // Only count real in-bounds travel (ignore 0-extent shelves where maxScrollExtent <= 0)
+              if (notification.metrics.maxScrollExtent > 1.0) {
+                _innerHorizontalTravel += delta.abs();
+              }
+            }
+            return false;
+          },
+          child: Listener(
+            behavior: HitTestBehavior.translucent,
+            onPointerDown: _handlePointerDown,
+            onPointerUp: _handlePointerUp,
+            onPointerCancel: _handlePointerCancel,
+            child: pageView,
+          ),
         ),
       );
     }

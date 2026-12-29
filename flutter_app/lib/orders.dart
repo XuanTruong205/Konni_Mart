@@ -1520,10 +1520,19 @@ class _OrdersPageState extends State<OrdersPage> {
                           padding: const EdgeInsets.fromLTRB(16, 0, 16, 98),
                           children: [
                             PendingOrderCard(shop: widget.shop),
-                            if (loading) ...[
-                              const OrderHistorySkeleton(),
-                              const OrderHistorySkeleton()
-                            ] else if (failed)
+                            if (loading)
+                              const KonniShimmer(
+                                baseColor: Color(0xfffde8e7),
+                                child: Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                    OrderHistorySkeleton(),
+                                    OrderHistorySkeleton(),
+                                  ],
+                                ),
+                              )
+                            else if (failed)
                               PurchaseEmpty('Chưa tải được đơn hàng.',
                                   icon: Icons.cloud_off_outlined,
                                   message: snapshot.error is ApiError

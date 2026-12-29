@@ -5,7 +5,8 @@ import 'package:flutter/material.dart';
 
 import 'konni_theme.dart';
 export 'konni_theme.dart';
-import 'motion_ui.dart' show KonniCartFlightScope;
+import 'motion_ui.dart'
+    show KonniCartFlightScope, KonniShimmer, KonniSkeletonBox;
 
 // Backward-compatible aliases pointing to KonniColors (single source of truth).
 const brand = KonniColors.brand;
@@ -378,123 +379,129 @@ class HomeSkeletonLoader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     const bone = Color(0xffe2eaf5);
-    const cardBone = Color(0xfff6f8fc);
-    return SingleChildScrollView(
-      physics: const NeverScrollableScrollPhysics(),
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
-      child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 1120),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Container(
-                height: 22,
-                width: 210,
-                decoration: BoxDecoration(
-                    color: bone, borderRadius: BorderRadius.circular(8)),
-              ),
-              const SizedBox(height: 12),
-              Container(
-                height: 46,
-                decoration: BoxDecoration(
-                    color: bone, borderRadius: BorderRadius.circular(14)),
-              ),
-              const SizedBox(height: 14),
-              Container(
-                height: 156,
-                decoration: BoxDecoration(
-                    color: blush, borderRadius: BorderRadius.circular(20)),
-              ),
-              const SizedBox(height: 14),
-              Container(
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(color: sakuraBorder),
+    const cardBone = Color(0xfff1f5f9);
+    return KonniShimmer(
+      baseColor: bone,
+      child: SingleChildScrollView(
+        physics: const NeverScrollableScrollPhysics(),
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 1120),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: KonniSkeletonBox(
+                    height: 22,
+                    width: 210,
+                    color: bone,
+                    borderRadius: BorderRadius.circular(8),
+                  ),
                 ),
-                child: Column(children: [
-                  Row(children: [
-                    for (var i = 0; i < 4; i++) ...[
-                      if (i > 0) const SizedBox(width: 10),
-                      Expanded(
-                        child: Column(children: [
-                          Container(
-                            height: 48,
-                            decoration: BoxDecoration(
-                                color: cardBone,
-                                borderRadius: BorderRadius.circular(14)),
-                          ),
-                          const SizedBox(height: 6),
-                          Container(
-                            height: 12,
-                            decoration: BoxDecoration(
-                                color: bone,
-                                borderRadius: BorderRadius.circular(6)),
-                          ),
-                        ]),
-                      ),
-                    ],
+                const SizedBox(height: 12),
+                KonniSkeletonBox(
+                  height: 46,
+                  color: bone,
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                const SizedBox(height: 14),
+                KonniSkeletonBox(
+                  height: 156,
+                  color: blush,
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                const SizedBox(height: 14),
+                Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(color: sakuraBorder),
+                  ),
+                  child: Column(children: [
+                    Row(children: [
+                      for (var i = 0; i < 4; i++) ...[
+                        if (i > 0) const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(children: [
+                            KonniSkeletonBox(
+                              height: 48,
+                              color: cardBone,
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                            const SizedBox(height: 6),
+                            KonniSkeletonBox(
+                              height: 12,
+                              color: bone,
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                          ]),
+                        ),
+                      ],
+                    ]),
                   ]),
-                ]),
-              ),
-              const SizedBox(height: 16),
-              Container(
-                height: 18,
-                width: 150,
-                decoration: BoxDecoration(
-                    color: bone, borderRadius: BorderRadius.circular(6)),
-              ),
-              const SizedBox(height: 10),
-              Row(children: [
-                for (var i = 0; i < 2; i++) ...[
-                  if (i > 0) const SizedBox(width: 10),
-                  Expanded(
-                    child: Container(
-                      height: 240,
-                      padding: const EdgeInsets.all(10),
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(16),
-                        border: Border.all(color: sakuraBorder),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Container(
-                            height: 120,
-                            decoration: BoxDecoration(
-                                color: cardBone,
-                                borderRadius: BorderRadius.circular(12)),
-                          ),
-                          const SizedBox(height: 10),
-                          Container(
+                ),
+                const SizedBox(height: 16),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: KonniSkeletonBox(
+                    height: 18,
+                    width: 150,
+                    color: bone,
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Row(children: [
+                  for (var i = 0; i < 2; i++) ...[
+                    if (i > 0) const SizedBox(width: 10),
+                    Expanded(
+                      child: Container(
+                        height: 240,
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(color: sakuraBorder),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            KonniSkeletonBox(
+                              height: 120,
+                              color: cardBone,
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            const SizedBox(height: 10),
+                            KonniSkeletonBox(
                               height: 14,
                               width: double.infinity,
-                              decoration: BoxDecoration(
-                                  color: bone,
-                                  borderRadius: BorderRadius.circular(6))),
-                          const SizedBox(height: 6),
-                          Container(
+                              color: bone,
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                            const SizedBox(height: 6),
+                            KonniSkeletonBox(
                               height: 14,
                               width: 90,
-                              decoration: BoxDecoration(
-                                  color: bone,
-                                  borderRadius: BorderRadius.circular(6))),
-                          const Spacer(),
-                          Container(
+                              color: bone,
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                            const Spacer(),
+                            KonniSkeletonBox(
                               height: 36,
-                              decoration: BoxDecoration(
-                                  color: blush,
-                                  borderRadius: BorderRadius.circular(10))),
-                        ],
+                              color: blush,
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
-                  ),
-                ],
-              ]),
-            ],
+                  ],
+                ]),
+              ],
+            ),
           ),
         ),
       ),
@@ -503,60 +510,27 @@ class HomeSkeletonLoader extends StatelessWidget {
 }
 
 /// Smooth skeleton shimmer box for loading product images & cards.
-class ShimmerBox extends StatefulWidget {
+class ShimmerBox extends StatelessWidget {
   const ShimmerBox({super.key, this.borderRadius = BorderRadius.zero});
   final BorderRadius borderRadius;
 
   @override
-  State<ShimmerBox> createState() => _ShimmerBoxState();
-}
-
-class _ShimmerBoxState extends State<ShimmerBox>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _ctrl = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 1150),
-  );
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (MediaQuery.disableAnimationsOf(context)) {
-      _ctrl.stop();
-    } else if (!_ctrl.isAnimating) {
-      _ctrl.repeat();
-    }
-  }
-
-  @override
-  void dispose() {
-    _ctrl.dispose();
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
-    return ClipRRect(
-      borderRadius: widget.borderRadius,
-      child: AnimatedBuilder(
-        animation: _ctrl,
-        builder: (_, __) {
-          final slide = (_ctrl.value * 2.4) - 1.2;
-          return DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment(slide - 0.6, -0.2),
-                end: Alignment(slide + 0.6, 0.2),
-                colors: const [
-                  Color(0xfff1f5f9),
-                  Color(0xfff8fafc),
-                  Color(0xfff1f5f9),
-                ],
-              ),
-            ),
-          );
-        },
-      ),
+    final box = KonniSkeletonBox(
+      width: double.infinity,
+      height: double.infinity,
+      borderRadius: borderRadius,
+      color: const Color(0xfff1f5f9),
+      highlightColor: const Color(0xfff8fafc),
+    );
+    if (KonniShimmer.hasScope(context)) {
+      return box;
+    }
+    return KonniShimmer(
+      duration: const Duration(milliseconds: 1450),
+      baseColor: const Color(0xfff1f5f9),
+      highlightColor: const Color(0xfff8fafc),
+      child: box,
     );
   }
 }

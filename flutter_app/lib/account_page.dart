@@ -9,7 +9,8 @@ import 'chat_page.dart' show openShopChat;
 import 'gamification_widgets.dart';
 import 'konni_icons.dart';
 import 'member_screens.dart';
-import 'motion_ui.dart' show KonniSpringTap, KonniStaggerIn;
+import 'motion_ui.dart'
+    show KonniShimmer, KonniSkeletonBox, KonniSpringTap, KonniStaggerIn;
 import 'order_history_ui.dart' show OrderGroup, orderGroup;
 import 'order_lookup_page.dart';
 import 'purchase_ui.dart';
@@ -2838,88 +2839,88 @@ class _PolicySkeleton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    Widget bar(double width, double height, {double radius = 6}) => Container(
+    Widget bar(double width, double height, {double radius = 6}) =>
+        KonniSkeletonBox(
           width: width,
           height: height,
-          decoration: BoxDecoration(
-            color: KonniColors.surfaceMuted,
-            borderRadius: BorderRadius.circular(radius),
-          ),
+          borderRadius: BorderRadius.circular(radius),
         );
 
-    return Center(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 720),
-        child: ListView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
-          children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                bar(40, 40, radius: 999),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
+    return KonniShimmer(
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 720),
+          child: ListView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  bar(40, 40, radius: 999),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        bar(210, 18),
+                        const SizedBox(height: 8),
+                        bar(150, 13),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 20),
+              Row(
+                children: [
+                  bar(86, 44, radius: 999),
+                  const SizedBox(width: 8),
+                  bar(88, 44, radius: 999),
+                  const SizedBox(width: 8),
+                  bar(76, 44, radius: 999),
+                ],
+              ),
+              const SizedBox(height: 18),
+              const Divider(height: 1, thickness: 1, color: KonniColors.border),
+              for (var i = 0; i < 3; i += 1) ...[
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 16),
+                  child: Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      bar(210, 18),
-                      const SizedBox(height: 8),
-                      bar(150, 13),
+                      bar(38, 38, radius: 999),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            bar(i == 0 ? 220 : 190, 16),
+                            const SizedBox(height: 8),
+                            bar(130, 20, radius: 999),
+                            if (i == 0) ...[
+                              const SizedBox(height: 18),
+                              bar(double.infinity, 13),
+                              const SizedBox(height: 8),
+                              bar(double.infinity, 13),
+                              const SizedBox(height: 8),
+                              bar(200, 13),
+                            ],
+                          ],
+                        ),
+                      ),
                     ],
                   ),
                 ),
+                if (i < 2)
+                  const Divider(
+                    height: 1,
+                    thickness: 1,
+                    color: KonniColors.border,
+                  ),
               ],
-            ),
-            const SizedBox(height: 20),
-            Row(
-              children: [
-                bar(86, 44, radius: 999),
-                const SizedBox(width: 8),
-                bar(88, 44, radius: 999),
-                const SizedBox(width: 8),
-                bar(76, 44, radius: 999),
-              ],
-            ),
-            const SizedBox(height: 18),
-            const Divider(height: 1, thickness: 1, color: KonniColors.border),
-            for (var i = 0; i < 3; i += 1) ...[
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 16),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    bar(38, 38, radius: 999),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          bar(i == 0 ? 220 : 190, 16),
-                          const SizedBox(height: 8),
-                          bar(130, 20, radius: 999),
-                          if (i == 0) ...[
-                            const SizedBox(height: 18),
-                            bar(double.infinity, 13),
-                            const SizedBox(height: 8),
-                            bar(double.infinity, 13),
-                            const SizedBox(height: 8),
-                            bar(200, 13),
-                          ],
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              if (i < 2)
-                const Divider(
-                  height: 1,
-                  thickness: 1,
-                  color: KonniColors.border,
-                ),
             ],
-          ],
+          ),
         ),
       ),
     );

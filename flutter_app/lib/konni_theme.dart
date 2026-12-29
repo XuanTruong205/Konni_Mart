@@ -60,6 +60,13 @@ abstract final class KonniMotion {
   static const spring = Cubic(0.34, 1.28, 0.64, 1.0);
 }
 
+/// Dispatched by inner horizontal gesture widgets (e.g. Cart swipe-to-reveal
+/// delete rows) so [RetainedTabView] does not treat the drag as a fallback
+/// tab-switch gesture.
+class KonniHorizontalGestureNotification extends Notification {
+  const KonniHorizontalGestureNotification();
+}
+
 class _SheetDepthEntry {
   _SheetDepthEntry({
     required this.owner,

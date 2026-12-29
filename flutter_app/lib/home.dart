@@ -4,6 +4,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'api.dart';
 import 'catalog.dart';
@@ -35,6 +36,31 @@ class _HomePageState extends State<HomePage> {
   Catalog? _lastCmsCheckCatalog;
   bool _cachedCmsChanged = false;
   final _scroll = ScrollController();
+  final _showScrollTop = ValueNotifier<bool>(false);
+
+  void _onScroll() {
+    if (!_scroll.hasClients) return;
+    final next = _scroll.offset > 360.0;
+    if (next != _showScrollTop.value) {
+      _showScrollTop.value = next;
+    }
+  }
+
+  void _scrollToTop() {
+    HapticFeedback.selectionClick();
+    if (!_scroll.hasClients) return;
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _scroll.jumpTo(0);
+    } else {
+      unawaited(
+        _scroll.animateTo(
+          0,
+          duration: KonniMotion.sheet,
+          curve: KonniMotion.curve,
+        ),
+      );
+    }
+  }
 
   void _applyCms() {
     final catalog = shop.catalog;
@@ -51,13 +77,16 @@ class _HomePageState extends State<HomePage> {
 
   @override
   void dispose() {
+    _scroll.removeListener(_onScroll);
     _scroll.dispose();
+    _showScrollTop.dispose();
     super.dispose();
   }
 
   @override
   void initState() {
     super.initState();
+    _scroll.addListener(_onScroll);
     WidgetsBinding.instance.addPostFrameCallback((_) => _loadHistory());
   }
 
@@ -717,23 +746,9 @@ class _HomePageState extends State<HomePage> {
                 KonniStaggerIn(
                   index: 0,
                   offsetY: 12,
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-                    child: Align(
-                      alignment: Alignment.centerLeft,
-                      child: Text(
-                        greetingText,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 22,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: -0.45,
-                          height: 1.18,
-                          color: KonniColors.ink,
-                        ),
-                      ),
-                    ),
+                  child: _ScrollCollapsingGreeting(
+                    controller: _scroll,
+                    text: greetingText,
                   ),
                 ),
               ),
@@ -759,6 +774,10 @@ class _HomePageState extends State<HomePage> {
                       ),
                     ),
                   ),
+                ),
+                bottom: PreferredSize(
+                  preferredSize: const Size.fromHeight(1),
+                  child: _ScrollHeaderHairline(controller: _scroll),
                 ),
               ),
             ],
@@ -841,14 +860,23 @@ class _HomePageState extends State<HomePage> {
           ],
         ),
       )),
-      if (cmsChanged)
-        Positioned(
-            left: 16,
-            right: 16,
-            bottom: 12,
-            child: SafeArea(
-                top: false,
-                child: Center(
+      Positioned(
+        left: 16,
+        right: 16,
+        bottom: 14,
+        child: SafeArea(
+          top: false,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              _HomeScrollToTopPill(
+                visibleListenable: _showScrollTop,
+                bottomGap: cmsChanged ? 10 : 0,
+                onTap: _scrollToTop,
+              ),
+              if (cmsChanged)
+                Center(
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(maxWidth: 520),
                     child: Material(
@@ -859,27 +887,78 @@ class _HomePageState extends State<HomePage> {
                         side: const BorderSide(color: sakuraBorder),
                       ),
                       child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 14, vertical: 10),
-                          child: Row(children: [
-                            const Icon(Icons.auto_awesome_outlined,
-                                color: brand, size: 18),
-                            const SizedBox(width: 8),
-                            const Expanded(
-                                child: Text('Trang chủ có nội dung mới.',
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 14, vertical: 10),
+                        child: LayoutBuilder(
+                          builder: (context, constraints) {
+                            final stackBanner = constraints.maxWidth < 340 ||
+                                MediaQuery.textScalerOf(context).scale(13) > 18;
+                            final msgRow = Row(
+                              children: const [
+                                Icon(Icons.auto_awesome_outlined,
+                                    color: brand, size: 18),
+                                SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    'Trang chủ có nội dung mới.',
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
                                     style: TextStyle(
-                                        fontSize: 13,
-                                        fontWeight: FontWeight.w600))),
-                            TextButton(
-                                onPressed: () {
-                                  _applyCms();
-                                  if (_scroll.hasClients) _scroll.jumpTo(0);
-                                },
-                                child: const Text('Cập nhật nội dung')),
-                          ])),
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            );
+                            final actionBtn = TextButton(
+                              onPressed: () {
+                                _applyCms();
+                                if (_scroll.hasClients) _scroll.jumpTo(0);
+                              },
+                              child: const Text(
+                                'Cập nhật nội dung',
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                textAlign: TextAlign.center,
+                              ),
+                            );
+                            if (stackBanner) {
+                              return Column(
+                                mainAxisSize: MainAxisSize.min,
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  msgRow,
+                                  const SizedBox(height: 4),
+                                  Align(
+                                    alignment: Alignment.centerRight,
+                                    child: actionBtn,
+                                  ),
+                                ],
+                              );
+                            }
+                            return Row(
+                              children: [
+                                Expanded(child: msgRow),
+                                const SizedBox(width: 8),
+                                ConstrainedBox(
+                                  constraints: BoxConstraints(
+                                    maxWidth: constraints.maxWidth * 0.45,
+                                  ),
+                                  child: actionBtn,
+                                ),
+                              ],
+                            );
+                          },
+                        ),
+                      ),
                     ),
                   ),
-                ))),
+                ),
+            ],
+          ),
+        ),
+      ),
     ]);
   }
 }
@@ -928,4 +1007,385 @@ class _HomeNotice extends StatelessWidget {
           ),
         ),
       );
+}
+
+class _ClampedScalarAnimation extends Animation<double>
+    with
+        AnimationEagerListenerMixin,
+        AnimationLocalListenersMixin,
+        AnimationLocalStatusListenersMixin {
+  _ClampedScalarAnimation(this._value);
+  double _value;
+
+  @override
+  double get value => _value;
+
+  set value(double next) {
+    if ((_value - next).abs() < 0.001) return;
+    _value = next;
+    notifyListeners();
+  }
+
+  @override
+  AnimationStatus get status => AnimationStatus.completed;
+}
+
+/// Scroll-linked greeting header that fades and gently compresses with
+/// compositor-only [FadeTransition] + [Transform] (fixed layout height so
+/// scrolling never jitters or triggers feedback loops; stops updating once
+/// scrolled past 56px).
+class _ScrollCollapsingGreeting extends StatefulWidget {
+  const _ScrollCollapsingGreeting({
+    required this.controller,
+    required this.text,
+  });
+
+  final ScrollController controller;
+  final String text;
+
+  @override
+  State<_ScrollCollapsingGreeting> createState() =>
+      _ScrollCollapsingGreetingState();
+}
+
+class _ScrollCollapsingGreetingState extends State<_ScrollCollapsingGreeting> {
+  final _opacity = _ClampedScalarAnimation(1.0);
+  final _progress = ValueNotifier<double>(0.0);
+
+  double _readProgress() {
+    final c = widget.controller;
+    final offset = c.hasClients && c.position.hasPixels ? c.offset : 0.0;
+    return (offset / 56.0).clamp(0.0, 1.0);
+  }
+
+  void _sync() {
+    final next = _readProgress();
+    if ((next - _progress.value).abs() < 0.001) return;
+    _progress.value = next;
+    _opacity.value = (1.0 - next).clamp(0.0, 1.0);
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    final initial = _readProgress();
+    _progress.value = initial;
+    _opacity.value = (1.0 - initial).clamp(0.0, 1.0);
+    widget.controller.addListener(_sync);
+  }
+
+  @override
+  void didUpdateWidget(covariant _ScrollCollapsingGreeting oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.controller != widget.controller) {
+      oldWidget.controller.removeListener(_sync);
+      widget.controller.addListener(_sync);
+      _sync();
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.controller.removeListener(_sync);
+    _progress.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final label = Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+      child: Align(
+        alignment: Alignment.centerLeft,
+        child: Text(
+          widget.text,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(
+            fontSize: 22,
+            fontWeight: FontWeight.w700,
+            letterSpacing: -0.45,
+            height: 1.18,
+            color: KonniColors.ink,
+          ),
+        ),
+      ),
+    );
+    if (MediaQuery.disableAnimationsOf(context)) return label;
+
+    return RepaintBoundary(
+      child: FadeTransition(
+        opacity: _opacity,
+        child: ValueListenableBuilder<double>(
+          valueListenable: _progress,
+          child: label,
+          builder: (_, progress, child) => Transform.translate(
+            offset: Offset(0, -10.0 * progress),
+            child: Transform.scale(
+              scale: 1.0 - 0.05 * progress,
+              alignment: Alignment.centerLeft,
+              child: child,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Subtle bottom hairline + soft shadow revealed under the pinned Home search
+/// bar once scrolled past the greeting (zero rebuilds past 40px).
+class _ScrollHeaderHairline extends StatefulWidget {
+  const _ScrollHeaderHairline({required this.controller});
+
+  final ScrollController controller;
+
+  @override
+  State<_ScrollHeaderHairline> createState() => _ScrollHeaderHairlineState();
+}
+
+class _ScrollHeaderHairlineState extends State<_ScrollHeaderHairline> {
+  final _rawProgress = ValueNotifier<double>(0.0);
+
+  double _readRaw() {
+    final c = widget.controller;
+    final offset = c.hasClients && c.position.hasPixels ? c.offset : 0.0;
+    return (offset / 40.0).clamp(0.0, 1.0);
+  }
+
+  void _sync() {
+    final next = _readRaw();
+    if ((next - _rawProgress.value).abs() < 0.001) return;
+    _rawProgress.value = next;
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _rawProgress.value = _readRaw();
+    widget.controller.addListener(_sync);
+  }
+
+  @override
+  void didUpdateWidget(covariant _ScrollHeaderHairline oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.controller != widget.controller) {
+      oldWidget.controller.removeListener(_sync);
+      widget.controller.addListener(_sync);
+      _sync();
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.controller.removeListener(_sync);
+    _rawProgress.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final reduce = MediaQuery.disableAnimationsOf(context);
+    return ValueListenableBuilder<double>(
+      valueListenable: _rawProgress,
+      builder: (_, raw, __) {
+        final progress = reduce ? (raw > 0.5 ? 1.0 : 0.0) : raw;
+        return DecoratedBox(
+          decoration: BoxDecoration(
+            color: KonniColors.border.withValues(alpha: progress * 0.92),
+            boxShadow: progress > 0.02
+                ? [
+                    BoxShadow(
+                      color: const Color(0xff111827)
+                          .withValues(alpha: 0.05 * progress),
+                      blurRadius: 6,
+                      offset: const Offset(0, 2),
+                    ),
+                  ]
+                : null,
+          ),
+          child: const SizedBox(height: 1, width: double.infinity),
+        );
+      },
+    );
+  }
+}
+
+/// Floating "Lên đầu trang" pill revealed smoothly via compositor
+/// [FadeTransition] + [ScaleTransition] + [SlideTransition] after scrolling.
+class _HomeScrollToTopPill extends StatefulWidget {
+  const _HomeScrollToTopPill({
+    required this.visibleListenable,
+    required this.onTap,
+    this.bottomGap = 0,
+  });
+
+  final ValueNotifier<bool> visibleListenable;
+  final VoidCallback onTap;
+  final double bottomGap;
+
+  @override
+  State<_HomeScrollToTopPill> createState() => _HomeScrollToTopPillState();
+}
+
+class _HomeScrollToTopPillState extends State<_HomeScrollToTopPill>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _ctrl;
+  late final Animation<double> _curved;
+  late final Animation<double> _scale;
+  late final Animation<Offset> _slide;
+
+  @override
+  void initState() {
+    super.initState();
+    _ctrl = AnimationController(
+      vsync: this,
+      duration: KonniMotion.fast,
+      reverseDuration: const Duration(milliseconds: 140),
+      value: widget.visibleListenable.value ? 1.0 : 0.0,
+    );
+    _curved = CurvedAnimation(
+      parent: _ctrl,
+      curve: KonniMotion.curve,
+      reverseCurve: Curves.easeInCubic,
+    );
+    _scale = Tween<double>(begin: 0.86, end: 1.0).animate(_curved);
+    _slide = Tween<Offset>(
+      begin: const Offset(0, 0.25),
+      end: Offset.zero,
+    ).animate(_curved);
+    widget.visibleListenable.addListener(_handleVisibilityChange);
+  }
+
+  @override
+  void didUpdateWidget(covariant _HomeScrollToTopPill oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.visibleListenable != widget.visibleListenable) {
+      oldWidget.visibleListenable.removeListener(_handleVisibilityChange);
+      widget.visibleListenable.addListener(_handleVisibilityChange);
+      _handleVisibilityChange();
+    }
+  }
+
+  void _handleVisibilityChange() {
+    if (!mounted) return;
+    final target = widget.visibleListenable.value;
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _ctrl.value = target ? 1.0 : 0.0;
+    } else if (target) {
+      _ctrl.forward();
+    } else {
+      _ctrl.reverse();
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context) && _ctrl.isAnimating) {
+      _ctrl.value = widget.visibleListenable.value ? 1.0 : 0.0;
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.visibleListenable.removeListener(_handleVisibilityChange);
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final compact = MediaQuery.sizeOf(context).width < 340 &&
+        MediaQuery.textScalerOf(context).scale(12) > 18;
+
+    return AnimatedBuilder(
+      animation: _ctrl,
+      builder: (_, child) {
+        if (_ctrl.isDismissed && !widget.visibleListenable.value) {
+          return const SizedBox.shrink();
+        }
+        return Padding(
+          padding: EdgeInsets.only(bottom: widget.bottomGap),
+          child: FadeTransition(
+            opacity: _curved,
+            child: SlideTransition(
+              position: _slide,
+              child: ScaleTransition(
+                scale: _scale,
+                child: child,
+              ),
+            ),
+          ),
+        );
+      },
+      child: RepaintBoundary(
+        child: Semantics(
+          button: true,
+          label: 'Lên đầu trang',
+          excludeSemantics: true,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(999),
+              boxShadow: const [
+                BoxShadow(
+                  color: Color(0x18111827),
+                  blurRadius: 14,
+                  offset: Offset(0, 4),
+                ),
+              ],
+            ),
+            child: Material(
+              key: const Key('home-scroll-to-top'),
+              color: KonniColors.canvas,
+              elevation: 0,
+              shape: const StadiumBorder(
+                side: BorderSide(color: KonniColors.border),
+              ),
+              child: InkWell(
+                onTap: widget.onTap,
+                customBorder: const StadiumBorder(),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(
+                    minWidth: 44,
+                    minHeight: 44,
+                  ),
+                  child: Padding(
+                    padding: EdgeInsets.symmetric(
+                      horizontal: compact ? 10 : 14,
+                      vertical: 10,
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(
+                          Icons.keyboard_arrow_up_rounded,
+                          size: 20,
+                          color: KonniColors.brand,
+                        ),
+                        if (!compact) ...[
+                          const SizedBox(width: 4),
+                          const Text(
+                            'Lên đầu trang',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w600,
+                              color: KonniColors.ink,
+                              height: 1.1,
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }

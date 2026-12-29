@@ -7,6 +7,7 @@ import 'api.dart';
 import 'catalog.dart'
     show BrowseSearch, CatalogAvailability, ProductGrid, ProductImage;
 import 'catalog_state.dart';
+import 'motion_ui.dart' show KonniShimmer, KonniSkeletonBox;
 import 'orders.dart' show PendingOrderCard;
 import 'purchase_ui.dart';
 import 'shop.dart';
@@ -354,7 +355,7 @@ class _CatalogPageState extends State<CatalogPage> {
         ];
 
         final items = <Widget>[
-          if (_loadingPage && _remoteItems == null)
+          if (_loadingPage && _remoteItems == null && products.isNotEmpty)
             const Padding(
               padding: EdgeInsets.only(bottom: 12),
               child: LinearProgressIndicator(
@@ -373,6 +374,8 @@ class _CatalogPageState extends State<CatalogPage> {
                   : catalog.pauseReason,
             ),
           if (shop.checkoutLocked) PendingOrderCard(shop: shop),
+          if (_loadingPage && _remoteItems == null && products.isEmpty)
+            const _CatalogGridSkeleton(),
           if (missing)
             PurchaseEmpty(
               'Nhóm này không còn được bán.',
@@ -1670,4 +1673,77 @@ class _FilterSheetState extends State<_FilterSheet> {
                       ),
                     ])))));
       });
+}
+
+class _CatalogGridSkeleton extends StatelessWidget {
+  const _CatalogGridSkeleton();
+
+  @override
+  Widget build(BuildContext context) {
+    Widget card() => Expanded(
+          child: Container(
+            height: 236,
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: KonniColors.canvas,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: KonniColors.border),
+            ),
+            child: const Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                KonniSkeletonBox(
+                  height: 118,
+                  width: double.infinity,
+                  color: KonniColors.surfaceStage,
+                  borderRadius: BorderRadius.all(Radius.circular(12)),
+                ),
+                SizedBox(height: 10),
+                KonniSkeletonBox(
+                  height: 13,
+                  width: double.infinity,
+                ),
+                SizedBox(height: 6),
+                KonniSkeletonBox(
+                  height: 13,
+                  width: 96,
+                ),
+                Spacer(),
+                KonniSkeletonBox(
+                  height: 36,
+                  width: double.infinity,
+                  color: KonniColors.brandSoft,
+                  borderRadius: BorderRadius.all(Radius.circular(10)),
+                ),
+              ],
+            ),
+          ),
+        );
+
+    return Semantics(
+      label: 'Đang tải danh sách sản phẩm',
+      child: ExcludeSemantics(
+        child: KonniShimmer(
+          child: Padding(
+            padding: const EdgeInsets.only(bottom: 16),
+            child: Column(
+              children: [
+                Row(children: [
+                  card(),
+                  const SizedBox(width: 10),
+                  card(),
+                ]),
+                const SizedBox(height: 10),
+                Row(children: [
+                  card(),
+                  const SizedBox(width: 10),
+                  card(),
+                ]),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }

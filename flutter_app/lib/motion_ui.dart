@@ -1371,3 +1371,211 @@ class KonniCartFlightScope extends InheritedWidget {
       oldWidget.cartFabKey != cartFabKey ||
       oldWidget.landingTick != landingTick;
 }
+
+/// Shared Japanese paper-sheen shimmer scope driven by a single
+/// [AnimationController] per loading skeleton.
+///
+/// Automatically pauses when [TickerMode] is disabled, when
+/// [MediaQuery.disableAnimationsOf] is true, or when [enabled] is false.
+/// Uses gradient transforms only (zero `ShaderMask` or `Opacity` saveLayers).
+class KonniShimmer extends StatefulWidget {
+  const KonniShimmer({
+    super.key,
+    required this.child,
+    this.enabled = true,
+    this.duration = const Duration(milliseconds: 1450),
+    this.baseColor = const Color(0xffeaedf2),
+    this.highlightColor,
+  });
+
+  final Widget child;
+  final bool enabled;
+  final Duration duration;
+  final Color baseColor;
+  final Color? highlightColor;
+
+  /// Returns true when a [KonniShimmer] ancestor already exists so composite
+  /// skeleton cards can share a single [AnimationController] in lists.
+  static bool hasScope(BuildContext context) =>
+      context.getInheritedWidgetOfExactType<_KonniShimmerScope>() != null;
+
+  @override
+  State<KonniShimmer> createState() => _KonniShimmerState();
+}
+
+class _KonniShimmerState extends State<KonniShimmer>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _ctrl;
+  bool _active = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _ctrl = AnimationController(vsync: this, duration: widget.duration);
+  }
+
+  bool _computeActive() =>
+      widget.enabled &&
+      !MediaQuery.disableAnimationsOf(context) &&
+      TickerMode.of(context);
+
+  void _syncTicker() {
+    final next = _computeActive();
+    _active = next;
+    if (next) {
+      if (!_ctrl.isAnimating) {
+        _ctrl.repeat();
+      }
+    } else if (_ctrl.isAnimating) {
+      _ctrl.stop();
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _syncTicker();
+  }
+
+  @override
+  void didUpdateWidget(covariant KonniShimmer oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final durationChanged = oldWidget.duration != widget.duration;
+    if (durationChanged) {
+      _ctrl.duration = widget.duration;
+    }
+    _syncTicker();
+    if (durationChanged && _active) {
+      _ctrl.repeat();
+    }
+  }
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return _KonniShimmerScope(
+      animation: _active ? _ctrl : null,
+      baseColor: widget.baseColor,
+      highlightColor: widget.highlightColor,
+      child: RepaintBoundary(child: widget.child),
+    );
+  }
+}
+
+class _KonniShimmerScope extends InheritedWidget {
+  const _KonniShimmerScope({
+    required this.animation,
+    required this.baseColor,
+    required this.highlightColor,
+    required super.child,
+  });
+
+  final Animation<double>? animation;
+  final Color baseColor;
+  final Color? highlightColor;
+
+  static _KonniShimmerScope? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_KonniShimmerScope>();
+
+  @override
+  bool updateShouldNotify(covariant _KonniShimmerScope oldWidget) =>
+      oldWidget.animation != animation ||
+      oldWidget.baseColor != baseColor ||
+      oldWidget.highlightColor != highlightColor;
+}
+
+class _KonniShimmerSlideTransform extends GradientTransform {
+  const _KonniShimmerSlideTransform(this.slidePercent);
+
+  final double slidePercent;
+
+  @override
+  Matrix4 transform(Rect bounds, {TextDirection? textDirection}) =>
+      Matrix4.translationValues(bounds.width * slidePercent, 0.0, 0.0);
+}
+
+/// Placeholder bone wired automatically to the nearest [KonniShimmer] scope.
+/// Falls back to a solid static box when reduced motion is enabled, when
+/// [TickerMode] is off, or when used outside a [KonniShimmer].
+class KonniSkeletonBox extends StatelessWidget {
+  const KonniSkeletonBox({
+    super.key,
+    this.width,
+    this.height,
+    this.borderRadius,
+    this.shape = BoxShape.rectangle,
+    this.color,
+    this.highlightColor,
+  });
+
+  final double? width;
+  final double? height;
+  final BorderRadiusGeometry? borderRadius;
+  final BoxShape shape;
+  final Color? color;
+  final Color? highlightColor;
+
+  @override
+  Widget build(BuildContext context) {
+    final scope = _KonniShimmerScope.maybeOf(context);
+    final base = color ?? scope?.baseColor ?? const Color(0xffeaedf2);
+    final resolvedRadius = shape == BoxShape.circle
+        ? null
+        : (borderRadius ?? BorderRadius.circular(6));
+    final anim = scope?.animation;
+
+    if (anim == null) {
+      return SizedBox(
+        width: width,
+        height: height,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: base,
+            shape: shape,
+            borderRadius: resolvedRadius,
+          ),
+        ),
+      );
+    }
+
+    final highlight = highlightColor ??
+        (color != null
+            ? Color.lerp(base, Colors.white, 0.72)!
+            : (scope?.highlightColor ??
+                Color.lerp(base, Colors.white, 0.72)!));
+
+    return SizedBox(
+      width: width,
+      height: height,
+      child: AnimatedBuilder(
+        animation: anim,
+        builder: (_, __) {
+          // Gentle calm sweep across 76% of the cycle with a soft pause at the edge.
+          final raw = anim.value;
+          final sweep = raw <= 0.76
+              ? Curves.easeInOutSine.transform(raw / 0.76)
+              : 1.0;
+          final slide = -1.35 + 2.70 * sweep;
+          return DecoratedBox(
+            decoration: BoxDecoration(
+              shape: shape,
+              borderRadius: resolvedRadius,
+              gradient: LinearGradient(
+                begin: const Alignment(-1.0, -0.18),
+                end: const Alignment(1.0, 0.18),
+                colors: [base, highlight, base],
+                stops: const [0.22, 0.5, 0.78],
+                transform: _KonniShimmerSlideTransform(slide),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+}

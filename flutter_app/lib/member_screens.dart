@@ -2738,83 +2738,80 @@ class _AddressBookSkeleton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    Widget bar(double width, double height, {double radius = 6}) => Container(
+    Widget bar(double width, double height, {double radius = 6}) =>
+        KonniSkeletonBox(
           width: width,
           height: height,
-          decoration: BoxDecoration(
-            color: KonniColors.surfaceMuted,
-            borderRadius: BorderRadius.circular(radius),
-          ),
+          borderRadius: BorderRadius.circular(radius),
         );
 
     return Semantics(
       label: 'Đang tải sổ địa chỉ',
       child: ExcludeSemantics(
-        child: ListView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.fromLTRB(16, 10, 16, 28),
-          children: [
-            Align(alignment: Alignment.centerLeft, child: bar(132, 14)),
-            const SizedBox(height: 14),
-            for (var i = 0; i < 3; i++) ...[
-              Container(
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: KonniColors.surfaceSubtle,
-                  borderRadius: BorderRadius.circular(18),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Container(
-                          width: 38,
-                          height: 38,
-                          decoration: const BoxDecoration(
-                            color: KonniColors.surfaceMuted,
+        child: KonniShimmer(
+          child: ListView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.fromLTRB(16, 10, 16, 28),
+            children: [
+              Align(alignment: Alignment.centerLeft, child: bar(132, 14)),
+              const SizedBox(height: 14),
+              for (var i = 0; i < 3; i++) ...[
+                Container(
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: KonniColors.surfaceSubtle,
+                    borderRadius: BorderRadius.circular(18),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          const KonniSkeletonBox(
+                            width: 38,
+                            height: 38,
                             shape: BoxShape.circle,
                           ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                bar(136, 15),
+                                const SizedBox(height: 7),
+                                bar(98, 12),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 14),
+                      bar(double.infinity, 13),
+                      const SizedBox(height: 7),
+                      bar(196, 13),
+                      const SizedBox(height: 16),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        alignment: WrapAlignment.spaceBetween,
+                        children: [
+                          bar(104, 34, radius: 999),
+                          Wrap(
+                            spacing: 8,
                             children: [
-                              bar(136, 15),
-                              const SizedBox(height: 7),
-                              bar(98, 12),
+                              bar(54, 34, radius: 999),
+                              bar(54, 34, radius: 999),
                             ],
                           ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 14),
-                    bar(double.infinity, 13),
-                    const SizedBox(height: 7),
-                    bar(196, 13),
-                    const SizedBox(height: 16),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      alignment: WrapAlignment.spaceBetween,
-                      children: [
-                        bar(104, 34, radius: 999),
-                        Wrap(
-                          spacing: 8,
-                          children: [
-                            bar(54, 34, radius: 999),
-                            bar(54, 34, radius: 999),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ],
+                        ],
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-              const SizedBox(height: 12),
+                const SizedBox(height: 12),
+              ],
             ],
-          ],
+          ),
         ),
       ),
     );
@@ -6873,80 +6870,83 @@ class _PromotionsSkeleton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    Widget bar(double width, double height, {double radius = 6}) => Container(
+    Widget bar(double width, double height, {double radius = 6}) =>
+        KonniSkeletonBox(
           width: width,
           height: height,
-          decoration: BoxDecoration(
-            color: KonniColors.surfaceMuted,
-            borderRadius: BorderRadius.circular(radius),
-          ),
+          borderRadius: BorderRadius.circular(radius),
         );
 
-    return Center(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 720),
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
-          children: [
-            Align(alignment: Alignment.centerLeft, child: bar(140, 16)),
-            const SizedBox(height: 14),
-            Row(
-              children: [
-                bar(78, 40, radius: 999),
-                const SizedBox(width: 8),
-                bar(92, 40, radius: 999),
-                const SizedBox(width: 8),
-                bar(92, 40, radius: 999),
-              ],
-            ),
-            const SizedBox(height: 18),
-            for (var i = 0; i < 3; i++) ...[
-              Container(
-                height: 132,
-                decoration: BoxDecoration(
-                  color: KonniColors.surfaceSubtle,
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: KonniColors.border),
-                ),
-                clipBehavior: Clip.antiAlias,
-                child: Row(
-                  children: [
-                    Container(
-                      width: 92,
-                      color: KonniColors.surfaceMuted,
-                    ),
-                    Expanded(
-                      child: Padding(
-                        padding: const EdgeInsets.all(14),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                bar(170, 15),
-                                const SizedBox(height: 8),
-                                bar(120, 12),
-                              ],
-                            ),
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                bar(88, 36, radius: 10),
-                                bar(86, 36, radius: 999),
-                              ],
-                            ),
-                          ],
+    return KonniShimmer(
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 720),
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
+            children: [
+              Align(alignment: Alignment.centerLeft, child: bar(140, 16)),
+              const SizedBox(height: 14),
+              Row(
+                children: [
+                  bar(78, 40, radius: 999),
+                  const SizedBox(width: 8),
+                  bar(92, 40, radius: 999),
+                  const SizedBox(width: 8),
+                  bar(92, 40, radius: 999),
+                ],
+              ),
+              const SizedBox(height: 18),
+              for (var i = 0; i < 3; i++) ...[
+                Container(
+                  height: 132,
+                  decoration: BoxDecoration(
+                    color: KonniColors.surfaceSubtle,
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: KonniColors.border),
+                  ),
+                  clipBehavior: Clip.antiAlias,
+                  child: Row(
+                    children: [
+                      const KonniSkeletonBox(
+                        width: 92,
+                        height: 132,
+                        borderRadius: BorderRadius.zero,
+                      ),
+                      Expanded(
+                        child: Padding(
+                          padding: const EdgeInsets.all(14),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  bar(170, 15),
+                                  const SizedBox(height: 8),
+                                  bar(120, 12),
+                                ],
+                              ),
+                              Row(
+                                mainAxisAlignment:
+                                    MainAxisAlignment.spaceBetween,
+                                children: [
+                                  Flexible(child: bar(88, 36, radius: 10)),
+                                  const SizedBox(width: 8),
+                                  Flexible(child: bar(86, 36, radius: 999)),
+                                ],
+                              ),
+                            ],
+                          ),
                         ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
-              const SizedBox(height: 12),
+                const SizedBox(height: 12),
+              ],
             ],
-          ],
+          ),
         ),
       ),
     );

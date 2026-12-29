@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'api.dart';
 import 'catalog.dart' show ProductImage;
+import 'motion_ui.dart' show KonniShimmer, KonniSkeletonBox;
 import 'purchase_ui.dart';
 import 'shop.dart';
 
@@ -360,38 +361,59 @@ class _OrderHistoryCardState extends State<OrderHistoryCard> {
 class OrderHistorySkeleton extends StatelessWidget {
   const OrderHistorySkeleton({super.key});
   @override
-  Widget build(BuildContext context) => Semantics(
+  Widget build(BuildContext context) {
+    final card = Semantics(
       label: 'Đang tải đơn hàng',
       child: Container(
-          margin: const EdgeInsets.only(bottom: 12),
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-              color: Colors.white, borderRadius: BorderRadius.circular(18)),
-          child:
-              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        margin: const EdgeInsets.only(bottom: 12),
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(18),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
             _bar(120, 14),
             const SizedBox(height: 16),
-            Row(children: [
-              _bar(76, 76),
-              const SizedBox(width: 12),
-              Expanded(
+            Row(
+              children: [
+                _bar(76, 76, radius: 12),
+                const SizedBox(width: 12),
+                Expanded(
                   child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                    _bar(160, 12),
-                    const SizedBox(height: 9),
-                    _bar(100, 12)
-                  ]))
-            ]),
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _bar(160, 12),
+                      const SizedBox(height: 9),
+                      _bar(100, 12),
+                    ],
+                  ),
+                ),
+              ],
+            ),
             const SizedBox(height: 16),
-            _bar(160, 18)
-          ])));
-  Widget _bar(double width, double height) => Container(
-      width: width,
-      height: height,
-      decoration: BoxDecoration(
-          color: const Color(0xfffef3f2),
-          borderRadius: BorderRadius.circular(7)));
+            _bar(160, 18),
+          ],
+        ),
+      ),
+    );
+    if (KonniShimmer.hasScope(context)) {
+      return card;
+    }
+    return KonniShimmer(
+      baseColor: const Color(0xfffde8e7),
+      child: card,
+    );
+  }
+
+  Widget _bar(double width, double height, {double radius = 7}) =>
+      KonniSkeletonBox(
+        width: width,
+        height: height,
+        color: const Color(0xfffde8e7),
+        borderRadius: BorderRadius.circular(radius),
+      );
 }
 
 class OrderHistoryEmpty extends StatelessWidget {

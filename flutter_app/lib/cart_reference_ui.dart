@@ -18,17 +18,47 @@ class CartBackdrop extends StatelessWidget {
       );
 }
 
+/// Removes a cart line and presents the safe undo toast when [shop.setQuantity]
+/// can legitimately restore [previousQuantity] (avoiding a broken "Hoàn tác"
+/// button for discontinued, paused, or over-stock items).
+void removeCartItemWithUndo({
+  required BuildContext context,
+  required Shop shop,
+  required String productId,
+  required String label,
+  required int previousQuantity,
+}) {
+  if (shop.checkoutLocked || !shop.cart.containsKey(productId)) return;
+  final product = shop.product(productId);
+  final canUndo = previousQuantity > 0 &&
+      product != null &&
+      product.purchasable &&
+      shop.catalog?.acceptingOrders == true &&
+      previousQuantity <= product.stock;
+  shop.setQuantity(productId, 0);
+  showAppToast(
+    context,
+    message: 'Đã bỏ "$label" khỏi giỏ',
+    icon: Icons.delete_outline_rounded,
+    iconColor: const Color(0xfffca5a5),
+    actionLabel: canUndo ? 'Hoàn tác' : null,
+    onAction: canUndo ? () => shop.setQuantity(productId, previousQuantity) : null,
+  );
+}
+
 class CartProductCardContent extends StatelessWidget {
   const CartProductCardContent(
       {super.key,
       required this.shop,
       required this.product,
       required this.quantity,
-      required this.selected});
+      required this.selected,
+      this.onRemove});
   final Shop shop;
   final Product product;
   final int quantity;
   final bool selected;
+  final VoidCallback? onRemove;
 
   @override
   Widget build(BuildContext context) {
@@ -81,18 +111,14 @@ class CartProductCardContent extends StatelessWidget {
       ),
       onPressed: shop.checkoutLocked
           ? null
-          : () {
-              final prevQty = quantity;
-              shop.setQuantity(product.id, 0);
-              showAppToast(
-                context,
-                message: 'Đã bỏ "${product.name}" khỏi giỏ',
-                icon: Icons.delete_outline_rounded,
-                iconColor: const Color(0xfffca5a5),
-                actionLabel: 'Hoàn tác',
-                onAction: () => shop.setQuantity(product.id, prevQty),
-              );
-            },
+          : (onRemove ??
+              () => removeCartItemWithUndo(
+                    context: context,
+                    shop: shop,
+                    productId: product.id,
+                    label: product.name,
+                    previousQuantity: quantity,
+                  )),
     );
 
     final stepper = DecoratedBox(
