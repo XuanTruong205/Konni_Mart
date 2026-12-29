@@ -1242,6 +1242,73 @@ class _MemberProfileSheetState extends State<_MemberProfileSheet> {
   }
 }
 
+String _normalizeAddressPhone(String raw) {
+  final digits = raw.replaceAll(RegExp(r'[\s().-]'), '');
+  if (RegExp(r'^\+84[35789]\d{8}$').hasMatch(digits)) {
+    return '0${digits.substring(3)}';
+  }
+  if (RegExp(r'^0084[35789]\d{8}$').hasMatch(digits)) {
+    return '0${digits.substring(4)}';
+  }
+  if (RegExp(r'^84[35789]\d{8}$').hasMatch(digits)) {
+    return '0${digits.substring(2)}';
+  }
+  return digits;
+}
+
+bool _isSessionExpiredAddressError(ApiError err) {
+  final code = err.code.toUpperCase();
+  return err.status == 401 ||
+      code == 'SESSION_EXPIRED' ||
+      code == 'SESSION_REQUIRED' ||
+      code == 'ORDER_SESSION_UNAVAILABLE';
+}
+
+String _formatAddressPhone(String raw) {
+  final trimmed = raw.trim();
+  if (trimmed.isEmpty) return '';
+  final normalized = _normalizeAddressPhone(trimmed);
+  if (RegExp(r'^0\d{9}$').hasMatch(normalized)) {
+    return '${normalized.substring(0, 4)} '
+        '${normalized.substring(4, 7)} '
+        '${normalized.substring(7)}';
+  }
+  return trimmed;
+}
+
+bool _isOfflineAddressError(ApiError err) {
+  final code = err.code.toUpperCase();
+  final msg = err.message.toLowerCase();
+  return err.status == 0 ||
+      code.contains('NETWORK') ||
+      code.contains('TIMEOUT') ||
+      code.contains('OFFLINE') ||
+      msg.contains('kết nối') ||
+      msg.contains('mạng');
+}
+
+IconData _addressLabelIcon(String label) {
+  final lower = label.toLowerCase();
+  if (lower.contains('công ty') ||
+      lower.contains('văn phòng') ||
+      lower.contains('cơ quan') ||
+      lower.contains('office') ||
+      lower.contains('work')) {
+    return Icons.business_outlined;
+  }
+  if (lower.contains('nhà') || lower.contains('home')) {
+    return Icons.home_outlined;
+  }
+  return Icons.location_on_outlined;
+}
+
+String _formatFullAddress(Json addr) => [
+      str(addr['streetLine']).trim(),
+      str(addr['wardName']).trim(),
+      str(addr['districtName']).trim(),
+      str(addr['provinceName']).trim(),
+    ].where((s) => s.isNotEmpty).join(', ');
+
 class AddressBookPage extends StatefulWidget {
   const AddressBookPage({super.key, required this.shop});
   final Shop shop;
@@ -1253,6 +1320,10 @@ class AddressBookPage extends StatefulWidget {
 class _AddressBookPageState extends State<AddressBookPage> {
   bool _loading = false;
   String? _error;
+  bool _errorIsOffline = false;
+  String? _busyAddressId;
+  String? _busyAction;
+  int _loadSeq = 0;
 
   @override
   void initState() {
@@ -1260,20 +1331,53 @@ class _AddressBookPageState extends State<AddressBookPage> {
     _load();
   }
 
+  void _handleSessionExpired() {
+    _loadSeq++;
+    widget.shop.clearExpiredMemberSession();
+    if (!mounted) return;
+    setState(() {
+      _loading = false;
+      _error = null;
+      _errorIsOffline = false;
+      _busyAddressId = null;
+      _busyAction = null;
+    });
+    showAppToast(
+      context,
+      message: 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.',
+      icon: Icons.lock_clock_outlined,
+      iconColor: KonniColors.danger,
+    );
+  }
+
   Future<void> _load() async {
     if (!widget.shop.isMemberSignedIn) return;
+    final seq = ++_loadSeq;
     setState(() {
       _loading = true;
       _error = null;
+      _errorIsOffline = false;
     });
     try {
       await widget.shop.refreshMemberAddresses();
     } on ApiError catch (err) {
-      if (mounted) setState(() => _error = err.message);
+      if (!mounted || seq != _loadSeq) return;
+      if (_isSessionExpiredAddressError(err)) {
+        _handleSessionExpired();
+        return;
+      }
+      setState(() {
+        _error = err.message;
+        _errorIsOffline = _isOfflineAddressError(err);
+      });
     } catch (_) {
-      if (mounted) setState(() => _error = 'Chưa tải được sổ địa chỉ.');
+      if (!mounted || seq != _loadSeq) return;
+      setState(() {
+        _error = 'Chưa tải được sổ địa chỉ. Vui lòng kiểm tra mạng và thử lại.';
+        _errorIsOffline = true;
+      });
     } finally {
-      if (mounted) setState(() => _loading = false);
+      if (mounted && seq == _loadSeq) setState(() => _loading = false);
     }
   }
 
@@ -1285,66 +1389,214 @@ class _AddressBookPageState extends State<AddressBookPage> {
       ),
     );
     if (saved == true && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(existing == null
-              ? 'Đã thêm địa chỉ giao hàng.'
-              : 'Đã cập nhật địa chỉ giao hàng.'),
-        ),
+      HapticFeedback.lightImpact();
+      showAppToast(
+        context,
+        message: existing == null
+            ? 'Đã thêm địa chỉ giao hàng'
+            : 'Đã cập nhật địa chỉ giao hàng',
+        icon: Icons.check_circle_rounded,
+        iconColor: KonniColors.success,
       );
     }
   }
 
   Future<void> _setDefault(Json addr) async {
+    final id = str(addr['id']).trim();
+    if (id.isEmpty || _busyAddressId != null) return;
+    HapticFeedback.selectionClick();
+    setState(() {
+      _busyAddressId = id;
+      _busyAction = 'default';
+    });
     try {
-      await widget.shop
-          .saveMemberAddress({'isDefault': true}, id: str(addr['id']));
+      await widget.shop.saveMemberAddress({'isDefault': true}, id: id);
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Đã đặt làm địa chỉ mặc định.')),
+        showAppToast(
+          context,
+          message: 'Đã đặt làm địa chỉ mặc định',
+          icon: Icons.check_circle_rounded,
+          iconColor: KonniColors.success,
         );
       }
     } on ApiError catch (err) {
+      if (!mounted) return;
+      if (_isSessionExpiredAddressError(err)) {
+        _handleSessionExpired();
+        return;
+      }
+      showAppToast(
+        context,
+        message: err.message,
+        icon: Icons.error_outline_rounded,
+        iconColor: KonniColors.danger,
+      );
+    } catch (_) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(err.message)));
+        showAppToast(
+          context,
+          message: 'Chưa đặt được địa chỉ mặc định. Vui lòng thử lại.',
+          icon: Icons.error_outline_rounded,
+          iconColor: KonniColors.danger,
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _busyAddressId = null;
+          _busyAction = null;
+        });
       }
     }
   }
 
   Future<void> _delete(Json addr) async {
+    final id = str(addr['id']).trim();
+    if (id.isEmpty || _busyAddressId != null) return;
+    final recipient = str(addr['recipientName']).trim();
+    final phone = _formatAddressPhone(str(addr['recipientPhone']));
+    final fullAddress = _formatFullAddress(addr);
+    final summaryParts = [
+      if (recipient.isNotEmpty) recipient,
+      if (phone.isNotEmpty) phone,
+    ].join(' · ');
+
     final ok = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Xóa địa chỉ này?'),
-        content: Text(
-          '${str(addr['recipientName'])} · ${str(addr['streetLine'])}, ${str(addr['wardName'])}',
+        scrollable: true,
+        actionsOverflowButtonSpacing: 8,
+        backgroundColor: KonniColors.canvas,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(KonniRadius.card + 4),
+        ),
+        title: const Text(
+          'Xóa địa chỉ này?',
+          style: TextStyle(
+            fontSize: 17,
+            fontWeight: FontWeight.w700,
+            color: KonniColors.ink,
+          ),
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (summaryParts.isNotEmpty) ...[
+              Text(
+                summaryParts,
+                style: const TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                  color: KonniColors.ink,
+                  height: 1.4,
+                  fontFeatures: [FontFeature.tabularFigures()],
+                ),
+              ),
+              const SizedBox(height: 4),
+            ],
+            if (fullAddress.isNotEmpty)
+              Text(
+                fullAddress,
+                style: const TextStyle(
+                  fontSize: 13.5,
+                  height: 1.45,
+                  color: KonniColors.inkSecondary,
+                ),
+              ),
+          ],
         ),
         actions: [
           TextButton(
-              onPressed: () => Navigator.pop(context, false),
-              child: const Text('Hủy')),
+            onPressed: () => Navigator.pop(context, false),
+            style: TextButton.styleFrom(
+              foregroundColor: KonniColors.inkSecondary,
+              minimumSize: const Size(72, 44),
+              visualDensity: VisualDensity.standard,
+              shape: const StadiumBorder(),
+            ),
+            child: const Text('Hủy'),
+          ),
           FilledButton(
-              onPressed: () => Navigator.pop(context, true),
-              style: FilledButton.styleFrom(backgroundColor: brand),
-              child: const Text('Xóa')),
+            key: const Key('address-confirm-delete-btn'),
+            onPressed: () => Navigator.pop(context, true),
+            style: FilledButton.styleFrom(
+              backgroundColor: KonniColors.brand,
+              foregroundColor: Colors.white,
+              minimumSize: const Size(88, 44),
+              visualDensity: VisualDensity.standard,
+              shape: const StadiumBorder(),
+            ),
+            child: const Text('Xóa'),
+          ),
         ],
       ),
     );
-    if (ok != true) return;
+    if (ok != true ||
+        !mounted ||
+        !widget.shop.isMemberSignedIn ||
+        _busyAddressId != null) {
+      return;
+    }
+
+    setState(() {
+      _busyAddressId = id;
+      _busyAction = 'delete';
+    });
     try {
-      await widget.shop.deleteMemberAddress(str(addr['id']));
+      await widget.shop.deleteMemberAddress(id);
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Đã xóa địa chỉ.')),
+        HapticFeedback.lightImpact();
+        showAppToast(
+          context,
+          message: 'Đã xóa địa chỉ giao hàng',
+          icon: Icons.delete_outline_rounded,
+          iconColor: KonniColors.inkSubtle,
         );
       }
     } on ApiError catch (err) {
+      if (!mounted) return;
+      if (_isSessionExpiredAddressError(err)) {
+        _handleSessionExpired();
+        return;
+      }
+      showAppToast(
+        context,
+        message: err.message,
+        icon: Icons.error_outline_rounded,
+        iconColor: KonniColors.danger,
+      );
+    } catch (_) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(err.message)));
+        showAppToast(
+          context,
+          message: 'Chưa xóa được địa chỉ. Vui lòng thử lại.',
+          icon: Icons.error_outline_rounded,
+          iconColor: KonniColors.danger,
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _busyAddressId = null;
+          _busyAction = null;
+        });
       }
     }
+  }
+
+  List<Json> _sortedAddresses(List<Json> raw) {
+    final defaults = <Json>[];
+    final others = <Json>[];
+    for (final addr in raw) {
+      if (addr['isDefault'] == true) {
+        defaults.add(addr);
+      } else {
+        others.add(addr);
+      }
+    }
+    return [...defaults, ...others];
   }
 
   @override
@@ -1353,124 +1605,416 @@ class _AddressBookPageState extends State<AddressBookPage> {
       listenable: widget.shop,
       builder: (context, _) {
         final signedIn = widget.shop.isMemberSignedIn;
-        final addresses = widget.shop.memberAddresses;
+        final addresses = _sortedAddresses(widget.shop.memberAddresses);
+        final canPop = ModalRoute.of(context)?.canPop == true;
+        final hasDefault = addresses.any((a) => a['isDefault'] == true);
+
         return Scaffold(
-          backgroundColor: Colors.white,
+          backgroundColor: KonniColors.canvas,
           appBar: AppBar(
-            title: const Text('Sổ địa chỉ',
-                style: TextStyle(fontSize: 16.5, fontWeight: FontWeight.w700)),
-            backgroundColor: Colors.white,
+            backgroundColor: KonniColors.canvas,
             surfaceTintColor: Colors.transparent,
-            bottom: const PreferredSize(
-              preferredSize: Size.fromHeight(1),
-              child: Divider(height: 1, color: _hairline),
+            elevation: 0,
+            scrolledUnderElevation: 0,
+            titleSpacing: canPop ? 4 : 16,
+            title: const Text(
+              'Sổ địa chỉ',
+              style: TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.w700,
+                color: KonniColors.ink,
+                letterSpacing: -0.25,
+              ),
             ),
           ),
           body: !signedIn
               ? _guestAddressView(context)
               : RefreshIndicator(
-                  color: brand,
+                  color: KonniColors.brand,
                   onRefresh: _load,
-                  child: ListView(
-                    padding: const EdgeInsets.fromLTRB(16, 14, 16, 96),
-                    children: [
-                      if (_loading)
-                        const Padding(
-                          padding: EdgeInsets.only(bottom: 12),
-                          child: LinearProgressIndicator(
-                              minHeight: 2, color: brand, backgroundColor: sakuraBorder),
-                        ),
-                      if (_error != null)
-                        Container(
-                          margin: const EdgeInsets.only(bottom: 12),
-                          padding: const EdgeInsets.all(12),
-                          decoration: BoxDecoration(
-                            color: const Color(0xfff4f5f7),
-                            borderRadius: BorderRadius.circular(12),
-                            border: Border.all(color: sakuraBorder),
-                          ),
-                          child: Text(_error!,
-                              style: const TextStyle(color: brand)),
-                        ),
-                      if (!_loading && addresses.isEmpty)
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 24, vertical: 36),
-                          decoration: BoxDecoration(
-                            color: Colors.white,
-                            borderRadius: BorderRadius.circular(18),
-                            border: Border.all(color: const Color(0xffe5e7eb)),
-                          ),
-                          child: Column(
-                            children: [
-                              Container(
-                                width: 56,
-                                height: 56,
-                                decoration: const BoxDecoration(
-                                  color: Color(0xfffef3f2),
-                                  shape: BoxShape.circle,
-                                ),
-                                child: const Icon(
-                                  Icons.location_on_outlined,
-                                  size: 28,
-                                  color: brand,
-                                ),
-                              ),
-                              const SizedBox(height: 14),
-                              const Text(
-                                'Chưa có địa chỉ đã lưu',
-                                style: TextStyle(
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.w800,
-                                  color: _charcoal,
-                                ),
-                              ),
-                              const SizedBox(height: 6),
-                              const Text(
-                                'Thêm địa chỉ nhận hàng để đặt đơn nhanh hơn.',
-                                textAlign: TextAlign.center,
-                                style: TextStyle(fontSize: 13, color: _subText),
-                              ),
-                            ],
-                          ),
-                        )
-                      else
-                        for (final addr in addresses) _addressRow(addr),
-                    ],
-                  ),
-                ),
-          bottomNavigationBar: signedIn
-              ? Container(
-                  decoration: const BoxDecoration(
-                    color: Colors.white,
-                    border: Border(top: BorderSide(color: _hairline)),
-                  ),
-                  child: SafeArea(
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
-                      child: FilledButton.icon(
-                        key: const Key('member-add-address-btn'),
-                        onPressed: () => _openEditor(),
-                        icon: const Icon(Icons.add_location_alt_outlined,
-                            size: 19),
-                        style: FilledButton.styleFrom(
-                          elevation: 0,
-                          backgroundColor: brand,
-                          foregroundColor: Colors.white,
-                          minimumSize: const Size(double.infinity, 48),
-                          shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(14)),
-                        ),
-                        label: const Text('Thêm địa chỉ mới',
-                            style: TextStyle(
-                                fontSize: 14.5, fontWeight: FontWeight.w700)),
-                      ),
+                  child: Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 720),
+                      child: _loading && addresses.isEmpty
+                          ? const _AddressBookSkeleton()
+                          : ListView(
+                              physics: const AlwaysScrollableScrollPhysics(),
+                              padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
+                              children: [
+                                if (_loading && addresses.isNotEmpty)
+                                  Padding(
+                                    padding: const EdgeInsets.only(bottom: 12),
+                                    child: Center(
+                                      child: Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 14,
+                                          vertical: 6,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: KonniColors.surfaceMuted,
+                                          borderRadius:
+                                              BorderRadius.circular(999),
+                                        ),
+                                        child: const Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            SizedBox(
+                                              width: 13,
+                                              height: 13,
+                                              child: CircularProgressIndicator(
+                                                strokeWidth: 1.8,
+                                                color: KonniColors.brand,
+                                              ),
+                                            ),
+                                            SizedBox(width: 8),
+                                            Flexible(
+                                              child: Text(
+                                                'Đang cập nhật…',
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: TextStyle(
+                                                  fontSize: 12.5,
+                                                  fontWeight: FontWeight.w500,
+                                                  color:
+                                                      KonniColors.inkSecondary,
+                                                ),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                if (_error != null && addresses.isEmpty)
+                                  _buildLoadError()
+                                else if (_error != null && addresses.isNotEmpty)
+                                  _buildInlineErrorBanner(),
+                                if (!_loading &&
+                                    _error == null &&
+                                    addresses.isEmpty)
+                                  _buildEmptyState()
+                                else if (addresses.isNotEmpty) ...[
+                                  KonniStaggerIn(
+                                    index: 0,
+                                    child: Padding(
+                                      padding: const EdgeInsets.only(
+                                        left: 2,
+                                        right: 2,
+                                        bottom: 12,
+                                      ),
+                                      child: Wrap(
+                                        spacing: 8,
+                                        runSpacing: 4,
+                                        alignment: WrapAlignment.spaceBetween,
+                                        crossAxisAlignment:
+                                            WrapCrossAlignment.center,
+                                        children: [
+                                          Text(
+                                            '${addresses.length} địa chỉ đã lưu',
+                                            style: const TextStyle(
+                                              fontSize: 13.5,
+                                              fontWeight: FontWeight.w600,
+                                              color: KonniColors.ink,
+                                              fontFeatures: [
+                                                FontFeature.tabularFigures(),
+                                              ],
+                                            ),
+                                          ),
+                                          Text(
+                                            hasDefault
+                                                ? 'Địa chỉ mặc định tự điền khi đặt'
+                                                : 'Chưa chọn địa chỉ mặc định',
+                                            style: const TextStyle(
+                                              fontSize: 12.5,
+                                              color: KonniColors.inkMuted,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                  for (var i = 0; i < addresses.length; i++)
+                                    KonniStaggerIn(
+                                      key: ValueKey(
+                                        'addr-stagger-${str(addresses[i]['id']).isEmpty ? i : str(addresses[i]['id'])}',
+                                      ),
+                                      index: i + 1,
+                                      child: _addressRow(addresses[i]),
+                                    ),
+                                ],
+                              ],
+                            ),
                     ),
                   ),
-                )
-              : null,
+                ),
+          bottomNavigationBar: signedIn ? _buildBottomCta() : null,
         );
       },
+    );
+  }
+
+  Widget _buildBottomCta() {
+    return DecoratedBox(
+      decoration: const BoxDecoration(
+        color: KonniColors.canvas,
+        boxShadow: [
+          BoxShadow(
+            color: Color(0x0c111827),
+            blurRadius: 14,
+            offset: Offset(0, -3),
+          ),
+        ],
+      ),
+      child: SafeArea(
+        top: false,
+        child: Center(
+          heightFactor: 1,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 720),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+              child: KonniSpringTap(
+                child: FilledButton.icon(
+                  key: const Key('member-add-address-btn'),
+                  onPressed: () => _openEditor(),
+                  icon: const Icon(Icons.add_rounded, size: 20),
+                  style: FilledButton.styleFrom(
+                    elevation: 0,
+                    backgroundColor: KonniColors.brand,
+                    foregroundColor: Colors.white,
+                    minimumSize: const Size(double.infinity, 50),
+                    visualDensity: VisualDensity.standard,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 20,
+                      vertical: 12,
+                    ),
+                    shape: const StadiumBorder(),
+                    textStyle: const TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  label: const Text('Thêm địa chỉ mới'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildInlineErrorBanner() {
+    return Semantics(
+      liveRegion: true,
+      child: Container(
+        key: const Key('address-error-banner'),
+        margin: const EdgeInsets.only(bottom: 12),
+        padding: const EdgeInsets.fromLTRB(14, 10, 10, 10),
+        decoration: BoxDecoration(
+          color: KonniColors.dangerSoft,
+          borderRadius: BorderRadius.circular(14),
+        ),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final textScale = MediaQuery.textScalerOf(context).scale(14);
+            final stackAction = constraints.maxWidth < 300 || textScale > 18;
+            final retryButton = TextButton(
+              key: const Key('address-retry-btn'),
+              onPressed: _loading ? null : _load,
+              style: TextButton.styleFrom(
+                foregroundColor: KonniColors.brand,
+                minimumSize: const Size(48, 44),
+                visualDensity: VisualDensity.standard,
+                shape: const StadiumBorder(),
+              ),
+              child: const Text(
+                'Thử lại',
+                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+              ),
+            );
+            final messageRow = Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.only(top: 1),
+                  child: Icon(
+                    _errorIsOffline
+                        ? Icons.wifi_off_rounded
+                        : Icons.error_outline_rounded,
+                    size: 18,
+                    color: KonniColors.danger,
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    _error!,
+                    style: const TextStyle(
+                      fontSize: 13,
+                      color: KonniColors.ink,
+                      height: 1.35,
+                    ),
+                  ),
+                ),
+              ],
+            );
+
+            if (stackAction) {
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  messageRow,
+                  const SizedBox(height: 6),
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: retryButton,
+                  ),
+                ],
+              );
+            }
+            return Row(
+              children: [
+                Expanded(child: messageRow),
+                const SizedBox(width: 4),
+                retryButton,
+              ],
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  Widget _buildLoadError() {
+    return Semantics(
+      liveRegion: true,
+      child: KonniStaggerIn(
+        index: 0,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 48, 16, 36),
+          child: Column(
+            children: [
+              Container(
+                width: 68,
+                height: 68,
+                decoration: const BoxDecoration(
+                  color: KonniColors.surfaceMuted,
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(
+                  _errorIsOffline
+                      ? Icons.wifi_off_rounded
+                      : Icons.cloud_off_rounded,
+                  size: 30,
+                  color: KonniColors.inkMuted,
+                ),
+              ),
+              const SizedBox(height: 18),
+              Text(
+                _errorIsOffline
+                    ? 'Không có kết nối mạng'
+                    : 'Chưa tải được sổ địa chỉ',
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  fontSize: 17,
+                  fontWeight: FontWeight.w700,
+                  color: KonniColors.ink,
+                  height: 1.3,
+                ),
+              ),
+              const SizedBox(height: 8),
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 300),
+                child: Text(
+                  _error!,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    fontSize: 13.5,
+                    color: KonniColors.inkMuted,
+                    height: 1.45,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 22),
+              KonniSpringTap(
+                child: FilledButton(
+                  key: const Key('address-retry-btn'),
+                  onPressed: _loading ? null : _load,
+                  style: FilledButton.styleFrom(
+                    elevation: 0,
+                    backgroundColor: KonniColors.brand,
+                    foregroundColor: Colors.white,
+                    minimumSize: const Size(164, 48),
+                    visualDensity: VisualDensity.standard,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 24,
+                      vertical: 12,
+                    ),
+                    shape: const StadiumBorder(),
+                    textStyle: const TextStyle(
+                      fontSize: 14.5,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  child: const Text('Thử lại'),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildEmptyState() {
+    return KonniStaggerIn(
+      index: 0,
+      child: Padding(
+        key: const Key('address-empty-state'),
+        padding: const EdgeInsets.fromLTRB(16, 56, 16, 36),
+        child: Column(
+          children: [
+            Container(
+              width: 72,
+              height: 72,
+              decoration: const BoxDecoration(
+                color: KonniColors.brandSoft,
+                shape: BoxShape.circle,
+              ),
+              child: const Icon(
+                Icons.location_on_outlined,
+                size: 32,
+                color: KonniColors.brand,
+              ),
+            ),
+            const SizedBox(height: 18),
+            const Text(
+              'Chưa có địa chỉ đã lưu',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 17,
+                fontWeight: FontWeight.w700,
+                color: KonniColors.ink,
+                height: 1.3,
+              ),
+            ),
+            const SizedBox(height: 8),
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 290),
+              child: const Text(
+                'Thêm địa chỉ nhà riêng hoặc công ty để tự điền nhanh khi đặt hàng.',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 13.5,
+                  color: KonniColors.inkMuted,
+                  height: 1.45,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 
@@ -1479,84 +2023,141 @@ class _AddressBookPageState extends State<AddressBookPage> {
         .where((z) => z['active'] != false)
         .toList();
     final currentId = str(widget.shop.deliveryPreference?['id']);
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 14, 16, 28),
-      children: [
-        Container(
-          padding: const EdgeInsets.all(18),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: const Color(0xffe5e7eb)),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text(
-                'Lưu nhiều địa chỉ giao hàng',
-                style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w800,
-                    color: _charcoal),
-              ),
-              const SizedBox(height: 6),
-              const Text(
-                'Đăng nhập số điện thoại để lưu địa chỉ nhà riêng, công ty và tự điền khi thanh toán.',
-                style: TextStyle(fontSize: 13, height: 1.45, color: _subText),
-              ),
-              const SizedBox(height: 14),
-              FilledButton(
-                onPressed: () async {
-                  final ok = await showPhoneAuthSheet(context, widget.shop);
-                  if (ok) await _load();
-                },
-                style: FilledButton.styleFrom(
-                  elevation: 0,
-                  backgroundColor: brand,
-                  foregroundColor: Colors.white,
-                  minimumSize: const Size(double.infinity, 44),
-                  shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12)),
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 720),
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+          children: [
+            KonniStaggerIn(
+              index: 0,
+              child: Container(
+                padding: const EdgeInsets.all(22),
+                decoration: BoxDecoration(
+                  color: KonniColors.surfaceSubtle,
+                  borderRadius: BorderRadius.circular(20),
                 ),
-                child: const Text('Đăng nhập bằng SĐT',
-                    style: TextStyle(fontWeight: FontWeight.w700)),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Container(
+                      width: 52,
+                      height: 52,
+                      decoration: const BoxDecoration(
+                        color: KonniColors.brandSoft,
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(
+                        Icons.location_on_outlined,
+                        size: 26,
+                        color: KonniColors.brand,
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    const Text(
+                      'Lưu nhiều địa chỉ giao hàng',
+                      style: TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w700,
+                        color: KonniColors.ink,
+                        letterSpacing: -0.2,
+                        height: 1.3,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    const Text(
+                      'Đăng nhập số điện thoại để lưu địa chỉ nhà riêng, công ty và tự điền khi thanh toán.',
+                      style: TextStyle(
+                        fontSize: 13.5,
+                        height: 1.45,
+                        color: KonniColors.inkSecondary,
+                      ),
+                    ),
+                    const SizedBox(height: 18),
+                    KonniSpringTap(
+                      child: FilledButton(
+                        key: const Key('address-guest-login-btn'),
+                        onPressed: () async {
+                          final ok =
+                              await showPhoneAuthSheet(context, widget.shop);
+                          if (ok && mounted) await _load();
+                        },
+                        style: FilledButton.styleFrom(
+                          elevation: 0,
+                          backgroundColor: KonniColors.brand,
+                          foregroundColor: Colors.white,
+                          minimumSize: const Size(double.infinity, 48),
+                          visualDensity: VisualDensity.standard,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 20,
+                            vertical: 12,
+                          ),
+                          shape: const StadiumBorder(),
+                          textStyle: const TextStyle(
+                            fontSize: 14.5,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        child: const Text('Đăng nhập bằng SĐT'),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            if (zones.isNotEmpty) ...[
+              const SizedBox(height: 24),
+              KonniStaggerIn(
+                index: 1,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Padding(
+                      padding: EdgeInsets.only(left: 4, bottom: 10),
+                      child: Text(
+                        'Khu vực giao hàng nội khu',
+                        style: TextStyle(
+                          fontSize: 14.5,
+                          fontWeight: FontWeight.w700,
+                          color: KonniColors.ink,
+                        ),
+                      ),
+                    ),
+                    DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: KonniColors.surfaceSubtle,
+                        borderRadius: BorderRadius.circular(18),
+                      ),
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(18),
+                        child: Column(
+                          children: [
+                            for (var i = 0; i < zones.length; i++) ...[
+                              if (i > 0)
+                                Divider(
+                                  height: 1,
+                                  indent: 16,
+                                  endIndent: 16,
+                                  color: KonniColors.border
+                                      .withValues(alpha: 0.7),
+                                ),
+                              _zoneTile(
+                                context,
+                                zones[i],
+                                str(zones[i]['id']) == currentId,
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ],
-          ),
+          ],
         ),
-        if (zones.isNotEmpty) ...[
-          const SizedBox(height: 14),
-          Container(
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: const Color(0xffe5e7eb)),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Padding(
-                  padding: EdgeInsets.fromLTRB(16, 14, 16, 6),
-                  child: Text(
-                    'Khu vực giao hàng nội khu',
-                    style: TextStyle(
-                        fontSize: 13.5,
-                        fontWeight: FontWeight.w800,
-                        color: _charcoal),
-                  ),
-                ),
-                for (var i = 0; i < zones.length; i++) ...[
-                  if (i > 0)
-                    const Divider(
-                        height: 1, indent: 16, endIndent: 16, color: _hairline),
-                  _zoneTile(
-                      context, zones[i], str(zones[i]['id']) == currentId),
-                ],
-              ],
-            ),
-          ),
-        ],
-      ],
+      ),
     );
   }
 
@@ -1571,214 +2172,537 @@ class _AddressBookPageState extends State<AddressBookPage> {
         : (zone['free_ship_threshold_vnd'] is num
             ? (zone['free_ship_threshold_vnd'] as num).toInt()
             : null);
-    final eta = str(zone['eta_text']);
+    final eta = str(zone['eta_text']).trim();
     final parts = <String>[
       if (fee != null) fee == 0 ? 'Miễn phí giao' : 'Phí ${vnd(fee)}',
       if (freeAt != null && freeAt > 0) 'Freeship từ ${vnd(freeAt)}',
       if (eta.isNotEmpty) eta,
     ];
-    return ListTile(
-      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
-      onTap: () async {
-        await widget.shop.selectDeliveryArea(zone);
-        if (context.mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('Đã chọn khu vực: ${str(zone['name'])}')),
-          );
-        }
-      },
-      title: Text(
-        str(zone['name']),
-        style: TextStyle(
-          fontSize: 14,
-          fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-          color: selected ? brand : _charcoal,
+    final zoneName = str(zone['name']);
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: parts.isEmpty ? zoneName : '$zoneName, ${parts.join(', ')}',
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          key: Key('address-zone-${str(zone['id'])}'),
+          onTap: () async {
+            HapticFeedback.selectionClick();
+            try {
+              await widget.shop.selectDeliveryArea(zone);
+              if (context.mounted) {
+                showAppToast(
+                  context,
+                  message: 'Đã chọn khu vực: $zoneName',
+                  icon: Icons.check_circle_rounded,
+                  iconColor: KonniColors.success,
+                );
+              }
+            } on ApiError catch (err) {
+              if (context.mounted) {
+                showAppToast(
+                  context,
+                  message: err.message,
+                  icon: Icons.error_outline_rounded,
+                  iconColor: KonniColors.danger,
+                );
+              }
+            } catch (_) {
+              if (context.mounted) {
+                showAppToast(
+                  context,
+                  message: 'Chưa lưu được khu vực. Vui lòng thử lại.',
+                  icon: Icons.error_outline_rounded,
+                  iconColor: KonniColors.danger,
+                );
+              }
+            }
+          },
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 56),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          zoneName,
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight:
+                                selected ? FontWeight.w700 : FontWeight.w500,
+                            color: selected
+                                ? KonniColors.brand
+                                : KonniColors.ink,
+                            height: 1.35,
+                          ),
+                        ),
+                        if (parts.isNotEmpty) ...[
+                          const SizedBox(height: 2),
+                          Text(
+                            parts.join(' · '),
+                            style: const TextStyle(
+                              fontSize: 12.5,
+                              color: KonniColors.inkMuted,
+                              height: 1.35,
+                              fontFeatures: [FontFeature.tabularFigures()],
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Icon(
+                    selected
+                        ? Icons.check_circle_rounded
+                        : Icons.radio_button_unchecked_rounded,
+                    color: selected
+                        ? KonniColors.brand
+                        : KonniColors.borderStrong,
+                    size: 21,
+                  ),
+                ],
+              ),
+            ),
+          ),
         ),
       ),
-      subtitle: parts.isNotEmpty
-          ? Text(parts.join(' · '),
-              style: const TextStyle(fontSize: 12, color: _subText))
-          : null,
-      trailing: selected
-          ? const Icon(Icons.check_circle, color: brand, size: 20)
-          : null,
     );
   }
 
   Widget _addressRow(Json addr) {
+    final id = str(addr['id']).trim();
     final isDefault = addr['isDefault'] == true;
-    final label = str(addr['label']).isEmpty ? 'Nhà riêng' : str(addr['label']);
-    final fullAddress = [
-      str(addr['streetLine']),
-      str(addr['wardName']),
-      str(addr['districtName']),
-      str(addr['provinceName']),
-    ].where((s) => s.isNotEmpty).join(', ');
-    final note = str(addr['deliveryNote']);
+    final isCardBusy = id.isNotEmpty && _busyAddressId == id;
+    final isAnyBusy = _busyAddressId != null;
+    final label =
+        str(addr['label']).trim().isEmpty ? 'Nhà riêng' : str(addr['label']).trim();
+    final recipient = str(addr['recipientName']).trim();
+    final formattedPhone = _formatAddressPhone(str(addr['recipientPhone']));
+    final fullAddress = _formatFullAddress(addr);
+    final note = str(addr['deliveryNote']).trim();
+
+    final semanticsParts = <String>[
+      if (isDefault) 'Địa chỉ mặc định',
+      label,
+      if (recipient.isNotEmpty) recipient,
+      if (formattedPhone.isNotEmpty) formattedPhone,
+      if (fullAddress.isNotEmpty) fullAddress,
+    ];
+
+    final canMutate = !isAnyBusy && id.isNotEmpty;
+
+    final defaultButton = !isDefault
+        ? TextButton.icon(
+            key: id.isNotEmpty ? Key('address-set-default-$id') : null,
+            onPressed: canMutate ? () => _setDefault(addr) : null,
+            style: TextButton.styleFrom(
+              foregroundColor: KonniColors.brand,
+              backgroundColor: KonniColors.brandSoft,
+              disabledForegroundColor: KonniColors.inkSubtle,
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              minimumSize: const Size(48, 44),
+              visualDensity: VisualDensity.standard,
+              shape: const StadiumBorder(),
+            ),
+            icon: isCardBusy && _busyAction == 'default'
+                ? const SizedBox(
+                    width: 14,
+                    height: 14,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 1.8,
+                      color: KonniColors.brand,
+                    ),
+                  )
+                : const Icon(Icons.check_circle_outline_rounded, size: 16),
+            label: const Text(
+              'Đặt mặc định',
+              style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+            ),
+          )
+        : null;
+
+    final editButton = Semantics(
+      label: recipient.isNotEmpty ? 'Sửa địa chỉ của $recipient' : 'Sửa địa chỉ',
+      button: true,
+      enabled: canMutate,
+      excludeSemantics: true,
+      child: TextButton.icon(
+        key: id.isNotEmpty ? Key('address-edit-$id') : null,
+        onPressed: canMutate ? () => _openEditor(existing: addr) : null,
+        style: TextButton.styleFrom(
+          foregroundColor: KonniColors.ink,
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          minimumSize: const Size(48, 44),
+          visualDensity: VisualDensity.standard,
+          shape: const StadiumBorder(),
+        ),
+        icon: const Icon(Icons.edit_outlined, size: 16),
+        label: const Text(
+          'Sửa',
+          style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+        ),
+      ),
+    );
+
+    final deleteButton = Semantics(
+      label: recipient.isNotEmpty ? 'Xóa địa chỉ của $recipient' : 'Xóa địa chỉ',
+      button: true,
+      enabled: canMutate,
+      excludeSemantics: true,
+      child: TextButton.icon(
+        key: id.isNotEmpty ? Key('address-delete-$id') : null,
+        onPressed: canMutate ? () => _delete(addr) : null,
+        style: TextButton.styleFrom(
+          foregroundColor: KonniColors.inkMuted,
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          minimumSize: const Size(48, 44),
+          visualDensity: VisualDensity.standard,
+          shape: const StadiumBorder(),
+        ),
+        icon: isCardBusy && _busyAction == 'delete'
+            ? const SizedBox(
+                width: 14,
+                height: 14,
+                child: CircularProgressIndicator(
+                  strokeWidth: 1.8,
+                  color: KonniColors.inkMuted,
+                ),
+              )
+            : const Icon(Icons.delete_outline_rounded, size: 16),
+        label: const Text(
+          'Xóa',
+          style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
+        ),
+      ),
+    );
 
     return Container(
+      key: id.isNotEmpty ? Key('address-card-$id') : null,
       margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 10),
       decoration: BoxDecoration(
-        color: isDefault ? const Color(0xfff4f5f7) : Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: isDefault ? brand : const Color(0xffe5e7eb),
-          width: isDefault ? 1.3 : 1,
-        ),
-        boxShadow: const [
-          BoxShadow(
-            color: Color(0x08d92d20),
-            blurRadius: 10,
-            offset: Offset(0, 3),
-          ),
-        ],
+        color: isDefault ? KonniColors.canvas : KonniColors.surfaceSubtle,
+        borderRadius: BorderRadius.circular(18),
+        border: isDefault
+            ? Border.all(
+                color: KonniColors.brand.withValues(alpha: 0.34),
+                width: 1.2,
+              )
+            : null,
+        boxShadow: isDefault
+            ? const [
+                BoxShadow(
+                  color: Color(0x0b111827),
+                  blurRadius: 16,
+                  offset: Offset(0, 4),
+                ),
+              ]
+            : null,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Container(
-                width: 32,
-                height: 32,
-                decoration: const BoxDecoration(
-                  color: Color(0xfffef3f2),
-                  shape: BoxShape.circle,
-                ),
-                child: const Icon(
-                  Icons.location_on_outlined,
-                  size: 17,
-                  color: brand,
-                ),
+          Semantics(
+            container: true,
+            label: semanticsParts.join(', '),
+            child: ExcludeSemantics(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Container(
+                        width: 38,
+                        height: 38,
+                        decoration: BoxDecoration(
+                          color: isDefault
+                              ? KonniColors.brandSoft
+                              : const Color(0xffeceef2),
+                          shape: BoxShape.circle,
+                        ),
+                        child: Icon(
+                          _addressLabelIcon(label),
+                          size: 19,
+                          color: isDefault
+                              ? KonniColors.brand
+                              : KonniColors.inkSecondary,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 4,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              children: [
+                                if (recipient.isNotEmpty)
+                                  Text(
+                                    recipient,
+                                    style: const TextStyle(
+                                      fontSize: 15,
+                                      fontWeight: FontWeight.w700,
+                                      color: KonniColors.ink,
+                                      height: 1.3,
+                                    ),
+                                  ),
+                                if (isDefault)
+                                  Container(
+                                    key: id.isNotEmpty
+                                        ? Key('address-default-badge-$id')
+                                        : null,
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 9,
+                                      vertical: 3,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: KonniColors.brand,
+                                      borderRadius: BorderRadius.circular(999),
+                                    ),
+                                    child: const Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Icon(
+                                          Icons.check_rounded,
+                                          size: 12,
+                                          color: Colors.white,
+                                        ),
+                                        SizedBox(width: 3),
+                                        Flexible(
+                                          child: Text(
+                                            'Mặc định',
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                              fontSize: 11,
+                                              fontWeight: FontWeight.w700,
+                                              color: Colors.white,
+                                              height: 1.15,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                              ],
+                            ),
+                            const SizedBox(height: 3),
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 4,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              children: [
+                                if (formattedPhone.isNotEmpty)
+                                  Text(
+                                    formattedPhone,
+                                    style: const TextStyle(
+                                      fontSize: 13.5,
+                                      fontWeight: FontWeight.w500,
+                                      color: KonniColors.inkSecondary,
+                                      fontFeatures: [
+                                        FontFeature.tabularFigures(),
+                                      ],
+                                      height: 1.35,
+                                    ),
+                                  ),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                    vertical: 2,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: isDefault
+                                        ? KonniColors.surfaceMuted
+                                        : const Color(0xffeceef2),
+                                    borderRadius: BorderRadius.circular(6),
+                                  ),
+                                  child: Text(
+                                    label,
+                                    style: const TextStyle(
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w600,
+                                      color: KonniColors.inkSecondary,
+                                      height: 1.25,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (fullAddress.isNotEmpty) ...[
+                    const SizedBox(height: 12),
+                    Text(
+                      fullAddress,
+                      style: const TextStyle(
+                        fontSize: 13.5,
+                        height: 1.45,
+                        color: KonniColors.inkSecondary,
+                      ),
+                    ),
+                  ],
+                  if (note.isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Padding(
+                          padding: EdgeInsets.only(top: 2),
+                          child: Icon(
+                            Icons.sticky_note_2_outlined,
+                            size: 14,
+                            color: KonniColors.inkMuted,
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(
+                            note,
+                            style: const TextStyle(
+                              fontSize: 12.5,
+                              height: 1.4,
+                              color: KonniColors.inkMuted,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ],
               ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Wrap(
-                  spacing: 8,
+            ),
+          ),
+          const SizedBox(height: 12),
+          Divider(
+            height: 1,
+            color: KonniColors.border.withValues(alpha: 0.65),
+          ),
+          const SizedBox(height: 4),
+          SizedBox(
+            width: double.infinity,
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 4,
+              alignment: defaultButton != null
+                  ? WrapAlignment.spaceBetween
+                  : WrapAlignment.end,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                if (defaultButton != null) defaultButton,
+                Wrap(
+                  spacing: 2,
                   runSpacing: 4,
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
-                    Text(
-                      str(addr['recipientName']),
-                      style: const TextStyle(
-                        fontSize: 14.5,
-                        fontWeight: FontWeight.w700,
-                        color: _charcoal,
-                      ),
+                    editButton,
+                    deleteButton,
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _AddressBookSkeleton extends StatelessWidget {
+  const _AddressBookSkeleton();
+
+  @override
+  Widget build(BuildContext context) {
+    Widget bar(double width, double height, {double radius = 6}) => Container(
+          width: width,
+          height: height,
+          decoration: BoxDecoration(
+            color: KonniColors.surfaceMuted,
+            borderRadius: BorderRadius.circular(radius),
+          ),
+        );
+
+    return Semantics(
+      label: 'Đang tải sổ địa chỉ',
+      child: ExcludeSemantics(
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 28),
+          children: [
+            Align(alignment: Alignment.centerLeft, child: bar(132, 14)),
+            const SizedBox(height: 14),
+            for (var i = 0; i < 3; i++) ...[
+              Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: KonniColors.surfaceSubtle,
+                  borderRadius: BorderRadius.circular(18),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Container(
+                          width: 38,
+                          height: 38,
+                          decoration: const BoxDecoration(
+                            color: KonniColors.surfaceMuted,
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              bar(136, 15),
+                              const SizedBox(height: 7),
+                              bar(98, 12),
+                            ],
+                          ),
+                        ),
+                      ],
                     ),
-                    Text(
-                      str(addr['recipientPhone']),
-                      style: const TextStyle(fontSize: 13, color: _subText),
+                    const SizedBox(height: 14),
+                    bar(double.infinity, 13),
+                    const SizedBox(height: 7),
+                    bar(196, 13),
+                    const SizedBox(height: 16),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      alignment: WrapAlignment.spaceBetween,
+                      children: [
+                        bar(104, 34, radius: 999),
+                        Wrap(
+                          spacing: 8,
+                          children: [
+                            bar(54, 34, radius: 999),
+                            bar(54, 34, radius: 999),
+                          ],
+                        ),
+                      ],
                     ),
                   ],
                 ),
               ),
-              if (isDefault)
-                Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                  decoration: BoxDecoration(
-                    color: brand,
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                  child: const Text(
-                    'Mặc định',
-                    style: TextStyle(
-                      fontSize: 10.5,
-                      fontWeight: FontWeight.w700,
-                      color: Colors.white,
-                    ),
-                  ),
-                ),
+              const SizedBox(height: 12),
             ],
-          ),
-          const SizedBox(height: 10),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                decoration: BoxDecoration(
-                  color: const Color(0xfff4f5f7),
-                  borderRadius: BorderRadius.circular(6),
-                ),
-                child: Text(
-                  label,
-                  style: const TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w600,
-                    color: _charcoal,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  fullAddress,
-                  style: const TextStyle(
-                      fontSize: 13, height: 1.4, color: _subText),
-                ),
-              ),
-            ],
-          ),
-          if (note.isNotEmpty) ...[
-            const SizedBox(height: 5),
-            Text('Ghi chú: $note',
-                style: const TextStyle(fontSize: 12, color: _subText)),
           ],
-          const Divider(height: 20, color: _hairline),
-          Row(
-            children: [
-              if (!isDefault)
-                InkWell(
-                  onTap: () => _setDefault(addr),
-                  borderRadius: BorderRadius.circular(8),
-                  child: Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                    decoration: BoxDecoration(
-                      color: const Color(0xfff4f5f7),
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: const Text('Đặt mặc định',
-                        style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w700,
-                            color: brand)),
-                  ),
-                ),
-              const Spacer(),
-              TextButton.icon(
-                onPressed: () => _openEditor(existing: addr),
-                style: TextButton.styleFrom(
-                  foregroundColor: _charcoal,
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                  minimumSize: Size.zero,
-                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                ),
-                icon: const Icon(Icons.edit_outlined, size: 15),
-                label: const Text('Sửa',
-                    style:
-                        TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600)),
-              ),
-              const SizedBox(width: 4),
-              TextButton.icon(
-                onPressed: () => _delete(addr),
-                style: TextButton.styleFrom(
-                  foregroundColor: _subText,
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                  minimumSize: Size.zero,
-                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                ),
-                icon: const Icon(Icons.delete_outline, size: 15),
-                label: const Text('Xóa', style: TextStyle(fontSize: 12.5)),
-              ),
-            ],
-          ),
-        ],
+        ),
       ),
     );
   }

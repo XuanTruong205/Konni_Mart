@@ -56,6 +56,7 @@ class Shop extends ChangeNotifier {
   bool memberLoading = false;
   String? memberError;
   int unreadChatCount = 0;
+  int _memberAddressesSeq = 0;
 
   bool get isMemberSignedIn => memberCustomer != null;
 
@@ -81,6 +82,7 @@ class Shop extends ChangeNotifier {
           memberAddressesCount = memberAddresses.length;
         }
       } else {
+        _memberAddressesSeq++;
         memberCustomer = null;
         memberLoyalty = null;
         memberGamification = null;
@@ -94,6 +96,7 @@ class Shop extends ChangeNotifier {
       if (err.code == 'ORDER_SESSION_UNAVAILABLE' ||
           err.code == 'SESSION_REQUIRED' ||
           err.code == 'SESSION_EXPIRED') {
+        _memberAddressesSeq++;
         memberCustomer = null;
         memberLoyalty = null;
         memberGamification = null;
@@ -175,15 +178,38 @@ class Shop extends ChangeNotifier {
     } catch (_) {}
   }
 
+  void clearExpiredMemberSession() {
+    _memberAddressesSeq++;
+    memberCustomer = null;
+    memberLoyalty = null;
+    memberGamification = null;
+    memberOrdersSummary = null;
+    memberAddresses = [];
+    memberAddressesCount = 0;
+    memberError = null;
+    unreadChatCount = 0;
+    notifyListeners();
+  }
+
   Future<void> refreshMemberAddresses() async {
+    final seq = ++_memberAddressesSeq;
     if (!isMemberSignedIn) {
       memberAddresses = [];
       memberAddressesCount = 0;
       notifyListeners();
       return;
     }
-    memberAddresses = await api.memberAddresses();
-    memberAddressesCount = memberAddresses.length;
+    final buyerId = str(memberCustomer?['id']);
+    final buyerPhone = str(memberCustomer?['phone']);
+    final fetched = await api.memberAddresses();
+    if (!isMemberSignedIn ||
+        seq != _memberAddressesSeq ||
+        str(memberCustomer?['id']) != buyerId ||
+        str(memberCustomer?['phone']) != buyerPhone) {
+      return;
+    }
+    memberAddresses = fetched;
+    memberAddressesCount = fetched.length;
     notifyListeners();
   }
 
@@ -355,15 +381,7 @@ class Shop extends ChangeNotifier {
 
   Future<void> logoutMember() async {
     await api.logoutMember();
-    memberCustomer = null;
-    memberLoyalty = null;
-    memberGamification = null;
-    memberOrdersSummary = null;
-    memberAddresses = [];
-    memberAddressesCount = 0;
-    memberError = null;
-    unreadChatCount = 0;
-    notifyListeners();
+    clearExpiredMemberSession();
     await refreshHomeContext();
   }
 
@@ -1625,6 +1643,7 @@ class Shop extends ChangeNotifier {
           'Cần xử lý yêu cầu đặt hàng đang chờ trước khi xóa dữ liệu.');
     }
     _homeRevision++;
+    _memberAddressesSeq++;
     await api.resetSession();
     recentOrders = [];
     homeHistoryError = null;
