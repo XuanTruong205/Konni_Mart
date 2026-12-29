@@ -147,6 +147,21 @@ class _OrderReceiptPageState extends State<OrderReceiptPage> {
     const charcoal = Color(0xff111827);
     const subText = Color(0xff6b7280);
 
+    final paymentLabel = switch (paymentMethod) {
+      'bank_transfer' || 'vietqr' || 'vietqr_sepay' => 'VietQR',
+      'momo' => 'MoMo',
+      'zalopay' => 'ZaloPay',
+      'cash' => 'Tiền mặt',
+      _ => 'COD',
+    };
+    final recipientLine = [recipient['name'], recipient['phone']]
+        .map(str)
+        .where((s) => s.isNotEmpty)
+        .join(' · ');
+    final recipientAddress = str(recipient['address']);
+    const softStage = Color(0xfff6f7f8);
+    const softBlush = Color(0xfffff2f4);
+
     if (!_showDetails) {
       final etaLine = orderWindow(order).isNotEmpty
           ? orderWindow(order)
@@ -155,176 +170,480 @@ class _OrderReceiptPageState extends State<OrderReceiptPage> {
               : 'Đơn hàng sẽ sớm được chuẩn bị và giao tận nơi.');
 
       return Scaffold(
-        backgroundColor: KonniColors.brandHeroDark,
+        backgroundColor: softStage,
         body: DecoratedBox(
           decoration: const BoxDecoration(
             gradient: LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [
-                KonniColors.brandHero,
-                KonniColors.brandHeroDark,
-              ],
+              begin: Alignment.topCenter,
+              end: Alignment(0, -0.1),
+              colors: [softBlush, Colors.white, softStage],
+              stops: [0.0, 0.42, 1.0],
             ),
           ),
           child: SafeArea(
             child: Center(
               child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 560),
-                child: CustomScrollView(
-                  slivers: [
-                    SliverToBoxAdapter(
-                      child: Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                constraints: const BoxConstraints(maxWidth: 520),
+                child: Column(
+                  children: [
+                    // Clean top utility bar
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+                      child: SizedBox(
+                        width: double.infinity,
+                        child: Wrap(
+                          alignment: WrapAlignment.spaceBetween,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          spacing: 8,
+                          runSpacing: 6,
                           children: [
-                            Wrap(
-                              alignment: WrapAlignment.spaceBetween,
-                              crossAxisAlignment: WrapCrossAlignment.center,
-                              spacing: 8,
-                              runSpacing: 6,
-                              children: [
-                                IconButton(
-                                  tooltip: 'Về trang chủ',
-                                  onPressed: () {
-                                    shop.goHomeTab();
-                                    Navigator.of(context)
-                                        .popUntil((r) => r.isFirst);
-                                  },
-                                  icon: Container(
-                                    width: 36,
-                                    height: 36,
-                                    decoration: BoxDecoration(
-                                      shape: BoxShape.circle,
-                                      color:
-                                          Colors.white.withValues(alpha: 0.14),
-                                    ),
-                                    child: const Icon(
-                                      Icons.close_rounded,
-                                      size: 20,
-                                      color: Colors.white,
-                                    ),
-                                  ),
+                            IconButton(
+                              tooltip: 'Về trang chủ',
+                              constraints: const BoxConstraints(
+                                  minWidth: 44, minHeight: 44),
+                              onPressed: () {
+                                shop.goHomeTab();
+                                Navigator.of(context)
+                                    .popUntil((r) => r.isFirst);
+                              },
+                              icon: Container(
+                                width: 36,
+                                height: 36,
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  color: Colors.white,
+                                  border: Border.all(color: hairline),
                                 ),
-                                TextButton.icon(
-                                  onPressed: () =>
-                                      setState(() => _showDetails = true),
-                                  icon: const Icon(
-                                    Icons.receipt_long_rounded,
-                                    size: 16,
-                                    color: Colors.white,
-                                  ),
-                                  label: Text(
-                                    isOnlinePayment && amount > 0
-                                        ? 'Quét QR & Biên lai'
-                                        : 'Xem biên lai',
-                                    style: const TextStyle(
-                                      fontSize: 12.5,
-                                      fontWeight: FontWeight.w600,
-                                      color: Colors.white,
-                                    ),
-                                  ),
-                                  style: TextButton.styleFrom(
-                                    backgroundColor:
-                                        Colors.white.withValues(alpha: 0.14),
-                                    shape: const StadiumBorder(),
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 12,
-                                      vertical: 8,
-                                    ),
-                                  ),
+                                child: const Icon(
+                                  Icons.close_rounded,
+                                  size: 19,
+                                  color: charcoal,
                                 ),
-                              ],
+                              ),
                             ),
-                            PendingOrderCard(shop: shop),
+                            TextButton.icon(
+                              onPressed: () =>
+                                  setState(() => _showDetails = true),
+                              icon: const Icon(
+                                Icons.receipt_long_rounded,
+                                size: 16,
+                                color: charcoal,
+                              ),
+                              label: Text(
+                                isOnlinePayment && amount > 0
+                                    ? 'Quét QR & Biên lai'
+                                    : 'Xem biên lai',
+                                style: const TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: charcoal,
+                                ),
+                              ),
+                              style: TextButton.styleFrom(
+                                backgroundColor: Colors.white,
+                                side: const BorderSide(color: hairline),
+                                shape: const StadiumBorder(),
+                                minimumSize: const Size(44, 40),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 14,
+                                  vertical: 8,
+                                ),
+                              ),
+                            ),
                           ],
                         ),
                       ),
                     ),
-                    SliverFillRemaining(
-                      hasScrollBody: false,
-                      child: Padding(
-                        padding: const EdgeInsets.fromLTRB(22, 16, 22, 20),
+                    // Scrollable unified hero + receipt ticket card
+                    Expanded(
+                      child: SingleChildScrollView(
+                        padding: const EdgeInsets.fromLTRB(18, 10, 18, 20),
                         child: Column(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            const SizedBox(height: 8),
+                            PendingOrderCard(shop: shop),
                             KonniSakuraBurst(
                               autoPlay: true,
                               child: Column(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
+                                  const SizedBox(height: 6),
                                   const KonniAnimatedCheckmark(
-                                    size: 88,
-                                    color: Colors.white,
+                                    size: 76,
+                                    color: KonniColors.success,
                                   ),
-                                  const SizedBox(height: 16),
+                                  const SizedBox(height: 8),
                                   const KonniStaggerIn(
-                                    index: 2,
-                                    stepMs: 75,
+                                    index: 1,
+                                    stepMs: 65,
                                     offsetY: 12,
                                     child: Text(
                                       'Đã gửi đơn',
                                       textAlign: TextAlign.center,
                                       style: TextStyle(
-                                        fontSize: 28,
+                                        fontSize: 25,
                                         fontWeight: FontWeight.w700,
-                                        letterSpacing: -0.5,
-                                        color: Colors.white,
+                                        letterSpacing: -0.4,
+                                        color: charcoal,
+                                        height: 1.2,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(height: 8),
+                                  KonniStaggerIn(
+                                    index: 2,
+                                    stepMs: 65,
+                                    offsetY: 8,
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(
+                                          horizontal: 12, vertical: 5),
+                                      decoration: BoxDecoration(
+                                        color: KonniColors.successSoft,
+                                        borderRadius: BorderRadius.circular(999),
+                                        border: Border.all(
+                                          color: KonniColors.success
+                                              .withValues(alpha: 0.22),
+                                        ),
+                                      ),
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Container(
+                                            width: 6,
+                                            height: 6,
+                                            decoration: const BoxDecoration(
+                                              shape: BoxShape.circle,
+                                              color: KonniColors.success,
+                                            ),
+                                          ),
+                                          const SizedBox(width: 6),
+                                          Flexible(
+                                            child: Text(
+                                              orderStatus(order),
+                                              textAlign: TextAlign.center,
+                                              style: const TextStyle(
+                                                fontSize: 12.5,
+                                                fontWeight: FontWeight.w600,
+                                                color: KonniColors.success,
+                                              ),
+                                            ),
+                                          ),
+                                        ],
                                       ),
                                     ),
                                   ),
                                   const SizedBox(height: 8),
                                   KonniStaggerIn(
                                     index: 3,
-                                    stepMs: 75,
-                                    offsetY: 10,
-                                    child: Text(
-                                      orderStatus(order),
-                                      textAlign: TextAlign.center,
-                                      style: const TextStyle(
-                                        fontSize: 15,
-                                        fontWeight: FontWeight.w600,
-                                        color: Colors.white,
+                                    stepMs: 65,
+                                    offsetY: 8,
+                                    child: Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                          horizontal: 12),
+                                      child: Text(
+                                        etaLine,
+                                        textAlign: TextAlign.center,
+                                        style: const TextStyle(
+                                          fontSize: 13.5,
+                                          height: 1.45,
+                                          color: subText,
+                                        ),
                                       ),
                                     ),
                                   ),
-                                  const SizedBox(height: 6),
-                                  KonniStaggerIn(
-                                    index: 4,
-                                    stepMs: 75,
-                                    offsetY: 10,
-                                    child: Text(
-                                      etaLine,
-                                      textAlign: TextAlign.center,
-                                      style: TextStyle(
-                                        fontSize: 13.5,
-                                        height: 1.4,
-                                        color: Colors.white
-                                            .withValues(alpha: 0.82),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(height: 22),
+                            // Unified white receipt ticket card
+                            KonniStaggerIn(
+                              key: const ValueKey('receipt-summary-card'),
+                              index: 1,
+                              stepMs: 280,
+                              baseMs: 260,
+                              offsetY: 22,
+                              scaleFrom: 0.97,
+                              child: Container(
+                                decoration: BoxDecoration(
+                                  color: Colors.white,
+                                  borderRadius: BorderRadius.circular(20),
+                                  border: Border.all(color: hairline),
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color:
+                                          charcoal.withValues(alpha: 0.04),
+                                      blurRadius: 18,
+                                      offset: const Offset(0, 6),
+                                    ),
+                                  ],
+                                ),
+                                child: Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                    // Order code + payment chip
+                                    Padding(
+                                      padding: const EdgeInsets.fromLTRB(
+                                          16, 14, 16, 12),
+                                      child: Wrap(
+                                        alignment:
+                                            WrapAlignment.spaceBetween,
+                                        crossAxisAlignment:
+                                            WrapCrossAlignment.center,
+                                        spacing: 8,
+                                        runSpacing: 8,
+                                        children: [
+                                          InkWell(
+                                            onTap: () =>
+                                                copyOrderCode(context, id),
+                                            borderRadius:
+                                                BorderRadius.circular(8),
+                                            child: Padding(
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                      vertical: 4),
+                                              child: Row(
+                                                mainAxisSize: MainAxisSize.min,
+                                                children: [
+                                                  Flexible(
+                                                    child: Text(
+                                                      'Mã đơn #$id',
+                                                      style: const TextStyle(
+                                                        fontSize: 13.5,
+                                                        fontWeight:
+                                                            FontWeight.w700,
+                                                        color: charcoal,
+                                                      ),
+                                                    ),
+                                                  ),
+                                                  const SizedBox(width: 6),
+                                                  const Icon(
+                                                    Icons.copy_rounded,
+                                                    size: 14,
+                                                    color: subText,
+                                                  ),
+                                                ],
+                                              ),
+                                            ),
+                                          ),
+                                          Container(
+                                            padding: const EdgeInsets.symmetric(
+                                                horizontal: 9, vertical: 4),
+                                            decoration: BoxDecoration(
+                                              color: KonniColors.surfaceMuted,
+                                              borderRadius:
+                                                  BorderRadius.circular(8),
+                                            ),
+                                            child: Text(
+                                              paymentLabel,
+                                              style: const TextStyle(
+                                                fontSize: 11.5,
+                                                fontWeight: FontWeight.w600,
+                                                color:
+                                                    KonniColors.inkSecondary,
+                                              ),
+                                            ),
+                                          ),
+                                        ],
                                       ),
                                     ),
+                                    // Subtle dashed ticket divider
+                                    const Padding(
+                                      padding: EdgeInsets.symmetric(
+                                          horizontal: 16),
+                                      child: Divider(height: 1, color: hairline),
+                                    ),
+                                    // Quantity & total amount
+                                    Padding(
+                                      padding: const EdgeInsets.fromLTRB(
+                                          16, 14, 16, 14),
+                                      child: Wrap(
+                                        alignment:
+                                            WrapAlignment.spaceBetween,
+                                        crossAxisAlignment:
+                                            WrapCrossAlignment.center,
+                                        spacing: 12,
+                                        runSpacing: 4,
+                                        children: [
+                                          Text(
+                                            '${lines.length} sản phẩm',
+                                            style: const TextStyle(
+                                              fontSize: 13.5,
+                                              fontWeight: FontWeight.w500,
+                                              color: subText,
+                                            ),
+                                          ),
+                                          Text(
+                                            vnd(amount),
+                                            style: KonniText.price(
+                                              fontSize: 19,
+                                              color: charcoal,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                    if (recipientLine.isNotEmpty ||
+                                        recipientAddress.isNotEmpty ||
+                                        pickup) ...[
+                                      const Padding(
+                                        padding: EdgeInsets.symmetric(
+                                            horizontal: 16),
+                                        child:
+                                            Divider(height: 1, color: hairline),
+                                      ),
+                                      Padding(
+                                        padding: const EdgeInsets.fromLTRB(
+                                            16, 12, 16, 14),
+                                        child: Row(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            Container(
+                                              width: 30,
+                                              height: 30,
+                                              decoration: BoxDecoration(
+                                                color: KonniColors.surfaceMuted,
+                                                borderRadius:
+                                                    BorderRadius.circular(9),
+                                              ),
+                                              child: Icon(
+                                                pickup
+                                                    ? Icons.storefront_rounded
+                                                    : Icons
+                                                        .location_on_outlined,
+                                                size: 16,
+                                                color:
+                                                    KonniColors.inkSecondary,
+                                              ),
+                                            ),
+                                            const SizedBox(width: 10),
+                                            Expanded(
+                                              child: Column(
+                                                crossAxisAlignment:
+                                                    CrossAxisAlignment.start,
+                                                children: [
+                                                  Text(
+                                                    pickup
+                                                        ? 'Nhận tại cửa hàng'
+                                                        : (recipientLine
+                                                                .isNotEmpty
+                                                            ? recipientLine
+                                                            : 'Giao hàng tận nơi'),
+                                                    style: const TextStyle(
+                                                      fontSize: 13,
+                                                      fontWeight:
+                                                          FontWeight.w600,
+                                                      color: charcoal,
+                                                    ),
+                                                  ),
+                                                  if (recipientAddress
+                                                      .isNotEmpty) ...[
+                                                    const SizedBox(height: 2),
+                                                    Text(
+                                                      recipientAddress,
+                                                      style: const TextStyle(
+                                                        fontSize: 12.5,
+                                                        height: 1.4,
+                                                        color: subText,
+                                                      ),
+                                                    ),
+                                                  ],
+                                                ],
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ],
+                                    // Calm 3-step next-steps strip
+                                    Container(
+                                      padding: const EdgeInsets.fromLTRB(
+                                          14, 12, 14, 13),
+                                      decoration: const BoxDecoration(
+                                        color: KonniColors.surfaceSubtle,
+                                        borderRadius: BorderRadius.vertical(
+                                          bottom: Radius.circular(19),
+                                        ),
+                                        border: Border(
+                                          top: BorderSide(color: hairline),
+                                        ),
+                                      ),
+                                      child: Row(
+                                        children: [
+                                          _receiptProgressStep(
+                                            label: 'Đã gửi',
+                                            done: true,
+                                          ),
+                                          const _ReceiptStepConnector(
+                                              done: false),
+                                          _receiptProgressStep(
+                                            label: 'Soạn hàng',
+                                            done: false,
+                                          ),
+                                          const _ReceiptStepConnector(
+                                              done: false),
+                                          _receiptProgressStep(
+                                            label: pickup
+                                                ? 'Chờ nhận'
+                                                : 'Giao hàng',
+                                            done: false,
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                            if (isOnlinePayment && amount > 0) ...[
+                              const SizedBox(height: 12),
+                              KonniStaggerIn(
+                                index: 2,
+                                stepMs: 280,
+                                baseMs: 260,
+                                offsetY: 16,
+                                scaleFrom: 0.98,
+                                child: Container(
+                                  padding: const EdgeInsets.all(14),
+                                  decoration: BoxDecoration(
+                                    color: KonniColors.brandSoft,
+                                    borderRadius: BorderRadius.circular(16),
+                                    border: Border.all(
+                                        color: KonniColors.brandBorder),
                                   ),
-                                  if (isOnlinePayment && amount > 0) ...[
-                                    const SizedBox(height: 16),
-                                    KonniStaggerIn(
-                                      index: 1,
-                                      stepMs: 320,
-                                      baseMs: 340,
-                                      offsetY: 16,
-                                      scaleFrom: 0.97,
-                                      child: FilledButton.icon(
-                                        onPressed: () =>
-                                            setState(() => _showDetails = true),
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.stretch,
+                                    children: [
+                                      const Text(
+                                        'Hoàn tất thanh toán trực tuyến',
+                                        style: TextStyle(
+                                          fontSize: 13.5,
+                                          fontWeight: FontWeight.w700,
+                                          color: charcoal,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 3),
+                                      const Text(
+                                        'Mở mã QR / hướng dẫn chuyển khoản để cửa hàng ưu tiên giữ hàng và soạn đơn ngay.',
+                                        style: TextStyle(
+                                          fontSize: 12.5,
+                                          height: 1.4,
+                                          color: subText,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 10),
+                                      FilledButton.icon(
+                                        onPressed: () => setState(
+                                            () => _showDetails = true),
                                         style: FilledButton.styleFrom(
-                                          backgroundColor: Colors.white,
-                                          foregroundColor: KonniColors.brandHero,
-                                          shape: const StadiumBorder(),
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 18,
-                                            vertical: 11,
+                                          backgroundColor: KonniColors.brand,
+                                          foregroundColor: Colors.white,
+                                          minimumSize: const Size(0, 44),
+                                          shape: RoundedRectangleBorder(
+                                            borderRadius:
+                                                BorderRadius.circular(12),
                                           ),
                                         ),
                                         icon: const Icon(
@@ -336,181 +655,107 @@ class _OrderReceiptPageState extends State<OrderReceiptPage> {
                                               fontWeight: FontWeight.w700),
                                         ),
                                       ),
-                                    ),
-                                  ],
-                                ],
-                              ),
-                            ),
-                            const SizedBox(height: 24),
-                            Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                KonniStaggerIn(
-                                  key: const ValueKey('receipt-summary-card'),
-                                  index: 1,
-                                  stepMs: 360,
-                                  baseMs: 420,
-                                  offsetY: 36,
-                                  scaleFrom: 0.96,
-                                  child: Container(
-                                    padding: const EdgeInsets.all(14),
-                                    decoration: BoxDecoration(
-                                      color: Colors.black.withValues(alpha: 0.18),
-                                      borderRadius: BorderRadius.circular(18),
-                                      border: Border.all(
-                                        color:
-                                            Colors.white.withValues(alpha: 0.16),
-                                      ),
-                                    ),
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.stretch,
-                                      children: [
-                                        InkWell(
-                                          onTap: () => copyOrderCode(context, id),
-                                          borderRadius: BorderRadius.circular(8),
-                                          child: Wrap(
-                                            alignment: WrapAlignment.spaceBetween,
-                                            crossAxisAlignment:
-                                                WrapCrossAlignment.center,
-                                            spacing: 8,
-                                            runSpacing: 4,
-                                            children: [
-                                              Text(
-                                                'Mã đơn #$id',
-                                                style: TextStyle(
-                                                  fontSize: 12.5,
-                                                  fontWeight: FontWeight.w600,
-                                                  color: Colors.white
-                                                      .withValues(alpha: 0.85),
-                                                ),
-                                              ),
-                                              Icon(
-                                                Icons.copy_rounded,
-                                                size: 14,
-                                                color: Colors.white
-                                                    .withValues(alpha: 0.78),
-                                              ),
-                                            ],
-                                          ),
-                                        ),
-                                        const SizedBox(height: 8),
-                                        Wrap(
-                                          alignment: WrapAlignment.spaceBetween,
-                                          crossAxisAlignment:
-                                              WrapCrossAlignment.center,
-                                          spacing: 12,
-                                          runSpacing: 4,
-                                          children: [
-                                            Text(
-                                              '${lines.length} sản phẩm',
-                                              style: const TextStyle(
-                                                fontSize: 13.5,
-                                                fontWeight: FontWeight.w600,
-                                                color: Colors.white,
-                                              ),
-                                            ),
-                                            Text(
-                                              vnd(amount),
-                                              style: KonniText.price(
-                                                fontSize: 18,
-                                                color: Colors.white,
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      ],
-                                    ),
+                                    ],
                                   ),
                                 ),
-                                const SizedBox(height: 14),
-                                KonniStaggerIn(
-                                  key: const ValueKey('receipt-actions-row'),
-                                  index: 1,
-                                  stepMs: 470,
-                                  baseMs: 380,
-                                  offsetY: 22,
-                                  scaleFrom: 0.98,
-                                  child: Builder(
-                                  builder: (context) {
-                                    final stack = MediaQuery.textScalerOf(
-                                                    context)
-                                                .scale(14) >
-                                            21 ||
-                                        MediaQuery.sizeOf(context).width < 340;
-                                    final trackBtn = FilledButton(
-                                      onPressed: () => Navigator.of(context)
-                                          .push<void>(MaterialPageRoute(
-                                        builder: (_) => OrderDetailPage(
-                                          shop: shop,
-                                          id: id,
-                                          initial: order,
-                                        ),
-                                      )),
-                                      style: FilledButton.styleFrom(
-                                        elevation: 0,
-                                        backgroundColor: Colors.white,
-                                        foregroundColor: KonniColors.brandHero,
-                                        minimumSize: const Size(0, 48),
-                                        shape: const StadiumBorder(),
-                                      ),
-                                      child: const Text(
-                                        'Theo dõi đơn',
-                                        textAlign: TextAlign.center,
-                                        style: TextStyle(
-                                          fontSize: 14,
-                                          fontWeight: FontWeight.w700,
-                                        ),
-                                      ),
-                                    );
-                                    final backBtn = OutlinedButton(
-                                      onPressed: () {
-                                        shop.goHomeTab();
-                                        Navigator.of(context)
-                                            .popUntil((r) => r.isFirst);
-                                      },
-                                      style: OutlinedButton.styleFrom(
-                                        foregroundColor: Colors.white,
-                                        side: BorderSide(
-                                          color: Colors.white
-                                              .withValues(alpha: 0.42),
-                                        ),
-                                        minimumSize: const Size(0, 48),
-                                        shape: const StadiumBorder(),
-                                      ),
-                                      child: const Text(
-                                        'Tiếp tục mua sắm',
-                                        textAlign: TextAlign.center,
-                                        style: TextStyle(
-                                          fontSize: 14,
-                                          fontWeight: FontWeight.w600,
-                                        ),
-                                      ),
-                                    );
-                                    if (stack) {
-                                      return Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.stretch,
-                                        children: [
-                                          trackBtn,
-                                          const SizedBox(height: 8),
-                                          backBtn,
-                                        ],
-                                      );
-                                    }
-                                    return Row(
-                                      children: [
-                                        Expanded(child: backBtn),
-                                        const SizedBox(width: 10),
-                                        Expanded(child: trackBtn),
-                                      ],
-                                    );
-                                  },
-                                ),
-                                ),
-                              ],
-                            ),
+                              ),
+                            ],
                           ],
+                        ),
+                      ),
+                    ),
+                    // Crisp thumb-zone bottom action dock
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.fromLTRB(18, 12, 18, 14),
+                      decoration: const BoxDecoration(
+                        color: Colors.white,
+                        border: Border(top: BorderSide(color: hairline)),
+                      ),
+                      child: KonniStaggerIn(
+                        key: const ValueKey('receipt-actions-row'),
+                        index: 1,
+                        stepMs: 360,
+                        baseMs: 280,
+                        offsetY: 16,
+                        scaleFrom: 0.99,
+                        child: Builder(
+                          builder: (context) {
+                            final stack = MediaQuery.textScalerOf(context)
+                                        .scale(14) >
+                                    21 ||
+                                MediaQuery.sizeOf(context).width < 340;
+                            final trackBtn = FilledButton(
+                              onPressed: () => Navigator.of(context)
+                                  .push<void>(MaterialPageRoute(
+                                builder: (_) => OrderDetailPage(
+                                  shop: shop,
+                                  id: id,
+                                  initial: order,
+                                ),
+                              )),
+                              style: FilledButton.styleFrom(
+                                elevation: 0,
+                                backgroundColor: KonniColors.brand,
+                                foregroundColor: Colors.white,
+                                minimumSize: const Size(0, 48),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                              ),
+                              child: const Text(
+                                'Theo dõi đơn',
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            );
+                            final backBtn = OutlinedButton(
+                              onPressed: () {
+                                shop.goHomeTab();
+                                Navigator.of(context)
+                                    .popUntil((r) => r.isFirst);
+                              },
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: charcoal,
+                                backgroundColor: Colors.white,
+                                side: const BorderSide(
+                                    color: KonniColors.borderStrong),
+                                minimumSize: const Size(0, 48),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                              ),
+                              child: const Text(
+                                'Tiếp tục mua sắm',
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            );
+                            if (stack) {
+                              return Column(
+                                crossAxisAlignment:
+                                    CrossAxisAlignment.stretch,
+                                children: [
+                                  trackBtn,
+                                  const SizedBox(height: 8),
+                                  backBtn,
+                                ],
+                              );
+                            }
+                            return Row(
+                              children: [
+                                Expanded(child: backBtn),
+                                const SizedBox(width: 10),
+                                Expanded(child: trackBtn),
+                              ],
+                            );
+                          },
                         ),
                       ),
                     ),
@@ -535,11 +780,15 @@ class _OrderReceiptPageState extends State<OrderReceiptPage> {
             style: TextStyle(
                 fontSize: 16.5,
                 fontWeight: FontWeight.w700,
-                color: Colors.white)),
-        backgroundColor: KonniColors.brandHero,
-        foregroundColor: Colors.white,
+                color: charcoal)),
+        backgroundColor: Colors.white,
+        foregroundColor: charcoal,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
+        bottom: const PreferredSize(
+          preferredSize: Size.fromHeight(1),
+          child: Divider(height: 1, color: hairline),
+        ),
       ),
       body: Center(
         child: ConstrainedBox(
@@ -553,159 +802,137 @@ class _OrderReceiptPageState extends State<OrderReceiptPage> {
                 subtle: true,
                 child: Container(
                   decoration: const BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: [
-                        KonniColors.brandHero,
-                        KonniColors.brandHeroDark,
-                      ],
-                    ),
+                    color: Colors.white,
+                    border: Border(bottom: BorderSide(color: hairline)),
                   ),
+                  padding: const EdgeInsets.fromLTRB(20, 18, 20, 18),
                   child: Column(
                     children: [
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(20, 18, 20, 22),
-                        child: Column(
+                      TweenAnimationBuilder<double>(
+                        tween: Tween<double>(
+                          begin: MediaQuery.disableAnimationsOf(context)
+                              ? 1.0
+                              : 0.45,
+                          end: 1.0,
+                        ),
+                        duration: const Duration(milliseconds: 500),
+                        curve: Curves.elasticOut,
+                        builder: (_, s, child) =>
+                            Transform.scale(scale: s, child: child),
+                        child: Container(
+                          width: 56,
+                          height: 56,
+                          decoration: BoxDecoration(
+                            color: KonniColors.successSoft,
+                            shape: BoxShape.circle,
+                            border: Border.all(
+                              color:
+                                  KonniColors.success.withValues(alpha: 0.28),
+                              width: 1.5,
+                            ),
+                          ),
+                          child: const Icon(Icons.check_rounded,
+                              size: 28, color: KonniColors.success),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      const DuoFadeSlideIn(
+                        offsetY: 10,
+                        child: Text(
+                          'Đã gửi đơn',
+                          style: TextStyle(
+                            fontSize: 21,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: -0.3,
+                            color: charcoal,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      DuoFadeSlideIn(
+                        offsetY: 8,
+                        child: Text(
+                          orderStatus(order),
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            fontSize: 13.5,
+                            height: 1.35,
+                            fontWeight: FontWeight.w600,
+                            color: KonniColors.success,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                      InkWell(
+                        onTap: () => copyOrderCode(context, id),
+                        borderRadius: BorderRadius.circular(999),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 14, vertical: 7),
+                          decoration: BoxDecoration(
+                            color: KonniColors.surfaceMuted,
+                            borderRadius: BorderRadius.circular(999),
+                            border: Border.all(color: hairline),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  'Mã đơn $id',
+                                  style: const TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w700,
+                                    color: charcoal,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              const Icon(Icons.copy_outlined,
+                                  size: 15, color: subText),
+                            ],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 14, vertical: 11),
+                        decoration: BoxDecoration(
+                          color: KonniColors.surfaceSubtle,
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: hairline),
+                        ),
+                        child: Wrap(
+                          alignment: WrapAlignment.spaceBetween,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          spacing: 12,
+                          runSpacing: 4,
                           children: [
-                            TweenAnimationBuilder<double>(
-                              tween: Tween<double>(
-                                begin: MediaQuery.disableAnimationsOf(context)
-                                    ? 1.0
-                                    : 0.45,
-                                end: 1.0,
-                              ),
-                              duration: const Duration(milliseconds: 540),
-                              curve: Curves.elasticOut,
-                              builder: (_, s, child) =>
-                                  Transform.scale(scale: s, child: child),
-                              child: Container(
-                                width: 62,
-                                height: 62,
-                                decoration: BoxDecoration(
-                                  color: Colors.white.withValues(alpha: 0.16),
-                                  shape: BoxShape.circle,
-                                  border: Border.all(
-                                    color: Colors.white.withValues(alpha: 0.72),
-                                    width: 1.5,
-                                  ),
-                                ),
-                                child: const Icon(Icons.check_rounded,
-                                    size: 32, color: Colors.white),
+                            Text(
+                              '${lines.length} sản phẩm · $paymentLabel',
+                              style: const TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w600,
+                                color: subText,
                               ),
                             ),
-                            const SizedBox(height: 14),
-                            const DuoFadeSlideIn(
-                              offsetY: 10,
-                              child: Text(
-                                'Đã gửi đơn',
-                                style: TextStyle(
-                                  fontSize: 23,
-                                  fontWeight: FontWeight.w700,
-                                  letterSpacing: -0.3,
-                                  color: Colors.white,
-                                ),
-                              ),
-                            ),
-                            const SizedBox(height: 5),
-                            DuoFadeSlideIn(
-                              offsetY: 8,
-                              child: Text(
-                                orderStatus(order),
-                                textAlign: TextAlign.center,
-                                style: TextStyle(
-                                  fontSize: 13.5,
-                                  height: 1.35,
-                                  color: Colors.white.withValues(alpha: 0.86),
-                                ),
-                              ),
-                            ),
-                            const SizedBox(height: 16),
-                            InkWell(
-                              onTap: () => copyOrderCode(context, id),
-                              borderRadius: BorderRadius.circular(999),
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(
-                                    horizontal: 14, vertical: 7),
-                                decoration: BoxDecoration(
-                                  color: Colors.white.withValues(alpha: 0.14),
-                                  borderRadius: BorderRadius.circular(999),
-                                  border: Border.all(
-                                    color: Colors.white.withValues(alpha: 0.28),
-                                  ),
-                                ),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Flexible(
-                                      child: Text(
-                                        'Mã đơn $id',
-                                        style: const TextStyle(
-                                          fontSize: 13,
-                                          fontWeight: FontWeight.w700,
-                                          color: Colors.white,
-                                        ),
-                                      ),
-                                    ),
-                                    const SizedBox(width: 8),
-                                    Icon(Icons.copy_outlined,
-                                        size: 15,
-                                        color: Colors.white
-                                            .withValues(alpha: 0.88)),
-                                  ],
-                                ),
-                              ),
-                            ),
-                            const SizedBox(height: 16),
-                            Container(
-                              width: double.infinity,
-                              padding: const EdgeInsets.symmetric(
-                                  horizontal: 14, vertical: 10),
-                              decoration: BoxDecoration(
-                                color: Colors.black.withValues(alpha: 0.16),
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                              child: Wrap(
-                                alignment: WrapAlignment.spaceBetween,
-                                crossAxisAlignment: WrapCrossAlignment.center,
-                                spacing: 12,
-                                runSpacing: 4,
-                                children: [
-                                  Text(
-                                    '${lines.length} sản phẩm',
-                                    style: TextStyle(
-                                      fontSize: 12.5,
-                                      fontWeight: FontWeight.w600,
-                                      color:
-                                          Colors.white.withValues(alpha: 0.88),
-                                    ),
-                                  ),
-                                  Text(
-                                    vnd(amount),
-                                    style: KonniText.price(
-                                      fontSize: 15,
-                                      color: Colors.white,
-                                    ),
-                                  ),
-                                ],
+                            Text(
+                              vnd(amount),
+                              style: KonniText.price(
+                                fontSize: 15.5,
+                                color: charcoal,
                               ),
                             ),
                           ],
-                        ),
-                      ),
-                      Container(
-                        height: 20,
-                        decoration: const BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.vertical(
-                            top: Radius.circular(KonniRadius.sheetLarge),
-                          ),
                         ),
                       ),
                     ],
                   ),
                 ),
               ),
+              const SizedBox(height: 8),
               Container(
                 color: Colors.white,
                 padding: const EdgeInsets.fromLTRB(16, 2, 16, 14),
@@ -1041,6 +1268,65 @@ class _OrderReceiptPageState extends State<OrderReceiptPage> {
                   color: Color(0xff111827))),
         ],
       ],
+    );
+  }
+}
+
+Widget _receiptProgressStep({
+  required String label,
+  required bool done,
+}) {
+  return Flexible(
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        Container(
+          width: 18,
+          height: 18,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: done ? KonniColors.success : Colors.white,
+            border: Border.all(
+              color: done ? KonniColors.success : KonniColors.borderStrong,
+              width: 1.5,
+            ),
+          ),
+          child: done
+              ? const Icon(Icons.check_rounded, size: 11, color: Colors.white)
+              : null,
+        ),
+        const SizedBox(width: 5),
+        Flexible(
+          child: Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 11.5,
+              fontWeight: done ? FontWeight.w700 : FontWeight.w500,
+              color: done ? KonniColors.ink : KonniColors.inkMuted,
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+class _ReceiptStepConnector extends StatelessWidget {
+  const _ReceiptStepConnector({required this.done});
+
+  final bool done;
+
+  @override
+  Widget build(BuildContext context) {
+    return Expanded(
+      child: Container(
+        height: 1.5,
+        margin: const EdgeInsets.symmetric(horizontal: 6),
+        color: done ? KonniColors.success : KonniColors.borderStrong,
+      ),
     );
   }
 }
