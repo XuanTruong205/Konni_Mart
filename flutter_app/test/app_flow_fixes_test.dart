@@ -394,7 +394,7 @@ void main() {
   });
 
   testWidgets(
-      'CheckoutPage accepts server quote with pointsDiscount and renders Shopee-style bar, payment sheet, and voucher sheet',
+      'CheckoutPage accepts server quote with pointsDiscount and renders Shopee-style bar, inline payment accordion, and voucher sheet',
       (tester) async {
     tester.view.physicalSize = const Size(390, 900);
     tester.view.devicePixelRatio = 1;
@@ -414,20 +414,32 @@ void main() {
     await tester.pump(const Duration(milliseconds: 500));
     await tester.pumpAndSettle();
 
-    // 1. Payment method 1-line row -> open bottom sheet -> switch to VietQR
+    // 1. Inline radio payment accordion (replaces bottom-sheet detour)
     expect(find.text('Thanh toán khi nhận hàng (COD)'), findsOneWidget);
-    expect(find.text('Đổi'), findsOneWidget);
-    await tester.ensureVisible(find.text('Đổi'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Đổi'));
-    await tester.pumpAndSettle();
-    expect(find.text('Chọn phương thức thanh toán'), findsOneWidget);
+    expect(find.text('Đổi'), findsNothing);
     expect(find.text('Nhanh nhất'), findsOneWidget);
+    await tester.ensureVisible(find.text('Kiểm tra hàng trước khi trả tiền mặt'));
+    await tester.pumpAndSettle();
+    expect(find.text('Kiểm tra hàng trước khi trả tiền mặt'), findsOneWidget);
+
+    await tester.ensureVisible(find.text('Chuyển khoản VietQR 1 chạm'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Chuyển khoản VietQR 1 chạm'));
     await tester.pumpAndSettle();
+    expect(find.text('Chọn phương thức thanh toán'), findsNothing);
     expect(find.text('Chuyển khoản VietQR 1 chạm'), findsOneWidget);
+    expect(find.text('Tự điền số tiền & mã đơn, xác nhận nhanh'), findsOneWidget);
+    expect(find.text('Kiểm tra hàng trước khi trả tiền mặt'), findsNothing);
 
     // 2. Direct 1-line note & 1-line voucher row opening manual sheet
+    final listScrollable = find.byWidgetPredicate(
+        (w) => w is Scrollable && w.axisDirection == AxisDirection.down);
+    await tester.scrollUntilVisible(
+      find.text('Lời nhắn cho Konni Mart (không bắt buộc)...'),
+      -200,
+      scrollable: listScrollable.first,
+    );
+    await tester.pumpAndSettle();
     expect(find.text('Lời nhắn cho Konni Mart (không bắt buộc)...'), findsOneWidget);
     await tester.ensureVisible(find.text('Mã ưu đãi'));
     await tester.pumpAndSettle();
@@ -438,8 +450,6 @@ void main() {
     await tester.pumpAndSettle();
 
     // 3. Toggle "Dùng 55 điểm thành viên" switch in lazy ListView
-    final listScrollable = find.byWidgetPredicate(
-        (w) => w is Scrollable && w.axisDirection == AxisDirection.down);
     final pointsTile = find.text('Dùng 55 điểm thành viên');
     await tester.scrollUntilVisible(
       pointsTile,

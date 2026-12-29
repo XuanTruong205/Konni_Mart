@@ -1054,101 +1054,137 @@ class _CheckoutPageState extends State<CheckoutPage> {
   }
 
   @override
-  Widget build(BuildContext context) => ListenableBuilder(
-        listenable: shop,
-        builder: (context, _) => Scaffold(
-          backgroundColor: cream,
-          appBar: AppBar(
-            toolbarHeight: 56,
-            title: const Text('Đặt hàng',
+  Widget build(BuildContext context) {
+    final reduce = MediaQuery.disableAnimationsOf(context);
+    final animDuration = reduce ? Duration.zero : KonniMotion.normal;
+    return ListenableBuilder(
+      listenable: shop,
+      builder: (context, _) => Stack(
+        children: [
+          Scaffold(
+            backgroundColor: KonniColors.canvas,
+            appBar: AppBar(
+              toolbarHeight: 56,
+              title: const Text(
+                'Đặt hàng',
                 style: TextStyle(
-                    fontSize: 17.5,
-                    fontWeight: FontWeight.w800,
-                    color: inkDark)),
-            centerTitle: false,
-            backgroundColor: Colors.transparent,
-            surfaceTintColor: Colors.transparent,
-            foregroundColor: inkDark,
-            flexibleSpace: const DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [Color(0xffffffff), cream],
+                  fontSize: 17.5,
+                  fontWeight: FontWeight.w700,
+                  color: KonniColors.ink,
+                ),
+              ),
+              centerTitle: false,
+              elevation: 0,
+              scrolledUnderElevation: 0,
+              backgroundColor: KonniColors.canvas,
+              surfaceTintColor: Colors.transparent,
+              foregroundColor: KonniColors.ink,
+            ),
+            bottomNavigationBar:
+                pending || quantities.isEmpty ? null : _checkoutBar(),
+            body: SafeArea(
+              top: false,
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 600),
+                  child: ListView(
+                    padding: const EdgeInsets.fromLTRB(14, 8, 14, 24),
+                    children: [
+                      if ((busy || shop.ordering) && !submitting)
+                        const Padding(
+                          padding: EdgeInsets.only(bottom: 10),
+                          child: LinearProgressIndicator(
+                            minHeight: 2,
+                            color: brand,
+                            backgroundColor: sakuraBorder,
+                          ),
+                        ),
+                      if (pending)
+                        PendingOrderCard(shop: shop, onRecovered: _receipt)
+                      else ...[
+                        if (error case final ApiError issue)
+                          if (!_isDeliveryIssue(issue) && !_isPromoIssue(issue))
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: 10),
+                              child: _problem(issue),
+                            ),
+                        _section(
+                          'Nhận hàng',
+                          _delivery(),
+                          trailing: shop.isMemberSignedIn && _editable
+                              ? TextButton(
+                                  onPressed: _pickSavedAddress,
+                                  style: TextButton.styleFrom(
+                                    foregroundColor: brand,
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 8,
+                                    ),
+                                    minimumSize: const Size(44, 36),
+                                    visualDensity: VisualDensity.standard,
+                                    tapTargetSize:
+                                        MaterialTapTargetSize.padded,
+                                  ),
+                                  child: const Text(
+                                    'Sổ địa chỉ',
+                                    style: TextStyle(
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                )
+                              : null,
+                        ),
+                        const SizedBox(height: 10),
+                        _section(
+                          'Món trong đơn',
+                          _summary(),
+                          trailing: Text(
+                            '${quantities.length} món',
+                            style: const TextStyle(
+                              fontSize: 12.5,
+                              color: KonniColors.inkMuted,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        _section('Ưu đãi & Điểm thành viên', _offersSection()),
+                        const SizedBox(height: 10),
+                        _section(
+                          'Phương thức thanh toán',
+                          _paymentAccordion(),
+                        ),
+                        AnimatedSize(
+                          duration: animDuration,
+                          curve: KonniMotion.curve,
+                          alignment: Alignment.topCenter,
+                          child: quote == null
+                              ? const SizedBox.shrink()
+                              : Padding(
+                                  padding: const EdgeInsets.only(top: 10),
+                                  child: _section(
+                                    'Chi tiết thanh toán',
+                                    _paymentBreakdownSection(),
+                                  ),
+                                ),
+                        ),
+                      ],
+                    ],
+                  ),
                 ),
               ),
             ),
-            bottom: const PreferredSize(
-              preferredSize: Size.fromHeight(1),
-              child: Divider(height: 1, color: sakuraBorder),
+          ),
+          Positioned.fill(
+            child: KonniOrderBlurOverlay(
+              visible: submitting,
+              title: 'Đang xử lý…',
+              subtitle: 'Đang gửi đơn hàng của bạn',
             ),
           ),
-          bottomNavigationBar:
-              pending || quantities.isEmpty ? null : _checkoutBar(),
-          body: SafeArea(
-              top: false,
-              child: Center(
-                  child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 600),
-                child: ListView(
-                  padding: const EdgeInsets.fromLTRB(14, 12, 14, 24),
-                  children: [
-                    if (busy || shop.ordering)
-                      const Padding(
-                        padding: EdgeInsets.only(bottom: 10),
-                        child: LinearProgressIndicator(
-                            minHeight: 2, color: brand, backgroundColor: sakuraBorder),
-                      ),
-                    if (pending)
-                      PendingOrderCard(shop: shop, onRecovered: _receipt)
-                    else ...[
-                      if (error case final ApiError issue)
-                        if (!_isDeliveryIssue(issue) && !_isPromoIssue(issue))
-                          Padding(
-                            padding: const EdgeInsets.only(bottom: 10),
-                            child: _problem(issue),
-                          ),
-                      _section(
-                        'Nhận hàng',
-                        _delivery(),
-                        trailing: shop.isMemberSignedIn && _editable
-                            ? TextButton(
-                                onPressed: _pickSavedAddress,
-                                style: TextButton.styleFrom(
-                                  foregroundColor: brand,
-                                  padding:
-                                      const EdgeInsets.symmetric(horizontal: 6),
-                                  minimumSize: Size.zero,
-                                  tapTargetSize:
-                                      MaterialTapTargetSize.shrinkWrap,
-                                ),
-                                child: const Text('Sổ địa chỉ',
-                                    style: TextStyle(
-                                        fontSize: 12.5,
-                                        fontWeight: FontWeight.w600)),
-                              )
-                            : null,
-                      ),
-                      const SizedBox(height: 10),
-                      _section('Món trong đơn', _summary(),
-                          trailing: Text('${quantities.length} món',
-                              style: const TextStyle(
-                                  fontSize: 12.5, color: Color(0xff6b7280)))),
-                      const SizedBox(height: 10),
-                      _section('Ưu đãi & Điểm thành viên', _offersSection()),
-                      const SizedBox(height: 10),
-                      _section('Phương thức thanh toán', _paymentMethodRow()),
-                      if (quote != null) ...[
-                        const SizedBox(height: 10),
-                        _section(
-                            'Chi tiết thanh toán', _paymentBreakdownSection()),
-                      ],
-                    ],
-                  ],
-                ),
-              ))),
-        ),
-      );
+        ],
+      ),
+    );
+  }
 
   Widget _checkoutBar() {
     final currentQuote = quote;
@@ -1182,6 +1218,50 @@ class _CheckoutPageState extends State<CheckoutPage> {
                             ? 'Chọn khu vực giao để tính phí.'
                             : '';
 
+    final summaryBlock = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          currentQuote == null ? 'Tạm tính' : 'Tổng thanh toán',
+          style: const TextStyle(
+            fontSize: 12,
+            color: Color(0xff6b7280),
+          ),
+        ),
+        const SizedBox(height: 1),
+        DuoPriceCounter(
+          text: vnd(displayedTotal),
+          style: const TextStyle(
+            fontSize: 18,
+            fontWeight: FontWeight.w800,
+            color: brand,
+          ),
+        ),
+        if (savings > 0 && !hasOos)
+          Text(
+            'Tiết kiệm ${vnd(savings)}',
+            style: const TextStyle(
+              fontSize: 11.5,
+              fontWeight: FontWeight.w600,
+              color: Color(0xff16794f),
+            ),
+          )
+        else if (!ready && hint.isNotEmpty)
+          Semantics(
+            liveRegion: true,
+            child: Text(
+              hint,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 11.5,
+                color: hasOos ? brand : const Color(0xff6b7280),
+              ),
+            ),
+          ),
+      ],
+    );
     return Container(
       decoration: const BoxDecoration(
         color: Colors.white,
@@ -1197,70 +1277,43 @@ class _CheckoutPageState extends State<CheckoutPage> {
       child: SafeArea(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
-          child: Row(
-            children: [
-              Expanded(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      currentQuote == null ? 'Tạm tính' : 'Tổng thanh toán',
-                      style: const TextStyle(
-                        fontSize: 12,
-                        color: Color(0xff6b7280),
-                      ),
-                    ),
-                    const SizedBox(height: 1),
-                    DuoPriceCounter(
-                      text: vnd(displayedTotal),
-                      style: const TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.w800,
-                        color: brand,
-                      ),
-                    ),
-                    if (savings > 0 && !hasOos)
-                      Text(
-                        'Tiết kiệm ${vnd(savings)}',
-                        style: const TextStyle(
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w600,
-                          color: Color(0xff16794f),
-                        ),
-                      )
-                    else if (!ready && hint.isNotEmpty)
-                      Semantics(
-                        liveRegion: true,
-                        child: Text(
-                          hint,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 11.5,
-                            color: hasOos
-                                ? brand
-                                : const Color(0xff6b7280),
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 12),
-              DuoPressButton(
-                minWidth: 124,
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final scaled15 = MediaQuery.textScalerOf(context).scale(15);
+              final stackBar =
+                  scaled15 >= 24 || (constraints.maxWidth < 340 && scaled15 >= 20);
+              final actionButton = DuoPressButton(
+                minWidth: stackBar ? double.infinity : 124,
                 height: 46,
                 borderRadius: 10,
-                padding: const EdgeInsets.symmetric(horizontal: 20),
+                padding: EdgeInsets.symmetric(horizontal: stackBar ? 12 : 20),
                 onPressed: ready ? _submit : null,
                 child: Text(
                   submitting ? 'Đang gửi…' : 'Đặt hàng',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
                       fontSize: 15, fontWeight: FontWeight.w700),
                 ),
-              ),
-            ],
+              );
+              return stackBar
+                  ? Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        summaryBlock,
+                        const SizedBox(height: 8),
+                        actionButton,
+                      ],
+                    )
+                  : Row(
+                      children: [
+                        Expanded(child: summaryBlock),
+                        const SizedBox(width: 12),
+                        actionButton,
+                      ],
+                    );
+            },
           ),
         ),
       ),
@@ -1307,11 +1360,23 @@ class _CheckoutPageState extends State<CheckoutPage> {
 
   Widget _delivery() {
     final eta = _resolvedZoneEta();
+    final reduce = MediaQuery.disableAnimationsOf(context);
+    final animDuration = reduce ? Duration.zero : KonniMotion.normal;
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       if (error case final ApiError issue)
         if (_isDeliveryIssue(issue)) _problem(issue),
-      if (editing) _form() else _recipientSummary(eta: eta),
-      _deliveryOptions(),
+      AnimatedSize(
+        duration: animDuration,
+        curve: KonniMotion.curve,
+        alignment: Alignment.topCenter,
+        child: editing ? _form() : _recipientSummary(eta: eta),
+      ),
+      AnimatedSize(
+        duration: animDuration,
+        curve: KonniMotion.curve,
+        alignment: Alignment.topCenter,
+        child: _deliveryOptions(),
+      ),
       if (!scheduled && eta.isEmpty)
         Padding(
           padding: const EdgeInsets.only(top: 8),
@@ -1429,10 +1494,10 @@ class _CheckoutPageState extends State<CheckoutPage> {
                       _editable ? () => setState(() => editing = true) : null,
                   style: TextButton.styleFrom(
                     foregroundColor: brand,
-                    minimumSize: Size.zero,
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    minimumSize: const Size(44, 44),
+                    visualDensity: VisualDensity.standard,
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                    tapTargetSize: MaterialTapTargetSize.padded,
                   ),
                   child: const Text('Sửa',
                       style: TextStyle(
@@ -1451,19 +1516,36 @@ class _CheckoutPageState extends State<CheckoutPage> {
         labelText: label,
         hintText: hint,
         filled: true,
-        fillColor: const Color(0xfff4f5f7),
+        fillColor: KonniColors.surfaceSubtle,
         isDense: true,
         contentPadding:
             const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
-        labelStyle: const TextStyle(fontSize: 13, color: Color(0xff6b7280)),
-        hintStyle: const TextStyle(fontSize: 13, color: Color(0xff9ca3af)),
+        labelStyle:
+            const TextStyle(fontSize: 13, color: KonniColors.inkMuted),
+        floatingLabelStyle: const TextStyle(
+          fontSize: 13,
+          fontWeight: FontWeight.w600,
+          color: KonniColors.ink,
+        ),
+        hintStyle:
+            const TextStyle(fontSize: 13, color: KonniColors.inkSubtle),
         enabledBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(10),
-            borderSide: const BorderSide(color: Color(0xffe5e7eb))),
+          borderRadius: BorderRadius.circular(12),
+          borderSide: const BorderSide(color: KonniColors.border),
+        ),
         focusedBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(10),
-            borderSide: const BorderSide(color: Color(0xff111827), width: 1.2)),
-        border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+          borderRadius: BorderRadius.circular(12),
+          borderSide: const BorderSide(color: KonniColors.ink, width: 1.5),
+        ),
+        errorBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: const BorderSide(color: KonniColors.danger),
+        ),
+        focusedErrorBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: const BorderSide(color: KonniColors.danger, width: 1.5),
+        ),
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
         errorMaxLines: 2,
       );
   Future<void> _finishRecipient() async {
@@ -1923,207 +2005,234 @@ class _CheckoutPageState extends State<CheckoutPage> {
     return options;
   }
 
-  Widget _paymentMethodRow() {
+  String _paymentExpandedHint(String id) => switch (id) {
+        'vietqr_sepay' =>
+          'Mã QR tự điền số tiền & nội dung sẽ hiển thị ngay sau khi đặt hàng.',
+        'momo' =>
+          'Hướng dẫn thanh toán Ví MoMo sẽ hiển thị ngay sau khi đặt hàng.',
+        'zalopay' =>
+          'Hướng dẫn thanh toán ZaloPay sẽ hiển thị ngay sau khi đặt hàng.',
+        _ => '',
+      };
+
+  Widget _paymentAccordion() {
     final options = _paymentOptions();
-    final selected = options.where((o) => o.$1 == _paymentMethod).firstOrNull ??
-        options.first;
-    return Material(
-      color: const Color(0xfff4f5f7),
-      borderRadius: BorderRadius.circular(10),
-      child: InkWell(
-        onTap: !_editable ? null : _showPaymentMethodSheet,
-        borderRadius: BorderRadius.circular(10),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(10),
-            border: Border.all(color: const Color(0xffe5e7eb)),
+    final reduce = MediaQuery.disableAnimationsOf(context);
+    final animDuration = reduce ? Duration.zero : KonniMotion.fast;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (var i = 0; i < options.length; i++) ...[
+          if (i > 0) const SizedBox(height: 8),
+          _paymentOptionCard(
+            option: options[i],
+            selected: _paymentMethod == options[i].$1,
+            reduce: reduce,
+            animDuration: animDuration,
           ),
-          child: Row(
-            children: [
-              Icon(selected.$4, size: 20, color: brand),
-              const SizedBox(width: 10),
-              Expanded(
+        ],
+      ],
+    );
+  }
+
+  Widget _paymentOptionCard({
+    required (String, String, String, IconData, bool, String?) option,
+    required bool selected,
+    required bool reduce,
+    required Duration animDuration,
+  }) {
+    final id = option.$1;
+    final title = option.$2;
+    final subtitle = option.$3;
+    final icon = option.$4;
+    final enabled = option.$5;
+    final disabledReason = option.$6;
+    final canTap = enabled && _editable;
+    final extraHint = selected && enabled ? _paymentExpandedHint(id) : '';
+    final showDetails = selected || disabledReason != null;
+
+    final borderColor = selected
+        ? KonniColors.brand
+        : enabled
+            ? KonniColors.border
+            : const Color(0xffe5e7eb);
+    final bgColor = selected
+        ? KonniColors.brandSoft
+        : enabled
+            ? KonniColors.canvas
+            : KonniColors.surfaceSubtle;
+
+    return Semantics(
+      button: true,
+      selected: selected,
+      enabled: enabled,
+      inMutuallyExclusiveGroup: true,
+      child: AnimatedContainer(
+        duration: animDuration,
+        curve: KonniMotion.curve,
+        decoration: BoxDecoration(
+          color: bgColor,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+            color: borderColor,
+            width: selected ? 1.4 : 1.0,
+          ),
+        ),
+        child: Material(
+          type: MaterialType.transparency,
+          borderRadius: BorderRadius.circular(12),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            key: Key('payment-option-$id'),
+            onTap: !canTap
+                ? null
+                : () {
+                    setState(() {
+                      _paymentMethod = id;
+                      if (payload != null) {
+                        payload = {
+                          ...payload!,
+                          'paymentMethod': _paymentMethod,
+                        };
+                      }
+                    });
+                  },
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 52),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 11,
+                ),
                 child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Text(
-                      selected.$2,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 13.5,
-                        fontWeight: FontWeight.w600,
-                        color: Color(0xff111827),
-                      ),
+                    Row(
+                      children: [
+                        Container(
+                          width: 20,
+                          height: 20,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            border: Border.all(
+                              color: selected
+                                  ? KonniColors.brand
+                                  : enabled
+                                      ? KonniColors.borderStrong
+                                      : const Color(0xffd1d5db),
+                              width: selected ? 1.8 : 1.5,
+                            ),
+                            color: Colors.white,
+                          ),
+                          alignment: Alignment.center,
+                          child: AnimatedScale(
+                            duration: animDuration,
+                            curve: KonniMotion.spring,
+                            scale: selected ? 1.0 : 0.0,
+                            child: Container(
+                              width: 10,
+                              height: 10,
+                              decoration: const BoxDecoration(
+                                shape: BoxShape.circle,
+                                color: KonniColors.brand,
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Icon(
+                          icon,
+                          size: 20,
+                          color: selected
+                              ? KonniColors.brand
+                              : enabled
+                                  ? KonniColors.inkSecondary
+                                  : KonniColors.inkSubtle,
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Wrap(
+                            spacing: 6,
+                            runSpacing: 4,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              Text(
+                                title,
+                                style: TextStyle(
+                                  fontSize: 13.5,
+                                  fontWeight: selected
+                                      ? FontWeight.w700
+                                      : FontWeight.w500,
+                                  color: enabled
+                                      ? KonniColors.ink
+                                      : KonniColors.inkMuted,
+                                ),
+                              ),
+                              if (id == 'vietqr_sepay')
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 6,
+                                    vertical: 2,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xffeef9f3),
+                                    borderRadius: BorderRadius.circular(4),
+                                  ),
+                                  child: const Text(
+                                    'Nhanh nhất',
+                                    style: TextStyle(
+                                      fontSize: 10.5,
+                                      fontWeight: FontWeight.w700,
+                                      color: Color(0xff15803d),
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                      ],
                     ),
-                    const SizedBox(height: 1),
-                    Text(
-                      selected.$3,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 11.5,
-                        color: Color(0xff6b7280),
-                      ),
+                    AnimatedSize(
+                      duration: animDuration,
+                      curve: KonniMotion.curve,
+                      alignment: Alignment.topCenter,
+                      child: !showDetails
+                          ? const SizedBox.shrink()
+                          : Padding(
+                              padding: const EdgeInsets.fromLTRB(30, 8, 0, 0),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    subtitle,
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      height: 1.38,
+                                      color: disabledReason != null
+                                          ? KonniColors.danger
+                                          : KonniColors.inkSecondary,
+                                    ),
+                                  ),
+                                  if (extraHint.isNotEmpty) ...[
+                                    const SizedBox(height: 3),
+                                    Text(
+                                      extraHint,
+                                      style: const TextStyle(
+                                        fontSize: 11.5,
+                                        height: 1.35,
+                                        color: KonniColors.inkMuted,
+                                      ),
+                                    ),
+                                  ],
+                                ],
+                              ),
+                            ),
                     ),
                   ],
                 ),
               ),
-              const SizedBox(width: 8),
-              const Text(
-                'Đổi',
-                style: TextStyle(
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w700,
-                  color: brand,
-                ),
-              ),
-              const Icon(Icons.chevron_right_rounded, size: 18, color: brand),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Future<void> _showPaymentMethodSheet() async {
-    final options = _paymentOptions();
-    await showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: Colors.white,
-      isScrollControlled: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
-      ),
-      builder: (ctx) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 14, 16, 20),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                children: [
-                  const Expanded(
-                    child: Text(
-                      'Chọn phương thức thanh toán',
-                      style: TextStyle(
-                        fontSize: 16.5,
-                        fontWeight: FontWeight.w700,
-                        color: Color(0xff111827),
-                      ),
-                    ),
-                  ),
-                  IconButton(
-                    tooltip: 'Đóng',
-                    onPressed: () => Navigator.pop(ctx),
-                    icon: const Icon(Icons.close, size: 20),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 6),
-              for (var i = 0; i < options.length; i++) ...[
-                if (i > 0)
-                  const Divider(height: 1, color: Color(0xffe5e7eb)),
-                InkWell(
-                  onTap: !options[i].$5
-                      ? null
-                      : () {
-                          Navigator.pop(ctx);
-                          setState(() {
-                            _paymentMethod = options[i].$1;
-                            if (payload != null) {
-                              payload = {
-                                ...payload!,
-                                'paymentMethod': _paymentMethod,
-                              };
-                            }
-                          });
-                        },
-                  child: Opacity(
-                    opacity: options[i].$5 ? 1.0 : 0.55,
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 12),
-                      child: Row(
-                        children: [
-                          Icon(
-                            options[i].$4,
-                            size: 21,
-                            color: _paymentMethod == options[i].$1
-                                ? brand
-                                : const Color(0xff4b5563),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Wrap(
-                                  spacing: 6,
-                                  crossAxisAlignment:
-                                      WrapCrossAlignment.center,
-                                  children: [
-                                    Text(
-                                      options[i].$2,
-                                      style: TextStyle(
-                                        fontSize: 13.5,
-                                        fontWeight:
-                                            _paymentMethod == options[i].$1
-                                                ? FontWeight.w700
-                                                : FontWeight.w500,
-                                        color: const Color(0xff111827),
-                                      ),
-                                    ),
-                                    if (options[i].$1 == 'vietqr_sepay')
-                                      Container(
-                                        padding: const EdgeInsets.symmetric(
-                                            horizontal: 6, vertical: 2),
-                                        decoration: BoxDecoration(
-                                          color: const Color(0xffeef9f3),
-                                          borderRadius:
-                                              BorderRadius.circular(4),
-                                        ),
-                                        child: const Text(
-                                          'Nhanh nhất',
-                                          style: TextStyle(
-                                            fontSize: 10,
-                                            fontWeight: FontWeight.w700,
-                                            color: Color(0xff16794f),
-                                          ),
-                                        ),
-                                      ),
-                                  ],
-                                ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  options[i].$3,
-                                  style: TextStyle(
-                                    fontSize: 11.5,
-                                    color: options[i].$6 != null
-                                        ? brand
-                                        : const Color(0xff6b7280),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          Icon(
-                            _paymentMethod == options[i].$1
-                                ? Icons.radio_button_checked_rounded
-                                : Icons.radio_button_off_rounded,
-                            size: 20,
-                            color: _paymentMethod == options[i].$1
-                                ? brand
-                                : const Color(0xff9ca3af),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ],
+            ),
           ),
         ),
       ),
@@ -2195,17 +2304,22 @@ class _CheckoutPageState extends State<CheckoutPage> {
                 hintStyle:
                     const TextStyle(fontSize: 12.5, color: Color(0xff9ca3af)),
                 filled: true,
-                fillColor: const Color(0xfff4f5f7),
+                fillColor: KonniColors.surfaceSubtle,
                 isDense: true,
                 contentPadding:
                     const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                 border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(8),
-                  borderSide: const BorderSide(color: Color(0xffe5e7eb)),
+                  borderRadius: BorderRadius.circular(10),
+                  borderSide: const BorderSide(color: KonniColors.border),
                 ),
                 enabledBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(8),
-                  borderSide: const BorderSide(color: Color(0xffe5e7eb)),
+                  borderRadius: BorderRadius.circular(10),
+                  borderSide: const BorderSide(color: KonniColors.border),
+                ),
+                focusedBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(10),
+                  borderSide:
+                      const BorderSide(color: KonniColors.ink, width: 1.4),
                 ),
               ),
             ),
@@ -2317,56 +2431,64 @@ class _CheckoutPageState extends State<CheckoutPage> {
                     },
                   ),
           borderRadius: BorderRadius.circular(8),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 6),
-            child: Row(
-              children: [
-                const Icon(Icons.confirmation_number_outlined,
-                    size: 19, color: brand),
-                const SizedBox(width: 10),
-                const Expanded(
-                  child: Text(
-                    'Mã ưu đãi',
-                    style: TextStyle(
-                      fontSize: 13.5,
-                      fontWeight: FontWeight.w600,
-                      color: Color(0xff111827),
-                    ),
-                  ),
-                ),
-                if (activePromo.isNotEmpty)
-                  Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                    decoration: BoxDecoration(
-                      color: _autoAppliedPromo
-                          ? const Color(0xffeef9f3)
-                          : const Color(0xfffef3f2),
-                      borderRadius: BorderRadius.circular(6),
-                    ),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 44),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 6),
+              child: Row(
+                children: [
+                  const Icon(Icons.confirmation_number_outlined,
+                      size: 19, color: brand),
+                  const SizedBox(width: 10),
+                  const Expanded(
                     child: Text(
-                      activePromo,
+                      'Mã ưu đãi',
                       style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
-                        color: _autoAppliedPromo
-                            ? const Color(0xff16794f)
-                            : brand,
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w600,
+                        color: Color(0xff111827),
                       ),
                     ),
-                  )
-                else
-                  const Text(
-                    'Chọn hoặc nhập mã',
-                    style: TextStyle(
-                      fontSize: 12.5,
-                      color: Color(0xff6b7280),
-                    ),
                   ),
-                const SizedBox(width: 4),
-                const Icon(Icons.chevron_right_rounded,
-                    size: 18, color: Color(0xff9ca3af)),
-              ],
+                  if (activePromo.isNotEmpty)
+                    Container(
+                      padding:
+                          const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                      decoration: BoxDecoration(
+                        color: _autoAppliedPromo
+                            ? const Color(0xffeef9f3)
+                            : const Color(0xfffef3f2),
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: Text(
+                        activePromo,
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: _autoAppliedPromo
+                              ? const Color(0xff16794f)
+                              : brand,
+                        ),
+                      ),
+                    )
+                  else
+                    const Flexible(
+                      child: Text(
+                        'Chọn hoặc nhập mã',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        textAlign: TextAlign.right,
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          color: Color(0xff6b7280),
+                        ),
+                      ),
+                    ),
+                  const SizedBox(width: 4),
+                  const Icon(Icons.chevron_right_rounded,
+                      size: 18, color: Color(0xff9ca3af)),
+                ],
+              ),
             ),
           ),
         ),
@@ -2408,8 +2530,17 @@ class _CheckoutPageState extends State<CheckoutPage> {
             ),
           ),
         ],
-        if (error case final ApiError issue)
-          if (_isPromoIssue(issue)) _problem(issue),
+        AnimatedSize(
+          duration: MediaQuery.disableAnimationsOf(context)
+              ? Duration.zero
+              : KonniMotion.fast,
+          curve: KonniMotion.curve,
+          alignment: Alignment.topCenter,
+          child: switch (error) {
+            final ApiError issue when _isPromoIssue(issue) => _problem(issue),
+            _ => const SizedBox.shrink(),
+          },
+        ),
       ],
     );
   }
@@ -2425,10 +2556,15 @@ class _CheckoutPageState extends State<CheckoutPage> {
     final finalLabel = _paymentMethod == 'cod'
         ? 'Dự kiến trả khi nhận'
         : 'Tổng thanh toán';
+    final reduce = MediaQuery.disableAnimationsOf(context);
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
+    return AnimatedSize(
+      duration: reduce ? Duration.zero : KonniMotion.fast,
+      curve: KonniMotion.curve,
+      alignment: Alignment.topCenter,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
         _amount('Tổng tiền hàng', integer(currentQuote['subtotal'])),
         _amount(
           'Phí vận chuyển',
@@ -2494,7 +2630,8 @@ class _CheckoutPageState extends State<CheckoutPage> {
               style: const TextStyle(fontSize: 12, color: Color(0xff6b7280)),
             ),
           ),
-      ],
+        ],
+      ),
     );
   }
 
@@ -2506,6 +2643,15 @@ class _CheckoutPageState extends State<CheckoutPage> {
     String? oosLabel,
   }) {
     final isOos = oosLabel != null && oosLabel.isNotEmpty;
+    final largeText = MediaQuery.textScalerOf(context).scale(13.5) >= 19;
+    final priceText = Text(
+      vnd(total),
+      style: TextStyle(
+        fontSize: 13.5,
+        fontWeight: FontWeight.w700,
+        color: isOos ? const Color(0xff9ca3af) : const Color(0xff111827),
+      ),
+    );
     return Container(
       margin: const EdgeInsets.symmetric(vertical: 4),
       padding: isOos ? const EdgeInsets.all(8) : EdgeInsets.zero,
@@ -2546,6 +2692,10 @@ class _CheckoutPageState extends State<CheckoutPage> {
                   ),
                 ),
               ],
+              if (largeText) ...[
+                const SizedBox(height: 4),
+                priceText,
+              ],
               if (isOos) ...[
                 const SizedBox(height: 4),
                 Container(
@@ -2568,15 +2718,10 @@ class _CheckoutPageState extends State<CheckoutPage> {
             ],
           ),
         ),
-        const SizedBox(width: 8),
-        Text(
-          vnd(total),
-          style: TextStyle(
-            fontSize: 13.5,
-            fontWeight: FontWeight.w700,
-            color: isOos ? const Color(0xff9ca3af) : const Color(0xff111827),
-          ),
-        ),
+        if (!largeText) ...[
+          const SizedBox(width: 8),
+          priceText,
+        ],
       ]),
     );
   }
@@ -2659,33 +2804,43 @@ class _CheckoutPageState extends State<CheckoutPage> {
     Color? valueColor,
   }) {
     final theme = Theme.of(context);
+    final largeText = MediaQuery.textScalerOf(context).scale(14) >= 19;
+    final labelWidget = Text(
+      label,
+      style: highlight
+          ? const TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.w700,
+              color: Color(0xff111827))
+          : const TextStyle(fontSize: 13, color: Color(0xff4b5563)),
+    );
+    final valueWidget = Text(
+      valueText ?? vnd(value),
+      style: highlight
+          ? theme.textTheme.titleMedium
+              ?.copyWith(color: brand, fontWeight: FontWeight.w800)
+          : TextStyle(
+              fontSize: 13.5,
+              fontWeight: FontWeight.w600,
+              color: valueColor ?? const Color(0xff111827),
+            ),
+    );
     return Padding(
       padding: EdgeInsets.symmetric(vertical: highlight ? 4 : 3),
-      child: Row(children: [
-        Expanded(
-          child: Text(
-            label,
-            style: highlight
-                ? const TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w700,
-                    color: Color(0xff111827))
-                : const TextStyle(fontSize: 13, color: Color(0xff4b5563)),
-          ),
-        ),
-        const SizedBox(width: 8),
-        Text(
-          valueText ?? vnd(value),
-          style: highlight
-              ? theme.textTheme.titleMedium
-                  ?.copyWith(color: brand, fontWeight: FontWeight.w800)
-              : TextStyle(
-                  fontSize: 13.5,
-                  fontWeight: FontWeight.w600,
-                  color: valueColor ?? const Color(0xff111827),
-                ),
-        ),
-      ]),
+      child: largeText
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                labelWidget,
+                const SizedBox(height: 2),
+                valueWidget,
+              ],
+            )
+          : Row(children: [
+              Expanded(child: labelWidget),
+              const SizedBox(width: 8),
+              valueWidget,
+            ]),
     );
   }
 }

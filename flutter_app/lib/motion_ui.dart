@@ -1,5 +1,6 @@
 // ignore_for_file: deprecated_member_use
 import 'dart:math' as math;
+import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
 
@@ -1572,6 +1573,377 @@ class KonniSkeletonBox extends StatelessWidget {
                 stops: const [0.22, 0.5, 0.78],
                 transform: _KonniShimmerSlideTransform(slide),
               ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+/// 12-bar iOS-style radial activity spinner matching the order submission beat.
+/// Automatically stops ticking when [TickerMode] is disabled or when
+/// [MediaQuery.disableAnimationsOf] is true, and uses zero `Opacity` saveLayers.
+class KonniRadialSpinner extends StatefulWidget {
+  const KonniRadialSpinner({
+    super.key,
+    this.size = 34,
+    this.color = KonniColors.ink,
+    this.barCount = 12,
+    this.duration = const Duration(milliseconds: 960),
+    this.active = true,
+  });
+
+  final double size;
+  final Color color;
+  final int barCount;
+  final Duration duration;
+  final bool active;
+
+  @override
+  State<KonniRadialSpinner> createState() => _KonniRadialSpinnerState();
+}
+
+class _KonniRadialSpinnerState extends State<KonniRadialSpinner>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _ctrl;
+  bool _running = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _ctrl = AnimationController(vsync: this, duration: widget.duration);
+  }
+
+  bool _shouldRun() =>
+      widget.active &&
+      !MediaQuery.disableAnimationsOf(context) &&
+      TickerMode.of(context);
+
+  void _syncTicker() {
+    final next = _shouldRun();
+    _running = next;
+    if (next) {
+      if (!_ctrl.isAnimating) {
+        _ctrl.repeat();
+      }
+    } else if (_ctrl.isAnimating) {
+      _ctrl.stop();
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _syncTicker();
+  }
+
+  @override
+  void didUpdateWidget(covariant KonniRadialSpinner oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final durationChanged = oldWidget.duration != widget.duration;
+    if (durationChanged) {
+      _ctrl.duration = widget.duration;
+    }
+    _syncTicker();
+    if (durationChanged && _running) {
+      _ctrl.repeat();
+    }
+  }
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final count = widget.barCount < 4 ? 12 : widget.barCount;
+    return RepaintBoundary(
+      child: SizedBox(
+        width: widget.size,
+        height: widget.size,
+        child: _running
+            ? AnimatedBuilder(
+                animation: _ctrl,
+                builder: (_, __) => CustomPaint(
+                  painter: _RadialSpinnerPainter(
+                    progress: _ctrl.value,
+                    color: widget.color,
+                    barCount: count,
+                  ),
+                ),
+              )
+            : CustomPaint(
+                painter: _RadialSpinnerPainter(
+                  progress: 0.0,
+                  color: widget.color,
+                  barCount: count,
+                ),
+              ),
+      ),
+    );
+  }
+}
+
+class _RadialSpinnerPainter extends CustomPainter {
+  const _RadialSpinnerPainter({
+    required this.progress,
+    required this.color,
+    required this.barCount,
+  });
+
+  final double progress;
+  final Color color;
+  final int barCount;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = Offset(size.width / 2, size.height / 2);
+    final outerRadius = math.min(size.width, size.height) * 0.48;
+    final innerRadius = outerRadius * 0.50;
+    final barWidth = math.max(2.0, outerRadius * 0.19);
+    final paint = Paint()
+      ..strokeWidth = barWidth
+      ..strokeCap = StrokeCap.round
+      ..style = PaintingStyle.stroke;
+
+    final head = progress * barCount;
+    for (var i = 0; i < barCount; i++) {
+      // Smooth trailing wave: spoke closest behind [head] is crispest (1.0).
+      final dist = (head - i) % barCount;
+      final normalized = (dist / barCount).clamp(0.0, 1.0);
+      final alpha = 0.16 + 0.84 * math.pow(1.0 - normalized, 1.65).toDouble();
+      final angle = -math.pi / 2 + (i / barCount) * math.pi * 2;
+      final cosA = math.cos(angle);
+      final sinA = math.sin(angle);
+      paint.color = color.withValues(alpha: alpha);
+      canvas.drawLine(
+        Offset(center.dx + cosA * innerRadius, center.dy + sinA * innerRadius),
+        Offset(center.dx + cosA * outerRadius, center.dy + sinA * outerRadius),
+        paint,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _RadialSpinnerPainter oldDelegate) =>
+      oldDelegate.progress != progress ||
+      oldDelegate.color != color ||
+      oldDelegate.barCount != barCount;
+}
+
+/// Full-screen frosted glass order-submission overlay using [BackdropFilter],
+/// [KonniRadialSpinner], and compositor [FadeTransition]/[ScaleTransition]
+/// (zero `Opacity` saveLayers). Falls back to a solid translucent scrim without
+/// blur or spinning when [MediaQuery.disableAnimationsOf] is true.
+class KonniOrderBlurOverlay extends StatefulWidget {
+  const KonniOrderBlurOverlay({
+    super.key,
+    required this.visible,
+    this.title = 'Đang xử lý…',
+    this.subtitle = 'Đang gửi đơn hàng của bạn',
+    this.blurSigma = 8.0,
+  });
+
+  final bool visible;
+  final String title;
+  final String subtitle;
+  final double blurSigma;
+
+  @override
+  State<KonniOrderBlurOverlay> createState() => _KonniOrderBlurOverlayState();
+}
+
+class _KonniOrderBlurOverlayState extends State<KonniOrderBlurOverlay>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _entry;
+  late final Animation<double> _fade;
+  late final Animation<double> _scale;
+  bool _didInitEntry = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _entry = AnimationController(vsync: this, duration: KonniMotion.fast);
+    _fade = CurvedAnimation(parent: _entry, curve: Curves.easeOutCubic);
+    _scale = Tween<double>(begin: 0.94, end: 1.0).animate(
+      CurvedAnimation(parent: _entry, curve: KonniMotion.curve),
+    );
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final instant =
+        MediaQuery.disableAnimationsOf(context) || !TickerMode.of(context);
+    if (!_didInitEntry) {
+      _didInitEntry = true;
+      if (widget.visible) {
+        if (instant) {
+          _entry.value = 1.0;
+        } else {
+          _entry.forward(from: 0.0);
+        }
+      }
+      return;
+    }
+    if (widget.visible && instant) {
+      _entry.value = 1.0;
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant KonniOrderBlurOverlay oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.visible && !oldWidget.visible) {
+      if (MediaQuery.disableAnimationsOf(context) ||
+          !TickerMode.of(context)) {
+        _entry.value = 1.0;
+      } else {
+        _entry.forward(from: 0.0);
+      }
+    } else if (!widget.visible && oldWidget.visible) {
+      _entry.stop();
+      _entry.value = 0.0;
+    }
+  }
+
+  @override
+  void dispose() {
+    _entry.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!widget.visible) return const SizedBox.shrink();
+    final reduce = MediaQuery.disableAnimationsOf(context);
+
+    final card = Semantics(
+      container: true,
+      liveRegion: true,
+      excludeSemantics: true,
+      label: '${widget.title} ${widget.subtitle}',
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 280),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: reduce ? KonniColors.canvas : const Color(0xebffffff),
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(
+              color: reduce ? KonniColors.border : const Color(0xd9ffffff),
+            ),
+            boxShadow: const [
+              BoxShadow(
+                color: Color(0x14111827),
+                blurRadius: 24,
+                offset: Offset(0, 10),
+              ),
+            ],
+          ),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: 28,
+              vertical: 24,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                ExcludeSemantics(
+                  child: KonniRadialSpinner(
+                    size: 36,
+                    color: KonniColors.ink,
+                    active: widget.visible && !reduce,
+                  ),
+                ),
+                const SizedBox(height: 16),
+                Text(
+                  widget.title,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    fontSize: 15.5,
+                    fontWeight: FontWeight.w700,
+                    color: KonniColors.ink,
+                    height: 1.3,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  widget.subtitle,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    fontSize: 13,
+                    color: KonniColors.inkMuted,
+                    height: 1.35,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+
+    if (reduce) {
+      return RepaintBoundary(
+        child: AbsorbPointer(
+          absorbing: true,
+          child: Material(
+            type: MaterialType.transparency,
+            child: ColoredBox(
+              color: const Color(0xe8ffffff),
+              child: SafeArea(
+                child: Center(
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.all(24),
+                    child: card,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    // Never wrap BackdropFilter inside FadeTransition/Opacity saveLayer:
+    // animate scrim alpha + blur sigma directly on BackdropFilter, and run
+    // compositor FadeTransition + ScaleTransition only on the compact card.
+    final animatedCard = FadeTransition(
+      opacity: _fade,
+      child: ScaleTransition(scale: _scale, child: card),
+    );
+
+    return RepaintBoundary(
+      child: AnimatedBuilder(
+        animation: _fade,
+        child: Material(
+          type: MaterialType.transparency,
+          child: SafeArea(
+            child: Center(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(24),
+                child: animatedCard,
+              ),
+            ),
+          ),
+        ),
+        builder: (_, inner) {
+          final t = _fade.value.clamp(0.0, 1.0);
+          final scrim = const Color(0xffffffff).withValues(alpha: 0.55 * t);
+          final sigma = widget.blurSigma * t;
+          final body = ColoredBox(color: scrim, child: inner);
+          return AbsorbPointer(
+            absorbing: true,
+            child: ClipRect(
+              child: sigma > 0.05
+                  ? BackdropFilter(
+                      filter: ImageFilter.blur(sigmaX: sigma, sigmaY: sigma),
+                      child: body,
+                    )
+                  : body,
             ),
           );
         },
