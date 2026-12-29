@@ -13,6 +13,7 @@ import 'chat_page.dart' show openShopChat;
 import 'member_screens.dart' show showPhoneAuthSheet;
 import 'motion_ui.dart';
 import 'purchase_ui.dart';
+import 'return_refund_sheet.dart';
 import 'shop.dart';
 import 'order_history_ui.dart';
 import 'zalo_bridge.dart';
@@ -1904,107 +1905,13 @@ class _OrderDetailPageState extends State<OrderDetailPage>
   }
 
   Future<void> _return(Json line) async {
-    final delivered = object(line['fulfilled']);
-    final refunded = object(line['refund']);
-    final remaining = integer(delivered['qty'] ?? line['quantity']) -
-        integer(refunded['refundedQty']);
-    if (remaining < 1) return;
-    var reason = 'wrong_item';
-    var quantity = 1;
-    var method = 'refund_only';
-    var note = '';
-    final result = await showDialog<Json>(
-      context: context,
-      builder: (context) => StatefulBuilder(
-          builder: (context, update) => AlertDialog(
-                title: const Text('Đổi trả hoặc hoàn tiền'),
-                content: SingleChildScrollView(
-                    child: Column(mainAxisSize: MainAxisSize.min, children: [
-                  Align(
-                      alignment: Alignment.centerLeft,
-                      child: Text(_lineName(line))),
-                  const SizedBox(height: 10),
-                  DropdownButtonFormField<String>(
-                    isExpanded: true,
-                    initialValue: reason,
-                    decoration: const InputDecoration(labelText: 'Lý do'),
-                    items: const [
-                      DropdownMenuItem(
-                          value: 'wrong_item', child: Text('Giao sai món')),
-                      DropdownMenuItem(
-                          value: 'damaged_spoiled',
-                          child: Text('Hàng hư hoặc hỏng')),
-                      DropdownMenuItem(
-                          value: 'missing_item', child: Text('Thiếu sản phẩm')),
-                      DropdownMenuItem(
-                          value: 'weight_shortage',
-                          child: Text('Thiếu trọng lượng')),
-                    ],
-                    onChanged: (value) =>
-                        update(() => reason = value ?? reason),
-                  ),
-                  const SizedBox(height: 8),
-                  DropdownButtonFormField<String>(
-                    isExpanded: true,
-                    initialValue: method,
-                    decoration:
-                        const InputDecoration(labelText: 'Phương án mong muốn'),
-                    items: const [
-                      DropdownMenuItem(
-                          value: 'refund_only', child: Text('Hoàn tiền')),
-                      DropdownMenuItem(
-                          value: 'redelivery_replacement',
-                          child: Text('Giao bù hoặc đổi món')),
-                      DropdownMenuItem(
-                          value: 'return_and_refund',
-                          child: Text('Trả hàng và hoàn tiền')),
-                    ],
-                    onChanged: (value) =>
-                        update(() => method = value ?? method),
-                  ),
-                  Row(children: [
-                    const Expanded(child: Text('Số lượng')),
-                    IconButton(
-                        tooltip: 'Giảm số lượng',
-                        icon: const Icon(Icons.remove),
-                        onPressed: quantity > 1
-                            ? () => update(() => quantity--)
-                            : null),
-                    Text('$quantity'),
-                    IconButton(
-                        tooltip: 'Tăng số lượng',
-                        icon: const Icon(Icons.add),
-                        onPressed: quantity < remaining
-                            ? () => update(() => quantity++)
-                            : null),
-                  ]),
-                  TextField(
-                      maxLines: 2,
-                      maxLength: 500,
-                      decoration:
-                          const InputDecoration(labelText: 'Mô tả thêm'),
-                      onChanged: (value) => note = value.trim()),
-                ])),
-                actions: [
-                  TextButton(
-                      onPressed: () => Navigator.pop(context),
-                      child: const Text('Quay lại')),
-                  FilledButton(
-                      onPressed: () => Navigator.pop(context, {
-                            'returnType': method,
-                            'reasonCategory': reason,
-                            'customerNote': note,
-                            'items': [
-                              {
-                                'orderItemId':
-                                    str(line['lineId'] ?? line['id']),
-                                'claimedQty': quantity
-                              }
-                            ],
-                          }),
-                      child: const Text('Gửi yêu cầu')),
-                ],
-              )),
+    final currentOrder = order;
+    if (currentOrder == null) return;
+    final result = await showOrderReturnSheet(
+      context,
+      shop: widget.shop,
+      order: currentOrder,
+      line: line,
     );
     if (result != null && mounted) await _post('returns', result);
   }
@@ -2292,23 +2199,7 @@ class _OrderDetailPageState extends State<OrderDetailPage>
                                         fontSize: 12, color: subText)),
                               ),
                             for (final returned in returns)
-                              ListTile(
-                                dense: true,
-                                contentPadding: EdgeInsets.zero,
-                                title: Text('Đổi trả ${str(returned['id'])}',
-                                    style: const TextStyle(
-                                        fontSize: 13.5,
-                                        fontWeight: FontWeight.w500)),
-                                subtitle: Text(
-                                  switch (returned['status']) {
-                                    'approved' => 'Đã duyệt hoàn',
-                                    'completed' || 'refunded' => 'Đã hoàn tiền',
-                                    _ => statusLabel(returned['status']),
-                                  },
-                                  style: const TextStyle(
-                                      fontSize: 12, color: subText),
-                                ),
-                              ),
+                              OrderReturnStatusCard(returned: returned),
                           ],
                         ),
                       ),
