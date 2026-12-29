@@ -158,13 +158,20 @@ class _CatalogPageState extends State<CatalogPage> {
     if (scroll.hasClients) scroll.jumpTo(0);
   }
 
+  static const _sheetShape = RoundedRectangleBorder(
+    borderRadius: BorderRadius.vertical(
+      top: Radius.circular(KonniRadius.sheetLarge),
+    ),
+  );
+
   Future<void> chooseCategory() async {
     final result = await showModalBottomSheet<String>(
         context: context,
         isScrollControlled: true,
         useSafeArea: true,
         showDragHandle: true,
-        backgroundColor: cream,
+        backgroundColor: KonniColors.canvas,
+        shape: _sheetShape,
         builder: (_) => _CategorySheet(shop: shop, selected: query.category));
     if (mounted && result != null && result != query.category) {
       update(query.copyWith(category: result));
@@ -177,7 +184,8 @@ class _CatalogPageState extends State<CatalogPage> {
         isScrollControlled: true,
         useSafeArea: true,
         showDragHandle: true,
-        backgroundColor: cream,
+        backgroundColor: KonniColors.canvas,
+        shape: _sheetShape,
         builder: (_) => _FilterSheet(shop: shop, initial: query));
     if (mounted && result != null) update(result);
   }
@@ -188,39 +196,54 @@ class _CatalogPageState extends State<CatalogPage> {
         isScrollControlled: true,
         useSafeArea: true,
         showDragHandle: true,
-        backgroundColor: cream,
+        backgroundColor: KonniColors.canvas,
+        shape: _sheetShape,
         builder: (context) => SafeArea(
               top: false,
               child: SingleChildScrollView(
                 child: Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
                   child: Column(mainAxisSize: MainAxisSize.min, children: [
                     const _SheetTitle('Sắp xếp sản phẩm'),
-                    const SizedBox(height: 6),
+                    const SizedBox(height: 8),
                     for (final value in CatalogSort.values)
                       Padding(
-                        padding: const EdgeInsets.only(bottom: 4),
+                        padding: const EdgeInsets.only(bottom: 6),
                         child: Material(
                           color: value == query.sort
-                              ? sakuraLight
-                              : Colors.transparent,
-                          borderRadius: BorderRadius.circular(12),
+                              ? KonniColors.brandSoft
+                              : KonniColors.surfaceSubtle,
+                          borderRadius: BorderRadius.circular(14),
+                          clipBehavior: Clip.antiAlias,
                           child: ListTile(
+                            minTileHeight: 50,
+                            visualDensity: VisualDensity.standard,
+                            contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 16,
+                              vertical: 2,
+                            ),
                             shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12),
+                              borderRadius: BorderRadius.circular(14),
                             ),
                             title: Text(
                               value.label,
                               style: TextStyle(
+                                fontSize: 14.5,
                                 fontWeight: value == query.sort
                                     ? FontWeight.w700
                                     : FontWeight.w500,
-                                color: value == query.sort ? brand : inkDark,
+                                color: value == query.sort
+                                    ? KonniColors.brand
+                                    : KonniColors.ink,
                               ),
                             ),
                             selected: value == query.sort,
                             trailing: value == query.sort
-                                ? const Icon(Icons.check_rounded, color: brand)
+                                ? const Icon(
+                                    Icons.check_rounded,
+                                    color: KonniColors.brand,
+                                    size: 20,
+                                  )
                                 : null,
                             onTap: () => Navigator.pop(context, value),
                           ),
@@ -309,7 +332,8 @@ class _CatalogPageState extends State<CatalogPage> {
                         style: const TextStyle(
                           fontSize: 13,
                           fontWeight: FontWeight.w400,
-                          color: Color(0xff6b7280),
+                          color: KonniColors.inkMuted,
+                          fontFeatures: [FontFeature.tabularFigures()],
                         ),
                       ),
                     ],
@@ -387,22 +411,35 @@ class _CatalogPageState extends State<CatalogPage> {
               Padding(
                 padding: const EdgeInsets.only(top: 16),
                 child: Center(
-                  child: OutlinedButton.icon(
+                  child: FilledButton.tonalIcon(
                     key: const Key('catalog-load-more'),
                     onPressed: _loadingMore
                         ? null
                         : () => unawaited(_loadBrowse(catalog, reset: false)),
-                    style: OutlinedButton.styleFrom(
-                      backgroundColor: Colors.white,
-                      side: const BorderSide(color: sakuraBorder),
-                      foregroundColor: brand,
+                    style: FilledButton.styleFrom(
+                      backgroundColor: KonniColors.surfaceMuted,
+                      foregroundColor: KonniColors.ink,
+                      minimumSize: const Size(0, 46),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 20,
+                        vertical: 12,
+                      ),
+                      visualDensity: VisualDensity.standard,
+                      shape: const StadiumBorder(),
+                      textStyle: const TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w700,
+                        fontFeatures: [FontFeature.tabularFigures()],
+                      ),
                     ),
                     icon: _loadingMore
                         ? const SizedBox(
                             width: 16,
                             height: 16,
                             child: CircularProgressIndicator(
-                                strokeWidth: 2, color: brand),
+                              strokeWidth: 2,
+                              color: KonniColors.brand,
+                            ),
                           )
                         : const Icon(Icons.expand_more_rounded, size: 18),
                     label: Text(_loadingMore
@@ -481,8 +518,8 @@ class _CatalogPageState extends State<CatalogPage> {
                                               : title,
                                           style: const TextStyle(
                                             fontSize: 22,
-                                            fontWeight: FontWeight.w800,
-                                            color: inkDark,
+                                            fontWeight: FontWeight.w700,
+                                            color: KonniColors.ink,
                                           ),
                                         ),
                                       ),
@@ -491,7 +528,10 @@ class _CatalogPageState extends State<CatalogPage> {
                                         style: const TextStyle(
                                           fontSize: 13.5,
                                           fontWeight: FontWeight.w600,
-                                          color: inkMuted,
+                                          color: KonniColors.inkMuted,
+                                          fontFeatures: [
+                                            FontFeature.tabularFigures(),
+                                          ],
                                         ),
                                       ),
                                     ],
@@ -607,15 +647,31 @@ class _CatalogPageState extends State<CatalogPage> {
       );
     }
 
-    return Row(
-      children: [
-        Expanded(child: categoryBtn),
-        const SizedBox(width: 8),
-        Expanded(child: filterBtn),
-        const SizedBox(width: 8),
-        Expanded(child: sortBtn),
-      ],
-    );
+    return LayoutBuilder(builder: (context, constraints) {
+      if (constraints.maxWidth < 340) {
+        return SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            children: [
+              categoryBtn,
+              const SizedBox(width: 8),
+              filterBtn,
+              const SizedBox(width: 8),
+              sortBtn,
+            ],
+          ),
+        );
+      }
+      return Row(
+        children: [
+          Expanded(child: categoryBtn),
+          const SizedBox(width: 8),
+          Expanded(child: filterBtn),
+          const SizedBox(width: 8),
+          Expanded(child: sortBtn),
+        ],
+      );
+    });
   }
 
   Widget _pillButton({
@@ -626,51 +682,54 @@ class _CatalogPageState extends State<CatalogPage> {
     required bool active,
     required VoidCallback onTap,
   }) {
-    final fillColor = active
-        ? const Color(0xfffef3f2)
-        : (trailingIcon != null
-            ? const Color(0xfffef3f2)
-            : const Color(0xfffef3f2));
-    return Material(
-      key: key,
-      color: fillColor,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(99),
-        side: BorderSide(
-          color:
-              active ? brand.withValues(alpha: .40) : const Color(0xfffecaca),
-        ),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (icon != null) ...[
-                Icon(icon, size: 15.5, color: brand),
-                const SizedBox(width: 5),
-              ],
-              Flexible(
-                child: Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: active ? FontWeight.w700 : FontWeight.w600,
-                    color: brand,
-                  ),
+    final fillColor =
+        active ? KonniColors.brandSoft : KonniColors.surfaceMuted;
+    final fgColor = active ? KonniColors.brand : KonniColors.ink;
+    return Semantics(
+      button: true,
+      selected: active,
+      label: label,
+      child: Material(
+        key: key,
+        color: fillColor,
+        shape: const StadiumBorder(),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          customBorder: const StadiumBorder(),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 44),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+              child: ExcludeSemantics(
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (icon != null) ...[
+                      Icon(icon, size: 16, color: fgColor),
+                      const SizedBox(width: 5),
+                    ],
+                    Flexible(
+                      child: Text(
+                        label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: active ? FontWeight.w700 : FontWeight.w600,
+                          color: fgColor,
+                        ),
+                      ),
+                    ),
+                    if (trailingIcon != null) ...[
+                      const SizedBox(width: 2),
+                      Icon(trailingIcon, size: 18, color: fgColor),
+                    ],
+                  ],
                 ),
               ),
-              if (trailingIcon != null) ...[
-                const SizedBox(width: 3),
-                Icon(trailingIcon, size: 17, color: brand),
-              ],
-            ],
+            ),
           ),
         ),
       ),
@@ -680,75 +739,96 @@ class _CatalogPageState extends State<CatalogPage> {
   Widget _activeFilterChips(
     BuildContext context, {
     EdgeInsetsGeometry padding = const EdgeInsets.fromLTRB(16, 0, 16, 10),
-  }) =>
-      Padding(
-        padding: padding,
-        child: Align(
-          alignment: Alignment.centerLeft,
-          child: Wrap(
-            spacing: 6,
-            runSpacing: 6,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              if (query.inStock)
-                InputChip(
-                  backgroundColor: sakuraLight,
-                  side: const BorderSide(color: sakuraBorder),
-                  label: const Text('Còn hàng'),
-                  onDeleted: () => update(query.copyWith(inStock: false)),
-                ),
-              if (query.sale)
-                InputChip(
-                  backgroundColor: sakuraLight,
-                  side: const BorderSide(color: sakuraBorder),
-                  label: const Text('Đang giảm giá'),
-                  onDeleted: () => update(query.copyWith(sale: false)),
-                ),
-              if (query.brand.isNotEmpty)
-                InputChip(
-                  backgroundColor: sakuraLight,
-                  side: const BorderSide(color: sakuraBorder),
-                  label: Text('Thương hiệu: ${query.brand}'),
-                  onDeleted: () => update(query.copyWith(brand: '')),
-                ),
-              if (query.origin.isNotEmpty)
-                InputChip(
-                  backgroundColor: sakuraLight,
-                  side: const BorderSide(color: sakuraBorder),
-                  label: Text('Xuất xứ: ${query.origin}'),
-                  onDeleted: () => update(query.copyWith(origin: '')),
-                ),
-              if (query.minPrice != null || query.maxPrice != null)
-                ConstrainedBox(
-                  constraints: BoxConstraints(
-                    maxWidth: MediaQuery.sizeOf(context).width - 32,
-                  ),
-                  child: Tooltip(
-                    message: _priceLabel(query),
-                    child: InputChip(
-                      backgroundColor: sakuraLight,
-                      side: const BorderSide(color: sakuraBorder),
-                      label: Text(
-                        _priceLabel(query),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      onDeleted: () => update(query.copyWith(clearPrice: true)),
-                    ),
-                  ),
-                ),
-              TextButton(
-                onPressed: () => update(query.clearFilters()),
-                style: TextButton.styleFrom(
-                  foregroundColor: brand,
-                  padding: const EdgeInsets.symmetric(horizontal: 8),
-                ),
-                child: const Text('Xóa bộ lọc'),
-              ),
-            ],
+  }) {
+    InputChip buildPillChip({
+      required Widget label,
+      required VoidCallback onDeleted,
+    }) =>
+        InputChip(
+          backgroundColor: KonniColors.brandSoft,
+          side: BorderSide.none,
+          shape: const StadiumBorder(),
+          labelStyle: const TextStyle(
+            fontSize: 12.5,
+            fontWeight: FontWeight.w600,
+            color: KonniColors.brand,
           ),
+          deleteIconColor: KonniColors.brand,
+          visualDensity: VisualDensity.standard,
+          materialTapTargetSize: MaterialTapTargetSize.padded,
+          label: label,
+          onDeleted: onDeleted,
+        );
+
+    return Padding(
+      padding: padding,
+      child: Align(
+        alignment: Alignment.centerLeft,
+        child: Wrap(
+          spacing: 6,
+          runSpacing: 6,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            if (query.inStock)
+              buildPillChip(
+                label: const Text('Còn hàng'),
+                onDeleted: () => update(query.copyWith(inStock: false)),
+              ),
+            if (query.sale)
+              buildPillChip(
+                label: const Text('Đang giảm giá'),
+                onDeleted: () => update(query.copyWith(sale: false)),
+              ),
+            if (query.brand.isNotEmpty)
+              buildPillChip(
+                label: Text('Thương hiệu: ${query.brand}'),
+                onDeleted: () => update(query.copyWith(brand: '')),
+              ),
+            if (query.origin.isNotEmpty)
+              buildPillChip(
+                label: Text('Xuất xứ: ${query.origin}'),
+                onDeleted: () => update(query.copyWith(origin: '')),
+              ),
+            if (query.minPrice != null || query.maxPrice != null)
+              ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxWidth: MediaQuery.sizeOf(context).width - 32,
+                ),
+                child: Tooltip(
+                  message: _priceLabel(query),
+                  child: buildPillChip(
+                    label: Text(
+                      _priceLabel(query),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontFeatures: [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                    onDeleted: () => update(query.copyWith(clearPrice: true)),
+                  ),
+                ),
+              ),
+            TextButton(
+              onPressed: () => update(query.clearFilters()),
+              style: TextButton.styleFrom(
+                foregroundColor: KonniColors.brand,
+                minimumSize: const Size(44, 44),
+                visualDensity: VisualDensity.standard,
+                shape: const StadiumBorder(),
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                textStyle: const TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              child: const Text('Xóa bộ lọc'),
+            ),
+          ],
         ),
-      );
+      ),
+    );
+  }
 }
 
 String _priceLabel(CatalogQuery q) => q.minPrice == null
@@ -796,10 +876,13 @@ class _DesktopFilterSidebar extends StatelessWidget {
     final brands = _distinctValues(shop.products, (p) => p.brand);
     final origins = _distinctValues(shop.products, (p) => p.origin);
 
-    return PurchasePanel(
-      padding: const EdgeInsets.all(14),
-      elevationShadow: true,
-      child: Column(
+    return Material(
+      color: KonniColors.surfaceSubtle,
+      borderRadius: BorderRadius.circular(18),
+      clipBehavior: Clip.antiAlias,
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
@@ -809,8 +892,8 @@ class _DesktopFilterSidebar extends StatelessWidget {
                   'Bộ lọc',
                   style: TextStyle(
                       fontSize: 16,
-                      fontWeight: FontWeight.w800,
-                      color: inkDark),
+                      fontWeight: FontWeight.w700,
+                      color: KonniColors.ink),
                 ),
               ),
               if (query.filterCount > 0 || query.category.isNotEmpty)
@@ -818,15 +901,22 @@ class _DesktopFilterSidebar extends StatelessWidget {
                   onPressed: () => onUpdate(
                     const CatalogQuery().copyWith(sort: query.sort),
                   ),
-                  style: TextButton.styleFrom(foregroundColor: brand),
+                  style: TextButton.styleFrom(
+                    foregroundColor: KonniColors.brand,
+                    minimumSize: const Size(44, 44),
+                    shape: const StadiumBorder(),
+                  ),
                   child: const Text('Đặt lại'),
                 ),
             ],
           ),
-          const Divider(color: sakuraBorder),
+          Divider(color: KonniColors.border.withValues(alpha: 0.6)),
+          const SizedBox(height: 6),
           const Text('Danh mục',
               style: TextStyle(
-                  fontSize: 13.5, fontWeight: FontWeight.w700, color: inkDark)),
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w700,
+                  color: KonniColors.ink)),
           const SizedBox(height: 6),
           _sideCategory(
             label: 'Tất cả sản phẩm',
@@ -841,9 +931,8 @@ class _DesktopFilterSidebar extends StatelessWidget {
               selected: query.category == c['id'],
               onTap: () => onUpdate(query.copyWith(category: str(c['id']))),
             ),
-          const Divider(height: 20, color: sakuraBorder),
+          Divider(height: 20, color: KonniColors.border.withValues(alpha: 0.6)),
           SwitchListTile(
-            dense: true,
             contentPadding: EdgeInsets.zero,
             title: const Text('Chỉ hiện món còn hàng',
                 style: TextStyle(fontSize: 13.5)),
@@ -851,7 +940,6 @@ class _DesktopFilterSidebar extends StatelessWidget {
             onChanged: (v) => onUpdate(query.copyWith(inStock: v)),
           ),
           SwitchListTile(
-            dense: true,
             contentPadding: EdgeInsets.zero,
             title:
                 const Text('Đang giảm giá', style: TextStyle(fontSize: 13.5)),
@@ -859,22 +947,22 @@ class _DesktopFilterSidebar extends StatelessWidget {
             onChanged: (v) => onUpdate(query.copyWith(sale: v)),
           ),
           if (brands.isNotEmpty) ...[
-            const Divider(height: 20, color: sakuraBorder),
+            Divider(height: 20, color: KonniColors.border.withValues(alpha: 0.6)),
             const Text('Thương hiệu',
                 style: TextStyle(
                     fontSize: 13.5,
                     fontWeight: FontWeight.w700,
-                    color: inkDark)),
+                    color: KonniColors.ink)),
             const SizedBox(height: 8),
             Wrap(
               spacing: 6,
               runSpacing: 6,
               children: [
                 for (final b in brands)
-                  ChoiceChip(
-                    label: Text(b, style: const TextStyle(fontSize: 12)),
+                  _filterChoiceChip(
+                    label: b,
+                    fontSize: 12,
                     selected: query.brand.toLowerCase() == b.toLowerCase(),
-                    selectedColor: blush,
                     onSelected: (sel) =>
                         onUpdate(query.copyWith(brand: sel ? b : '')),
                   ),
@@ -882,32 +970,34 @@ class _DesktopFilterSidebar extends StatelessWidget {
             ),
           ],
           if (origins.isNotEmpty) ...[
-            const Divider(height: 20, color: sakuraBorder),
+            Divider(height: 20, color: KonniColors.border.withValues(alpha: 0.6)),
             const Text('Xuất xứ',
                 style: TextStyle(
                     fontSize: 13.5,
                     fontWeight: FontWeight.w700,
-                    color: inkDark)),
+                    color: KonniColors.ink)),
             const SizedBox(height: 8),
             Wrap(
               spacing: 6,
               runSpacing: 6,
               children: [
                 for (final o in origins)
-                  ChoiceChip(
-                    label: Text(o, style: const TextStyle(fontSize: 12)),
+                  _filterChoiceChip(
+                    label: o,
+                    fontSize: 12,
                     selected: query.origin.toLowerCase() == o.toLowerCase(),
-                    selectedColor: blush,
                     onSelected: (sel) =>
                         onUpdate(query.copyWith(origin: sel ? o : '')),
                   ),
               ],
             ),
           ],
-          const Divider(height: 20, color: sakuraBorder),
+          Divider(height: 20, color: KonniColors.border.withValues(alpha: 0.6)),
           const Text('Khoảng giá nhanh',
               style: TextStyle(
-                  fontSize: 13.5, fontWeight: FontWeight.w700, color: inkDark)),
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w700,
+                  color: KonniColors.ink)),
           const SizedBox(height: 8),
           Wrap(
             spacing: 6,
@@ -920,6 +1010,7 @@ class _DesktopFilterSidebar extends StatelessWidget {
           ),
         ],
       ),
+      ),
     );
   }
 
@@ -930,39 +1021,45 @@ class _DesktopFilterSidebar extends StatelessWidget {
     required VoidCallback onTap,
   }) =>
       Padding(
-        padding: const EdgeInsets.only(bottom: 2),
+        padding: const EdgeInsets.only(bottom: 3),
         child: Material(
-          color: selected ? blush : Colors.transparent,
-          borderRadius: BorderRadius.circular(10),
+          color: selected ? KonniColors.brandSoft : Colors.transparent,
+          borderRadius: BorderRadius.circular(12),
           child: InkWell(
-            borderRadius: BorderRadius.circular(10),
+            borderRadius: BorderRadius.circular(12),
             onTap: onTap,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight:
-                            selected ? FontWeight.w700 : FontWeight.w500,
-                        color: selected ? brand : inkDark,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 44),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight:
+                              selected ? FontWeight.w700 : FontWeight.w500,
+                          color: selected ? KonniColors.brand : KonniColors.ink,
+                        ),
                       ),
                     ),
-                  ),
-                  Text(
-                    '$count',
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: selected ? brand : inkMuted,
-                      fontWeight: FontWeight.w600,
+                    Text(
+                      '$count',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: selected
+                            ? KonniColors.brand
+                            : KonniColors.inkMuted,
+                        fontWeight: FontWeight.w600,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),
@@ -971,10 +1068,10 @@ class _DesktopFilterSidebar extends StatelessWidget {
 
   Widget _pricePreset(String label, int? minP, int? maxP) {
     final active = query.minPrice == minP && query.maxPrice == maxP;
-    return ChoiceChip(
-      label: Text(label, style: const TextStyle(fontSize: 12)),
+    return _filterChoiceChip(
+      label: label,
+      fontSize: 12,
       selected: active,
-      selectedColor: blush,
       onSelected: (sel) => onUpdate(
         sel
             ? query.copyWith(clearPrice: true).copyWith(
@@ -987,6 +1084,34 @@ class _DesktopFilterSidebar extends StatelessWidget {
   }
 }
 
+ChoiceChip _filterChoiceChip({
+  required String label,
+  required bool selected,
+  required ValueChanged<bool> onSelected,
+  double fontSize = 13,
+}) =>
+    ChoiceChip(
+      label: Text(
+        label,
+        style: TextStyle(
+          fontSize: fontSize,
+          fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+          color: selected ? KonniColors.brand : KonniColors.ink,
+          fontFeatures: const [FontFeature.tabularFigures()],
+        ),
+      ),
+      selected: selected,
+      showCheckmark: false,
+      backgroundColor: KonniColors.surfaceMuted,
+      selectedColor: KonniColors.brandSoft,
+      side: BorderSide.none,
+      shape: const StadiumBorder(),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      visualDensity: VisualDensity.standard,
+      materialTapTargetSize: MaterialTapTargetSize.padded,
+      onSelected: onSelected,
+    );
+
 class _Notice extends StatelessWidget {
   const _Notice(this.text, {this.action, this.onTap});
   final String text;
@@ -994,16 +1119,46 @@ class _Notice extends StatelessWidget {
   final VoidCallback? onTap;
   @override
   Widget build(BuildContext context) => Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: PurchasePanel(
-          color: purchaseTint,
-          padding: const EdgeInsets.all(12),
-          child:
-              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(text, style: const TextStyle(fontSize: 13, height: 1.5)),
-            if (action != null)
-              TextButton(onPressed: onTap, child: Text(action!)),
-          ])));
+        padding: const EdgeInsets.only(bottom: 12),
+        child: Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: KonniColors.surfaceSubtle,
+            borderRadius: BorderRadius.circular(16),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                text,
+                style: const TextStyle(
+                  fontSize: 13,
+                  height: 1.45,
+                  color: KonniColors.inkSecondary,
+                ),
+              ),
+              if (action != null) ...[
+                const SizedBox(height: 6),
+                TextButton(
+                  onPressed: onTap,
+                  style: TextButton.styleFrom(
+                    foregroundColor: KonniColors.brand,
+                    minimumSize: const Size(44, 44),
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    visualDensity: VisualDensity.standard,
+                    shape: const StadiumBorder(),
+                    textStyle: const TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  child: Text(action!),
+                ),
+              ],
+            ],
+          ),
+        ),
+      );
 }
 
 class _SheetTitle extends StatelessWidget {
@@ -1012,15 +1167,26 @@ class _SheetTitle extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Row(children: [
         Expanded(
-            child: Text(text,
-                style: const TextStyle(
-                    fontSize: 19,
-                    fontWeight: FontWeight.w800,
-                    color: inkDark))),
+          child: Text(
+            text,
+            style: const TextStyle(
+              fontSize: 19,
+              fontWeight: FontWeight.w700,
+              letterSpacing: -0.2,
+              color: KonniColors.ink,
+            ),
+          ),
+        ),
         IconButton(
-            tooltip: 'Đóng',
-            onPressed: () => Navigator.pop(context),
-            icon: const Icon(Icons.close)),
+          tooltip: 'Đóng',
+          constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+          style: IconButton.styleFrom(
+            backgroundColor: KonniColors.surfaceMuted,
+            foregroundColor: KonniColors.inkSecondary,
+          ),
+          onPressed: () => Navigator.pop(context),
+          icon: const Icon(Icons.close_rounded, size: 20),
+        ),
       ]);
 }
 
@@ -1054,93 +1220,119 @@ class _CategorySheet extends StatelessWidget {
           }
         }
 
-        Widget categoryTile(Json c, {bool child = false}) => Padding(
-              padding: EdgeInsets.only(left: child ? 20 : 0, bottom: 6),
-              child: Material(
-                color: c['id'] == selected ? blush : Colors.white,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(14),
-                  side: BorderSide(
-                    color: c['id'] == selected ? brand : sakuraBorder,
+        Widget categoryTile(Json c, {bool child = false}) {
+          final isSelected = c['id'] == selected;
+          return Padding(
+            padding: EdgeInsets.only(left: child ? 20 : 0, bottom: 8),
+            child: Material(
+              color: isSelected
+                  ? KonniColors.brandSoft
+                  : KonniColors.surfaceSubtle,
+              borderRadius: BorderRadius.circular(16),
+              clipBehavior: Clip.antiAlias,
+              child: ListTile(
+                minTileHeight: child ? 52 : 60,
+                visualDensity: VisualDensity.standard,
+                contentPadding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                leading: ClipRRect(
+                  borderRadius: BorderRadius.circular(12),
+                  child: SizedBox(
+                    width: child ? 40 : 46,
+                    height: child ? 40 : 46,
+                    child: ProductImage(src: str(c['image'])),
                   ),
                 ),
-                clipBehavior: Clip.antiAlias,
-                child: ListTile(
-                  contentPadding:
-                      const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                  leading: ClipRRect(
-                    borderRadius: BorderRadius.circular(10),
-                    child: SizedBox(
-                      width: child ? 40 : 48,
-                      height: child ? 40 : 48,
-                      child: ProductImage(src: str(c['image'])),
-                    ),
+                title: Text(
+                  str(c['name']),
+                  style: TextStyle(
+                    fontSize: child ? 14 : 15,
+                    fontWeight: isSelected ? FontWeight.w700 : FontWeight.w600,
+                    color: isSelected ? KonniColors.brand : KonniColors.ink,
                   ),
-                  title: Text(
-                    str(c['name']),
-                    style: TextStyle(
-                      fontSize: child ? 14 : 15,
-                      fontWeight: FontWeight.w700,
-                      color: c['id'] == selected ? brand : inkDark,
-                    ),
-                  ),
-                  subtitle: Text(
-                    '${counts[c['id']] ?? 0} sản phẩm',
-                    style: const TextStyle(fontSize: 12, color: inkMuted),
-                  ),
-                  trailing: c['id'] == selected
-                      ? const Icon(Icons.check_rounded, color: brand)
-                      : null,
-                  onTap: () => Navigator.pop(context, str(c['id'])),
                 ),
+                subtitle: Text(
+                  '${counts[c['id']] ?? 0} sản phẩm',
+                  style: const TextStyle(
+                    fontSize: 12,
+                    color: KonniColors.inkMuted,
+                    fontFeatures: [FontFeature.tabularFigures()],
+                  ),
+                ),
+                trailing: isSelected
+                    ? const Icon(
+                        Icons.check_rounded,
+                        color: KonniColors.brand,
+                        size: 20,
+                      )
+                    : null,
+                onTap: () => Navigator.pop(context, str(c['id'])),
               ),
-            );
+            ),
+          );
+        }
 
-        return SizedBox(
+        final allSelected = selected.isEmpty;
+        return SafeArea(
+            top: false,
+            child: SizedBox(
             height: MediaQuery.sizeOf(context).height * .78,
             child: Padding(
                 padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
                 child: Column(children: [
                   const _SheetTitle('Bạn muốn mua gì?'),
-                  const SizedBox(height: 6),
+                  const SizedBox(height: 10),
                   Expanded(
                       child: ListView(children: [
                     Material(
-                      color: selected.isEmpty ? blush : Colors.white,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14),
-                        side: BorderSide(
-                          color: selected.isEmpty ? brand : sakuraBorder,
-                        ),
-                      ),
+                      color: allSelected
+                          ? KonniColors.brandSoft
+                          : KonniColors.surfaceSubtle,
+                      borderRadius: BorderRadius.circular(16),
                       clipBehavior: Clip.antiAlias,
                       child: ListTile(
+                        minTileHeight: 60,
+                        visualDensity: VisualDensity.standard,
                         contentPadding: const EdgeInsets.symmetric(
-                            horizontal: 10, vertical: 4),
+                            horizontal: 12, vertical: 4),
                         leading: Container(
-                          width: 48,
-                          height: 48,
+                          width: 46,
+                          height: 46,
                           decoration: BoxDecoration(
-                            color: sakuraLight,
-                            borderRadius: BorderRadius.circular(10),
+                            color: allSelected
+                                ? Colors.white
+                                : KonniColors.surfaceMuted,
+                            borderRadius: BorderRadius.circular(12),
                           ),
-                          child:
-                              const Icon(Icons.grid_view_rounded, color: brand),
+                          child: const Icon(
+                            Icons.grid_view_rounded,
+                            color: KonniColors.brand,
+                          ),
                         ),
                         title: Text(
                           'Tất cả sản phẩm',
                           style: TextStyle(
                             fontSize: 15,
                             fontWeight: FontWeight.w700,
-                            color: selected.isEmpty ? brand : inkDark,
+                            color: allSelected
+                                ? KonniColors.brand
+                                : KonniColors.ink,
                           ),
                         ),
                         subtitle: Text(
                           '${shop.products.length} sản phẩm',
-                          style: const TextStyle(fontSize: 12, color: inkMuted),
+                          style: const TextStyle(
+                            fontSize: 12,
+                            color: KonniColors.inkMuted,
+                            fontFeatures: [FontFeature.tabularFigures()],
+                          ),
                         ),
-                        trailing: selected.isEmpty
-                            ? const Icon(Icons.check_rounded, color: brand)
+                        trailing: allSelected
+                            ? const Icon(
+                                Icons.check_rounded,
+                                color: KonniColors.brand,
+                                size: 20,
+                              )
                             : null,
                         onTap: () => Navigator.pop(context, ''),
                       ),
@@ -1153,7 +1345,7 @@ class _CategorySheet extends StatelessWidget {
                         categoryTile(sub, child: true),
                     ],
                   ])),
-                ])));
+                ]))));
       });
 }
 
@@ -1206,15 +1398,37 @@ class _FilterSheetState extends State<_FilterSheet> {
 
   Widget priceField(String label, TextEditingController controller) =>
       TextField(
-          controller: controller,
-          keyboardType: TextInputType.number,
-          inputFormatters: [
-            FilteringTextInputFormatter.digitsOnly,
-            LengthLimitingTextInputFormatter(12)
-          ],
-          onChanged: (_) => setState(() {}),
-          decoration: InputDecoration(
-              labelText: label, suffixText: '₫', hintText: 'Không giới hạn'));
+        controller: controller,
+        keyboardType: TextInputType.number,
+        inputFormatters: [
+          FilteringTextInputFormatter.digitsOnly,
+          LengthLimitingTextInputFormatter(12)
+        ],
+        style: const TextStyle(
+          fontSize: 14,
+          fontFeatures: [FontFeature.tabularFigures()],
+        ),
+        onChanged: (_) => setState(() {}),
+        decoration: InputDecoration(
+          labelText: label,
+          suffixText: '₫',
+          hintText: 'Không giới hạn',
+          filled: true,
+          fillColor: KonniColors.surfaceMuted,
+          border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(14),
+            borderSide: BorderSide.none,
+          ),
+          enabledBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(14),
+            borderSide: BorderSide.none,
+          ),
+          focusedBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(14),
+            borderSide: const BorderSide(color: KonniColors.ink, width: 1.2),
+          ),
+        ),
+      );
 
   void _applyPricePreset(int? minP, int? maxP) => setState(() {
         minimum.text = minP?.toString() ?? '';
@@ -1229,13 +1443,21 @@ class _FilterSheetState extends State<_FilterSheet> {
         final origins = _distinctValues(widget.shop.products, (p) => p.origin);
         final currentMin = int.tryParse(minimum.text);
         final currentMax = int.tryParse(maximum.text);
+        final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
+        final safeBottom = MediaQuery.paddingOf(context).bottom;
+        final availableH = MediaQuery.sizeOf(context).height -
+            bottomInset -
+            MediaQuery.paddingOf(context).top -
+            56;
+        final sheetH = (MediaQuery.sizeOf(context).height * .82 - bottomInset)
+            .clamp(160.0, availableH.clamp(160.0, 900.0));
         return Padding(
-            padding: EdgeInsets.only(
-                bottom: MediaQuery.viewInsetsOf(context).bottom),
-            child: SizedBox(
-                height: (MediaQuery.sizeOf(context).height * .82 -
-                        MediaQuery.viewInsetsOf(context).bottom)
-                    .clamp(220, 900),
+            padding: EdgeInsets.only(bottom: bottomInset),
+            child: SafeArea(
+              top: false,
+              bottom: bottomInset == 0 && safeBottom > 0,
+              child: SizedBox(
+                height: sheetH,
                 child: Padding(
                     padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
                     child: Column(children: [
@@ -1245,40 +1467,67 @@ class _FilterSheetState extends State<_FilterSheet> {
                               child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                            const SizedBox(height: 8),
+                            const SizedBox(height: 10),
                             const Text('Chọn sản phẩm phù hợp',
                                 style: TextStyle(
-                                    fontSize: 15.5,
+                                    fontSize: 15,
                                     fontWeight: FontWeight.w700,
-                                    color: inkDark)),
-                            SwitchListTile(
-                                contentPadding: EdgeInsets.zero,
-                                title: const Text('Chỉ hiện món còn hàng'),
-                                value: inStock,
-                                onChanged: (v) => setState(() => inStock = v)),
-                            SwitchListTile(
-                                contentPadding: EdgeInsets.zero,
-                                title: const Text('Đang giảm giá'),
-                                value: sale,
-                                onChanged: (v) => setState(() => sale = v)),
+                                    color: KonniColors.ink)),
+                            const SizedBox(height: 8),
+                            Material(
+                              color: KonniColors.surfaceSubtle,
+                              borderRadius: BorderRadius.circular(16),
+                              clipBehavior: Clip.antiAlias,
+                              child: Column(
+                                children: [
+                                  SwitchListTile(
+                                    contentPadding: const EdgeInsets.symmetric(
+                                        horizontal: 14, vertical: 2),
+                                    title: const Text('Chỉ hiện món còn hàng',
+                                        style: TextStyle(
+                                            fontSize: 14,
+                                            fontWeight: FontWeight.w500)),
+                                    value: inStock,
+                                    onChanged: (v) =>
+                                        setState(() => inStock = v),
+                                  ),
+                                  Divider(
+                                    height: 1,
+                                    indent: 14,
+                                    endIndent: 14,
+                                    color: KonniColors.border
+                                        .withValues(alpha: 0.6),
+                                  ),
+                                  SwitchListTile(
+                                    contentPadding: const EdgeInsets.symmetric(
+                                        horizontal: 14, vertical: 2),
+                                    title: const Text('Đang giảm giá',
+                                        style: TextStyle(
+                                            fontSize: 14,
+                                            fontWeight: FontWeight.w500)),
+                                    value: sale,
+                                    onChanged: (v) => setState(() => sale = v),
+                                  ),
+                                ],
+                              ),
+                            ),
                             if (brands.isNotEmpty) ...[
-                              const Divider(height: 24, color: sakuraBorder),
+                              const SizedBox(height: 20),
                               const Text('Thương hiệu',
                                   style: TextStyle(
-                                      fontSize: 15.5,
+                                      fontSize: 15,
                                       fontWeight: FontWeight.w700,
-                                      color: inkDark)),
-                              const SizedBox(height: 8),
+                                      color: KonniColors.ink)),
+                              const SizedBox(height: 10),
                               Wrap(
                                 spacing: 8,
                                 runSpacing: 8,
                                 children: [
                                   for (final b in brands)
-                                    ChoiceChip(
-                                      label: Text(b),
+                                    _filterChoiceChip(
+                                      label: b,
                                       selected: brandFilter.toLowerCase() ==
                                           b.toLowerCase(),
-                                      selectedColor: blush,
                                       onSelected: (sel) => setState(
                                           () => brandFilter = sel ? b : ''),
                                     ),
@@ -1286,63 +1535,59 @@ class _FilterSheetState extends State<_FilterSheet> {
                               ),
                             ],
                             if (origins.isNotEmpty) ...[
-                              const Divider(height: 24, color: sakuraBorder),
+                              const SizedBox(height: 20),
                               const Text('Xuất xứ',
                                   style: TextStyle(
-                                      fontSize: 15.5,
+                                      fontSize: 15,
                                       fontWeight: FontWeight.w700,
-                                      color: inkDark)),
-                              const SizedBox(height: 8),
+                                      color: KonniColors.ink)),
+                              const SizedBox(height: 10),
                               Wrap(
                                 spacing: 8,
                                 runSpacing: 8,
                                 children: [
                                   for (final o in origins)
-                                    ChoiceChip(
-                                      label: Text(o),
+                                    _filterChoiceChip(
+                                      label: o,
                                       selected: originFilter.toLowerCase() ==
                                           o.toLowerCase(),
-                                      selectedColor: blush,
                                       onSelected: (sel) => setState(
                                           () => originFilter = sel ? o : ''),
                                     ),
                                 ],
                               ),
                             ],
-                            const Divider(height: 26, color: sakuraBorder),
+                            const SizedBox(height: 20),
                             const Text('Khoảng giá',
                                 style: TextStyle(
-                                    fontSize: 15.5,
+                                    fontSize: 15,
                                     fontWeight: FontWeight.w700,
-                                    color: inkDark)),
+                                    color: KonniColors.ink)),
                             const SizedBox(height: 10),
                             Wrap(
                               spacing: 8,
                               runSpacing: 8,
                               children: [
-                                ChoiceChip(
-                                  label: const Text('Dưới 100k'),
+                                _filterChoiceChip(
+                                  label: 'Dưới 100k',
                                   selected: currentMin == null &&
                                       currentMax == 100000,
-                                  selectedColor: blush,
                                   onSelected: (sel) => sel
                                       ? _applyPricePreset(null, 100000)
                                       : _applyPricePreset(null, null),
                                 ),
-                                ChoiceChip(
-                                  label: const Text('100k – 300k'),
+                                _filterChoiceChip(
+                                  label: '100k – 300k',
                                   selected: currentMin == 100000 &&
                                       currentMax == 300000,
-                                  selectedColor: blush,
                                   onSelected: (sel) => sel
                                       ? _applyPricePreset(100000, 300000)
                                       : _applyPricePreset(null, null),
                                 ),
-                                ChoiceChip(
-                                  label: const Text('Trên 300k'),
+                                _filterChoiceChip(
+                                  label: 'Trên 300k',
                                   selected: currentMin == 300000 &&
                                       currentMax == null,
-                                  selectedColor: blush,
                                   onSelected: (sel) => sel
                                       ? _applyPricePreset(300000, null)
                                       : _applyPricePreset(null, null),
@@ -1355,7 +1600,7 @@ class _FilterSheetState extends State<_FilterSheet> {
                                   21) {
                                 return Column(children: [
                                   priceField('Giá từ', minimum),
-                                  const SizedBox(height: 14),
+                                  const SizedBox(height: 12),
                                   priceField('Giá đến', maximum)
                                 ]);
                               }
@@ -1367,32 +1612,62 @@ class _FilterSheetState extends State<_FilterSheet> {
                             }),
                             if (error != null)
                               Padding(
-                                  padding: const EdgeInsets.only(top: 12),
-                                  child: Text(error!,
-                                      style: const TextStyle(color: brand))),
+                                padding: const EdgeInsets.only(top: 12),
+                                child: Text(
+                                  error!,
+                                  style: const TextStyle(
+                                    color: KonniColors.danger,
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w500,
+                                  ),
+                                ),
+                              ),
                             const SizedBox(height: 10),
                             TextButton(
-                                onPressed: () => setState(() {
-                                      sale = false;
-                                      inStock = false;
-                                      brandFilter = '';
-                                      originFilter = '';
-                                      minimum.clear();
-                                      maximum.clear();
-                                    }),
-                                child: const Text('Đặt lại bộ lọc')),
+                              onPressed: () => setState(() {
+                                sale = false;
+                                inStock = false;
+                                brandFilter = '';
+                                originFilter = '';
+                                minimum.clear();
+                                maximum.clear();
+                              }),
+                              style: TextButton.styleFrom(
+                                foregroundColor: KonniColors.inkSecondary,
+                                minimumSize: const Size(44, 44),
+                                shape: const StadiumBorder(),
+                                visualDensity: VisualDensity.standard,
+                              ),
+                              child: const Text('Đặt lại bộ lọc'),
+                            ),
                             const SizedBox(height: 12),
                           ]))),
+                      const SizedBox(height: 8),
                       SizedBox(
-                          width: double.infinity,
-                          child: FilledButton(
-                              key: const Key('apply-catalog-filters'),
-                              onPressed: error == null
-                                  ? () => Navigator.pop(context, draft)
-                                  : null,
-                              child: Text(error == null
-                                  ? 'Xem ${draft.apply(widget.shop.products).length} sản phẩm'
-                                  : 'Kiểm tra lại khoảng giá'))),
-                    ]))));
+                        width: double.infinity,
+                        child: FilledButton(
+                          key: const Key('apply-catalog-filters'),
+                          onPressed: error == null
+                              ? () => Navigator.pop(context, draft)
+                              : null,
+                          style: FilledButton.styleFrom(
+                            elevation: 0,
+                            backgroundColor: KonniColors.brand,
+                            foregroundColor: Colors.white,
+                            minimumSize: const Size(double.infinity, 48),
+                            visualDensity: VisualDensity.standard,
+                            shape: const StadiumBorder(),
+                            textStyle: const TextStyle(
+                              fontSize: 14.5,
+                              fontWeight: FontWeight.w700,
+                              fontFeatures: [FontFeature.tabularFigures()],
+                            ),
+                          ),
+                          child: Text(error == null
+                              ? 'Xem ${draft.apply(widget.shop.products).length} sản phẩm'
+                              : 'Kiểm tra lại khoảng giá'),
+                        ),
+                      ),
+                    ])))));
       });
 }

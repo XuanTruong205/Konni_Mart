@@ -3386,265 +3386,374 @@ class _LoyaltyPageState extends State<LoyaltyPage> {
             : 1.0;
 
         return Scaffold(
-          backgroundColor: Colors.white,
+          backgroundColor: KonniColors.canvas,
           appBar: AppBar(
-            title: const Text('Điểm thành viên',
-                style: TextStyle(fontSize: 16.5, fontWeight: FontWeight.w700)),
-            backgroundColor: Colors.white,
-            surfaceTintColor: Colors.transparent,
-            bottom: const PreferredSize(
-              preferredSize: Size.fromHeight(1),
-              child: Divider(height: 1, color: _hairline),
+            title: const Text(
+              'Điểm thành viên',
+              style: TextStyle(
+                fontSize: 17.5,
+                fontWeight: FontWeight.w700,
+                letterSpacing: -0.2,
+                color: KonniColors.ink,
+              ),
             ),
+            backgroundColor: KonniColors.canvas,
+            surfaceTintColor: Colors.transparent,
+            elevation: 0,
+            scrolledUnderElevation: 0,
+            foregroundColor: KonniColors.ink,
           ),
           body: !signedIn
-              ? _guestLoyaltyView(context, pointVal, policy)
+              ? Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 600),
+                    child: _guestLoyaltyView(context, pointVal, policy),
+                  ),
+                )
               : DuoConfettiBurst(
                   trigger: _redeemBurstSeq,
                   child: RefreshIndicator(
-                    color: brand,
+                    color: KonniColors.brand,
                     onRefresh: () => shop.refreshMember(),
-                    child: ListView(
-                    padding: const EdgeInsets.fromLTRB(16, 14, 16, 28),
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.all(18),
-                        decoration: BoxDecoration(
-                          gradient: const LinearGradient(
-                            colors: [KonniColors.brand, KonniColors.brandPressed],
-                            begin: Alignment.topLeft,
-                            end: Alignment.bottomRight,
-                          ),
-                          borderRadius: BorderRadius.circular(20),
-                          boxShadow: const [
-                            BoxShadow(
-                              color: Color(0x29d92d20),
-                              blurRadius: 16,
-                              offset: Offset(0, 6),
-                            ),
-                          ],
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
+                    child: Center(
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 600),
+                        child: ListView(
+                          physics: const AlwaysScrollableScrollPhysics(),
+                          padding: const EdgeInsets.fromLTRB(16, 10, 16, 28),
                           children: [
-                            SizedBox(
-                              width: double.infinity,
-                              child: Wrap(
-                                alignment: WrapAlignment.spaceBetween,
-                                runAlignment: WrapAlignment.center,
-                                crossAxisAlignment: WrapCrossAlignment.center,
-                                spacing: 8,
-                                runSpacing: 6,
+                            Container(
+                              padding: const EdgeInsets.all(20),
+                              decoration: BoxDecoration(
+                                gradient: const LinearGradient(
+                                  colors: [
+                                    KonniColors.brandHero,
+                                    KonniColors.brand,
+                                  ],
+                                  begin: Alignment.topLeft,
+                                  end: Alignment.bottomRight,
+                                ),
+                                borderRadius:
+                                    BorderRadius.circular(KonniRadius.banner),
+                                boxShadow: const [
+                                  BoxShadow(
+                                    color: Color(0x248b0d22),
+                                    blurRadius: 18,
+                                    offset: Offset(0, 6),
+                                  ),
+                                ],
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(
-                                        horizontal: 10, vertical: 5),
-                                    decoration: BoxDecoration(
-                                      color: const Color(0x2bffffff),
-                                      borderRadius: BorderRadius.circular(999),
-                                    ),
-                                    child: Row(
-                                      mainAxisSize: MainAxisSize.min,
+                                  SizedBox(
+                                    width: double.infinity,
+                                    child: Wrap(
+                                      alignment: WrapAlignment.spaceBetween,
+                                      runAlignment: WrapAlignment.center,
+                                      crossAxisAlignment:
+                                          WrapCrossAlignment.center,
+                                      spacing: 8,
+                                      runSpacing: 6,
                                       children: [
-                                        const Icon(
-                                          Icons.workspace_premium_outlined,
-                                          size: 15,
-                                          color: Colors.white,
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 10,
+                                            vertical: 5,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: const Color(0x2bffffff),
+                                            borderRadius:
+                                                BorderRadius.circular(999),
+                                          ),
+                                          child: Row(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              const Icon(
+                                                Icons
+                                                    .workspace_premium_outlined,
+                                                size: 15,
+                                                color: Colors.white,
+                                              ),
+                                              const SizedBox(width: 5),
+                                              Flexible(
+                                                child: Text(
+                                                  tierName.toUpperCase(),
+                                                  maxLines: 1,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  style: const TextStyle(
+                                                    fontSize: 11,
+                                                    fontWeight: FontWeight.w700,
+                                                    letterSpacing: 0.6,
+                                                    color: Colors.white,
+                                                  ),
+                                                ),
+                                              ),
+                                            ],
+                                          ),
                                         ),
-                                        const SizedBox(width: 5),
-                                        Text(
-                                          tierName.toUpperCase(),
-                                          style: const TextStyle(
-                                            fontSize: 11,
-                                            fontWeight: FontWeight.w800,
-                                            letterSpacing: 0.6,
-                                            color: Colors.white,
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 10,
+                                            vertical: 5,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: const Color(0x2bffffff),
+                                            borderRadius:
+                                                BorderRadius.circular(999),
+                                          ),
+                                          child: Text(
+                                            'Hệ số ×${bonusRate.toStringAsFixed(1)}',
+                                            style: const TextStyle(
+                                              fontSize: 11.5,
+                                              fontWeight: FontWeight.w700,
+                                              color: Colors.white,
+                                              fontFeatures: [
+                                                FontFeature.tabularFigures(),
+                                              ],
+                                            ),
                                           ),
                                         ),
                                       ],
                                     ),
                                   ),
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(
-                                        horizontal: 10, vertical: 5),
-                                    decoration: BoxDecoration(
-                                      color: const Color(0x2bffffff),
-                                      borderRadius: BorderRadius.circular(999),
+                                  const SizedBox(height: 16),
+                                  Text(
+                                    '$points điểm',
+                                    style: const TextStyle(
+                                      fontSize: 32,
+                                      fontWeight: FontWeight.w700,
+                                      letterSpacing: -0.5,
+                                      color: Colors.white,
+                                      fontFeatures: [
+                                        FontFeature.tabularFigures(),
+                                      ],
                                     ),
-                                    child: Text(
-                                      'Hệ số ×${bonusRate.toStringAsFixed(1)}',
-                                      style: const TextStyle(
-                                        fontSize: 11.5,
-                                        fontWeight: FontWeight.w700,
-                                        color: Colors.white,
-                                      ),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    'Tương đương ${vnd(points * pointVal)} khi đổi tại bước thanh toán',
+                                    style: TextStyle(
+                                      fontSize: 12.5,
+                                      height: 1.4,
+                                      color:
+                                          Colors.white.withValues(alpha: 0.90),
+                                      fontFeatures: const [
+                                        FontFeature.tabularFigures(),
+                                      ],
+                                    ),
+                                  ),
+                                  const SizedBox(height: 16),
+                                  DuoXpProgressBar(
+                                    value: progress,
+                                    height: 8,
+                                    fillColor: Colors.white,
+                                    trackColor: Colors.white24,
+                                  ),
+                                  const SizedBox(height: 8),
+                                  Text(
+                                    nextTier != null
+                                        ? 'Đã chi tiêu ${vnd(lifetimeSpent)} · Còn ${vnd((nextMinSpend - lifetimeSpent).clamp(0, nextMinSpend))} để đạt ${str(nextTier['name'])}'
+                                        : 'Bạn đang ở hạng cao nhất (${vnd(lifetimeSpent)})',
+                                    style: const TextStyle(
+                                      fontSize: 12,
+                                      height: 1.4,
+                                      fontWeight: FontWeight.w500,
+                                      color: Colors.white,
+                                      fontFeatures: [
+                                        FontFeature.tabularFigures(),
+                                      ],
                                     ),
                                   ),
                                 ],
                               ),
                             ),
-                            const SizedBox(height: 14),
-                            Text(
-                              '$points điểm',
-                              style: const TextStyle(
-                                fontSize: 32,
-                                fontWeight: FontWeight.w800,
-                                letterSpacing: -0.5,
-                                color: Colors.white,
-                              ),
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                              'Tương đương ${vnd(points * pointVal)} khi đổi tại bước thanh toán',
-                              style: const TextStyle(
-                                fontSize: 12.5,
-                                color: Colors.white70,
+                            const SizedBox(height: 12),
+                            Semantics(
+                              button: true,
+                              child: Material(
+                                color: KonniColors.surfaceMuted,
+                                shape: const StadiumBorder(),
+                                clipBehavior: Clip.antiAlias,
+                                child: InkWell(
+                                  customBorder: const StadiumBorder(),
+                                  onTap: () => Navigator.of(context)
+                                      .popUntil((route) => route.isFirst),
+                                  child: ConstrainedBox(
+                                    constraints:
+                                        const BoxConstraints(minHeight: 48),
+                                    child: const Padding(
+                                      padding: EdgeInsets.symmetric(
+                                        horizontal: 18,
+                                        vertical: 12,
+                                      ),
+                                      child: Row(
+                                        mainAxisAlignment:
+                                            MainAxisAlignment.center,
+                                        children: [
+                                          Icon(
+                                            Icons.shopping_bag_outlined,
+                                            size: 18,
+                                            color: KonniColors.brand,
+                                          ),
+                                          SizedBox(width: 8),
+                                          Flexible(
+                                            child: Text(
+                                              'Mua sắm & dùng điểm ngay',
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: TextStyle(
+                                                fontSize: 13.5,
+                                                fontWeight: FontWeight.w700,
+                                                color: KonniColors.brand,
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                ),
                               ),
                             ),
                             const SizedBox(height: 16),
-                            DuoXpProgressBar(
-                              value: progress,
-                              height: 8,
-                              fillColor: Colors.white,
-                              trackColor: Colors.white24,
-                            ),
-                            const SizedBox(height: 8),
-                            Text(
-                              nextTier != null
-                                  ? 'Đã chi tiêu ${vnd(lifetimeSpent)} · Còn ${vnd((nextMinSpend - lifetimeSpent).clamp(0, nextMinSpend))} để đạt ${str(nextTier['name'])}'
-                                  : 'Bạn đang ở hạng cao nhất (${vnd(lifetimeSpent)})',
-                              style: const TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w500,
-                                color: Colors.white,
+                            if (rewardCatalog.isNotEmpty) ...[
+                              _rewardVouchersSection(
+                                context,
+                                points,
+                                rewardCatalog,
                               ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      Material(
-                        color: Colors.transparent,
-                        child: InkWell(
-                          onTap: () => Navigator.of(context)
-                              .popUntil((route) => route.isFirst),
-                          borderRadius: BorderRadius.circular(999),
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 16, vertical: 12),
-                            decoration: BoxDecoration(
-                              color: const Color(0xfff4f5f7),
-                              borderRadius: BorderRadius.circular(999),
-                              border: Border.all(color: sakuraBorder),
-                            ),
-                            child: const Row(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                Icon(
-                                  Icons.shopping_bag_outlined,
-                                  size: 18,
-                                  color: brand,
-                                ),
-                                SizedBox(width: 8),
-                                Flexible(
-                                  child: Text(
-                                    'Mua sắm & dùng điểm ngay',
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      fontSize: 13.5,
-                                      fontWeight: FontWeight.w700,
-                                      color: brand,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 14),
-                      if (rewardCatalog.isNotEmpty) ...[
-                        _rewardVouchersSection(context, points, rewardCatalog),
-                        const SizedBox(height: 14),
-                      ],
-                      if (redeemedVouchers.isNotEmpty) ...[
-                        _myRedeemedVouchersSection(context, redeemedVouchers),
-                        const SizedBox(height: 14),
-                      ],
-                      Container(
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.circular(16),
-                          border: Border.all(color: const Color(0xffe5e7eb)),
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Padding(
-                              padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
-                              child: Row(
-                                mainAxisAlignment:
-                                    MainAxisAlignment.spaceBetween,
+                              const SizedBox(height: 16),
+                            ],
+                            if (redeemedVouchers.isNotEmpty) ...[
+                              _myRedeemedVouchersSection(
+                                context,
+                                redeemedVouchers,
+                              ),
+                              const SizedBox(height: 16),
+                            ],
+                            Container(
+                              decoration: BoxDecoration(
+                                color: KonniColors.surfaceSubtle,
+                                borderRadius: BorderRadius.circular(18),
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  const Expanded(
-                                    child: Text(
-                                      'Lịch sử điểm',
-                                      style: TextStyle(
-                                        fontSize: 14,
-                                        fontWeight: FontWeight.w800,
-                                        color: _charcoal,
-                                      ),
+                                  Padding(
+                                    padding: const EdgeInsets.fromLTRB(
+                                      16,
+                                      16,
+                                      16,
+                                      10,
+                                    ),
+                                    child: SizedBox(
+                                      width: double.infinity,
+                                      child: Wrap(
+                                      spacing: 8,
+                                      runSpacing: 6,
+                                      alignment: WrapAlignment.spaceBetween,
+                                      crossAxisAlignment:
+                                          WrapCrossAlignment.center,
+                                      children: [
+                                        const Text(
+                                          'Lịch sử điểm',
+                                          style: TextStyle(
+                                            fontSize: 15,
+                                            fontWeight: FontWeight.w700,
+                                            color: KonniColors.ink,
+                                          ),
+                                        ),
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 10,
+                                            vertical: 4,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: KonniColors.surfaceMuted,
+                                            borderRadius:
+                                                BorderRadius.circular(999),
+                                          ),
+                                          child: Text(
+                                            '${ledger.length} giao dịch',
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: const TextStyle(
+                                              fontSize: 11.5,
+                                              fontWeight: FontWeight.w600,
+                                              color: KonniColors.inkSecondary,
+                                              fontFeatures: [
+                                                FontFeature.tabularFigures(),
+                                              ],
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
                                     ),
                                   ),
-                                  const SizedBox(width: 8),
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(
-                                        horizontal: 8, vertical: 3),
-                                    decoration: BoxDecoration(
-                                      color: const Color(0xfff4f5f7),
-                                      borderRadius: BorderRadius.circular(999),
-                                    ),
-                                    child: Text(
-                                      '${ledger.length} giao dịch',
-                                      style: const TextStyle(
-                                        fontSize: 11,
-                                        fontWeight: FontWeight.w600,
-                                        color: _subText,
+                                  if (ledger.isEmpty)
+                                    Padding(
+                                      padding: const EdgeInsets.fromLTRB(
+                                        16,
+                                        6,
+                                        16,
+                                        20,
                                       ),
-                                    ),
-                                  ),
+                                      child: Row(
+                                        children: [
+                                          Container(
+                                            width: 40,
+                                            height: 40,
+                                            decoration: const BoxDecoration(
+                                              color: KonniColors.surfaceMuted,
+                                              shape: BoxShape.circle,
+                                            ),
+                                            child: const Icon(
+                                              Icons.history_rounded,
+                                              size: 20,
+                                              color: KonniColors.inkMuted,
+                                            ),
+                                          ),
+                                          const SizedBox(width: 12),
+                                          const Expanded(
+                                            child: Text(
+                                              'Chưa có giao dịch điểm nào. Đặt hàng hoặc điểm danh để tích điểm ngay nhé.',
+                                              style: TextStyle(
+                                                fontSize: 13,
+                                                height: 1.4,
+                                                color: KonniColors.inkMuted,
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    )
+                                  else
+                                    for (var i = 0; i < ledger.length; i++) ...[
+                                      if (i > 0)
+                                        Divider(
+                                          height: 1,
+                                          indent: 66,
+                                          endIndent: 16,
+                                          color: KonniColors.border
+                                              .withValues(alpha: 0.55),
+                                        ),
+                                      _ledgerRow(ledger[i]),
+                                    ],
                                 ],
                               ),
                             ),
-                            if (ledger.isEmpty)
-                              const Padding(
-                                padding: EdgeInsets.fromLTRB(16, 6, 16, 18),
-                                child: Text(
-                                  'Chưa có giao dịch điểm nào.',
-                                  style:
-                                      TextStyle(fontSize: 13, color: _subText),
-                                ),
-                              )
-                            else
-                              for (var i = 0; i < ledger.length; i++) ...[
-                                if (i > 0)
-                                  const Divider(
-                                      height: 1,
-                                      indent: 16,
-                                      endIndent: 16,
-                                      color: _hairline),
-                                _ledgerRow(ledger[i]),
-                              ],
+                            const SizedBox(height: 16),
+                            _tiersSection(currentTierName: tierName),
+                            const SizedBox(height: 16),
+                            _pointsGuideCard(pointVal, policy),
                           ],
                         ),
                       ),
-                      const SizedBox(height: 14),
-                      _tiersSection(currentTierName: tierName),
-                      const SizedBox(height: 14),
-                      _pointsGuideCard(pointVal, policy),
-                    ],
+                    ),
                   ),
-                ),
                 ),
         );
       },
@@ -3653,62 +3762,89 @@ class _LoyaltyPageState extends State<LoyaltyPage> {
 
   Widget _guestLoyaltyView(BuildContext context, int pointVal, Json policy) {
     return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 14, 16, 28),
+      padding: const EdgeInsets.fromLTRB(16, 10, 16, 28),
       children: [
         Container(
-          padding: const EdgeInsets.all(18),
+          padding: const EdgeInsets.all(20),
           decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: const Color(0xffe5e7eb)),
+            color: KonniColors.surfaceSubtle,
+            borderRadius: BorderRadius.circular(KonniRadius.banner),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(
-                'KONNI MEMBER',
-                style: TextStyle(
-                  fontSize: 11.5,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: 0.8,
-                  color: brand,
-                ),
+              Row(
+                children: [
+                  Container(
+                    width: 44,
+                    height: 44,
+                    decoration: const BoxDecoration(
+                      color: KonniColors.brandSoft,
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Icon(
+                      Icons.workspace_premium_outlined,
+                      size: 22,
+                      color: KonniColors.brand,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  const Expanded(
+                    child: Text(
+                      'KONNI MEMBER',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 0.8,
+                        color: KonniColors.brand,
+                      ),
+                    ),
+                  ),
+                ],
               ),
-              const SizedBox(height: 6),
+              const SizedBox(height: 14),
               const Text(
                 'Tặng +50 điểm khi đăng nhập lần đầu',
                 style: TextStyle(
-                  fontSize: 18,
+                  fontSize: 19,
+                  height: 1.3,
                   fontWeight: FontWeight.w700,
-                  color: _charcoal,
+                  color: KonniColors.ink,
                 ),
               ),
-              const SizedBox(height: 4),
+              const SizedBox(height: 6),
               Text(
                 'Quy đổi 1 điểm = ${vnd(pointVal)}, trừ trực tiếp vào đơn hàng tiếp theo.',
-                style:
-                    const TextStyle(fontSize: 13, height: 1.4, color: _subText),
+                style: const TextStyle(
+                  fontSize: 13.5,
+                  height: 1.45,
+                  color: KonniColors.inkSecondary,
+                  fontFeatures: [FontFeature.tabularFigures()],
+                ),
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 18),
               FilledButton(
                 onPressed: () => showPhoneAuthSheet(context, shop),
                 style: FilledButton.styleFrom(
                   elevation: 0,
-                  backgroundColor: brand,
+                  backgroundColor: KonniColors.brand,
                   foregroundColor: Colors.white,
-                  minimumSize: const Size(double.infinity, 46),
-                  shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12)),
+                  minimumSize: const Size(double.infinity, 48),
+                  visualDensity: VisualDensity.standard,
+                  shape: const StadiumBorder(),
+                  textStyle: const TextStyle(
+                    fontSize: 14.5,
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
-                child: const Text('Đăng nhập bằng SĐT',
-                    style: TextStyle(fontWeight: FontWeight.w600)),
+                child: const Text('Đăng nhập bằng SĐT'),
               ),
             ],
           ),
         ),
-        const SizedBox(height: 14),
+        const SizedBox(height: 16),
         _tiersSection(),
-        const SizedBox(height: 14),
+        const SizedBox(height: 16),
         _pointsGuideCard(pointVal, policy),
       ],
     );
@@ -3722,7 +3858,7 @@ class _LoyaltyPageState extends State<LoyaltyPage> {
         'Tích điểm mọi đơn · Ưu đãi thành viên',
         '×1.0',
         KonniColors.brand,
-        Color(0xfffef3f2),
+        Color(0xfffff1f2),
       ),
       (
         'Hạng Bạc',
@@ -3753,9 +3889,8 @@ class _LoyaltyPageState extends State<LoyaltyPage> {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: const Color(0xffe5e7eb)),
+        color: KonniColors.surfaceSubtle,
+        borderRadius: BorderRadius.circular(18),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -3763,9 +3898,9 @@ class _LoyaltyPageState extends State<LoyaltyPage> {
           const Text(
             'Hạng thành viên & quyền lợi',
             style: TextStyle(
-              fontSize: 14,
-              fontWeight: FontWeight.w800,
-              color: _charcoal,
+              fontSize: 15,
+              fontWeight: FontWeight.w700,
+              color: KonniColors.ink,
             ),
           ),
           const SizedBox(height: 12),
@@ -3777,22 +3912,24 @@ class _LoyaltyPageState extends State<LoyaltyPage> {
                   tier.$1.toLowerCase() == normalizedCurrent;
               return Container(
                 padding:
-                    const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
                 decoration: BoxDecoration(
-                  color: isCurrent ? const Color(0xfff4f5f7) : Colors.white,
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(
-                    color: isCurrent ? brand : const Color(0xffe5e7eb),
-                    width: isCurrent ? 1.3 : 1,
-                  ),
+                  color: isCurrent ? KonniColors.brandSoft : Colors.white,
+                  borderRadius: BorderRadius.circular(14),
+                  border: isCurrent
+                      ? Border.all(
+                          color: KonniColors.brandBorder,
+                          width: 1.2,
+                        )
+                      : null,
                 ),
                 child: Row(
                   children: [
                     Container(
-                      width: 34,
-                      height: 34,
+                      width: 36,
+                      height: 36,
                       decoration: BoxDecoration(
-                        color: tier.$6,
+                        color: isCurrent ? Colors.white : tier.$6,
                         shape: BoxShape.circle,
                       ),
                       child: Icon(
@@ -3801,7 +3938,7 @@ class _LoyaltyPageState extends State<LoyaltyPage> {
                         color: tier.$5,
                       ),
                     ),
-                    const SizedBox(width: 10),
+                    const SizedBox(width: 12),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -3816,21 +3953,23 @@ class _LoyaltyPageState extends State<LoyaltyPage> {
                                 style: const TextStyle(
                                   fontSize: 13.5,
                                   fontWeight: FontWeight.w700,
-                                  color: _charcoal,
+                                  color: KonniColors.ink,
                                 ),
                               ),
                               if (isCurrent)
                                 Container(
                                   padding: const EdgeInsets.symmetric(
-                                      horizontal: 7, vertical: 2),
+                                    horizontal: 8,
+                                    vertical: 2,
+                                  ),
                                   decoration: BoxDecoration(
-                                    color: brand,
+                                    color: KonniColors.brand,
                                     borderRadius: BorderRadius.circular(999),
                                   ),
                                   child: const Text(
                                     'Hiện tại',
                                     style: TextStyle(
-                                      fontSize: 10,
+                                      fontSize: 10.5,
                                       fontWeight: FontWeight.w700,
                                       color: Colors.white,
                                     ),
@@ -3842,8 +3981,10 @@ class _LoyaltyPageState extends State<LoyaltyPage> {
                           Text(
                             '${tier.$2} · ${tier.$3}',
                             style: const TextStyle(
-                              fontSize: 11.5,
-                              color: _subText,
+                              fontSize: 12,
+                              height: 1.35,
+                              color: KonniColors.inkMuted,
+                              fontFeatures: [FontFeature.tabularFigures()],
                             ),
                           ),
                         ],
@@ -3852,18 +3993,22 @@ class _LoyaltyPageState extends State<LoyaltyPage> {
                     const SizedBox(width: 8),
                     Container(
                       padding: const EdgeInsets.symmetric(
-                          horizontal: 9, vertical: 4),
+                        horizontal: 10,
+                        vertical: 5,
+                      ),
                       decoration: BoxDecoration(
-                        color: isCurrent ? Colors.white : const Color(0xfff4f5f7),
+                        color: isCurrent
+                            ? Colors.white
+                            : KonniColors.surfaceMuted,
                         borderRadius: BorderRadius.circular(999),
-                        border: Border.all(color: sakuraBorder),
                       ),
                       child: Text(
                         tier.$4,
                         style: const TextStyle(
                           fontSize: 12.5,
-                          fontWeight: FontWeight.w800,
-                          color: brand,
+                          fontWeight: FontWeight.w700,
+                          color: KonniColors.brand,
+                          fontFeatures: [FontFeature.tabularFigures()],
                         ),
                       ),
                     ),
@@ -3877,7 +4022,8 @@ class _LoyaltyPageState extends State<LoyaltyPage> {
     );
   }
 
-  Future<void> _confirmAndRedeem(BuildContext context, Json item, int balance) async {
+  Future<void> _confirmAndRedeem(
+      BuildContext context, Json item, int balance) async {
     final id = str(item['id']);
     final title = str(item['title']);
     final cost = item['pointsCost'] is int ? item['pointsCost'] as int : 0;
@@ -3885,26 +4031,43 @@ class _LoyaltyPageState extends State<LoyaltyPage> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: Colors.white,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        backgroundColor: KonniColors.canvas,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         title: const Text(
           'Xác nhận đổi Voucher',
-          style: TextStyle(fontSize: 16.5, fontWeight: FontWeight.w700),
+          style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
         ),
         content: Text(
           'Dùng $cost điểm thành viên để đổi "$title"?\nSố điểm còn lại sau khi đổi: ${balance - cost} điểm.',
-          style: const TextStyle(fontSize: 13.5, height: 1.45, color: _subText),
+          style: const TextStyle(
+            fontSize: 13.5,
+            height: 1.45,
+            color: KonniColors.inkSecondary,
+            fontFeatures: [FontFeature.tabularFigures()],
+          ),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Hủy', style: TextStyle(color: _subText)),
+            style: TextButton.styleFrom(
+              foregroundColor: KonniColors.inkSecondary,
+              minimumSize: const Size(64, 44),
+              visualDensity: VisualDensity.standard,
+              shape: const StadiumBorder(),
+            ),
+            child: const Text('Hủy'),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(ctx, true),
             style: FilledButton.styleFrom(
-              backgroundColor: brand,
+              elevation: 0,
+              backgroundColor: KonniColors.brand,
               foregroundColor: Colors.white,
+              minimumSize: const Size(88, 44),
+              visualDensity: VisualDensity.standard,
+              shape: const StadiumBorder(),
+              textStyle: const TextStyle(fontWeight: FontWeight.w700),
             ),
             child: const Text('Đổi ngay'),
           ),
@@ -3925,7 +4088,7 @@ class _LoyaltyPageState extends State<LoyaltyPage> {
             ? 'Đổi thành công! Mã $code đã lưu vào ví ưu đãi.'
             : 'Đổi Voucher thành công!',
         icon: Icons.check_circle_rounded,
-        iconColor: const Color(0xff16794f),
+        iconColor: KonniColors.success,
       );
     } on ApiError catch (err) {
       if (!mounted) return;
@@ -3933,7 +4096,7 @@ class _LoyaltyPageState extends State<LoyaltyPage> {
         this.context,
         message: err.message,
         icon: Icons.info_outline_rounded,
-        iconColor: brand,
+        iconColor: KonniColors.brand,
       );
     } catch (_) {
       if (!mounted) return;
@@ -3941,7 +4104,7 @@ class _LoyaltyPageState extends State<LoyaltyPage> {
         this.context,
         message: 'Chưa đổi được Voucher lúc này. Vui lòng thử lại.',
         icon: Icons.info_outline_rounded,
-        iconColor: brand,
+        iconColor: KonniColors.brand,
       );
     } finally {
       if (mounted) setState(() => _redeemingId = null);
@@ -3950,43 +4113,81 @@ class _LoyaltyPageState extends State<LoyaltyPage> {
 
   Widget _rewardVouchersSection(
       BuildContext context, int balance, List<Json> catalog) {
+    final largeText = MediaQuery.textScalerOf(context).scale(14) > 21;
     return Container(
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: const Color(0xffe5e7eb)),
+        color: KonniColors.surfaceSubtle,
+        borderRadius: BorderRadius.circular(18),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              const Icon(Icons.card_giftcard_rounded, size: 18, color: brand),
-              const SizedBox(width: 6),
-              const Expanded(
-                child: Text(
-                  'Đổi điểm lấy Voucher',
-                  style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w800,
-                    color: _charcoal,
+          if (largeText) ...[
+            const Row(
+              children: [
+                Icon(
+                  Icons.card_giftcard_rounded,
+                  size: 18,
+                  color: KonniColors.brand,
+                ),
+                SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    'Đổi điểm lấy Voucher',
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                      color: KonniColors.ink,
+                    ),
                   ),
                 ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'Hiện có $balance điểm',
+              style: const TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+                color: KonniColors.brand,
+                fontFeatures: [FontFeature.tabularFigures()],
               ),
-              Text(
-                'Hiện có $balance điểm',
-                style: const TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
-                  color: brand,
+            ),
+          ] else
+            Row(
+              children: [
+                const Icon(
+                  Icons.card_giftcard_rounded,
+                  size: 18,
+                  color: KonniColors.brand,
                 ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
+                const SizedBox(width: 6),
+                const Expanded(
+                  child: Text(
+                    'Đổi điểm lấy Voucher',
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                      color: KonniColors.ink,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  'Hiện có $balance điểm',
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: KonniColors.brand,
+                    fontFeatures: [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ],
+            ),
+          const SizedBox(height: 12),
           for (var i = 0; i < catalog.length; i++) ...[
-            if (i > 0) const SizedBox(height: 8),
+            if (i > 0) const SizedBox(height: 10),
             Builder(builder: (context) {
               final item = catalog[i];
               final id = str(item['id']);
@@ -4007,104 +4208,126 @@ class _LoyaltyPageState extends State<LoyaltyPage> {
               final enough = balance >= cost;
               final busy = _redeemingId == id;
 
-              return Container(
-                padding: const EdgeInsets.all(12),
+              final costBadge = Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                 decoration: BoxDecoration(
-                  color: const Color(0xfff4f5f7),
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: sakuraBorder),
+                  color: KonniColors.brandSoft,
+                  borderRadius: BorderRadius.circular(999),
                 ),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.center,
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+                child: Text(
+                  '$cost điểm',
+                  style: const TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w700,
+                    color: KonniColors.brand,
+                    fontFeatures: [FontFeature.tabularFigures()],
+                  ),
+                ),
+              );
+
+              final redeemBtn = FilledButton(
+                onPressed: (!enough || exhausted || _redeemingId != null)
+                    ? null
+                    : () => _confirmAndRedeem(context, item, balance),
+                style: FilledButton.styleFrom(
+                  elevation: 0,
+                  backgroundColor: KonniColors.brand,
+                  disabledBackgroundColor: KonniColors.surfaceMuted,
+                  disabledForegroundColor: KonniColors.inkMuted,
+                  foregroundColor: Colors.white,
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                  minimumSize: const Size(0, 44),
+                  visualDensity: VisualDensity.standard,
+                  shape: const StadiumBorder(),
+                ),
+                child: Text(
+                  busy
+                      ? 'Đang đổi...'
+                      : exhausted
+                          ? 'Hết lượt'
+                          : enough
+                              ? 'Đổi ngay'
+                              : 'Thiếu ${cost - balance}',
+                  style: const TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                    fontFeatures: [FontFeature.tabularFigures()],
+                  ),
+                ),
+              );
+
+              final infoCol = Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    str(item['title']),
+                    style: const TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700,
+                      color: KonniColors.ink,
+                    ),
+                  ),
+                  if (str(item['description']).isNotEmpty) ...[
+                    const SizedBox(height: 3),
+                    Text(
+                      str(item['description']),
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        height: 1.35,
+                        color: KonniColors.inkSecondary,
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 5),
+                  Text(
+                    '${minSub > 0 ? 'Đơn từ ${vnd(minSub)}' : 'Áp dụng mọi đơn'} · HSD $validDays ngày',
+                    style: const TextStyle(
+                      fontSize: 11.5,
+                      color: KonniColors.inkMuted,
+                      fontFeatures: [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ],
+              );
+
+              return Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: largeText
+                    ? Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          Text(
-                            str(item['title']),
-                            style: const TextStyle(
-                              fontSize: 13.5,
-                              fontWeight: FontWeight.w700,
-                              color: _charcoal,
-                            ),
+                          infoCol,
+                          const SizedBox(height: 10),
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 8,
+                            alignment: WrapAlignment.spaceBetween,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [costBadge, redeemBtn],
                           ),
-                          if (str(item['description']).isNotEmpty) ...[
-                            const SizedBox(height: 2),
-                            Text(
-                              str(item['description']),
-                              style: const TextStyle(
-                                fontSize: 12,
-                                color: _subText,
-                              ),
-                            ),
-                          ],
-                          const SizedBox(height: 4),
-                          Text(
-                            '${minSub > 0 ? 'Đơn từ ${vnd(minSub)}' : 'Áp dụng mọi đơn'} · HSD $validDays ngày',
-                            style: const TextStyle(
-                              fontSize: 11.5,
-                              color: _subText,
-                            ),
+                        ],
+                      )
+                    : Row(
+                        crossAxisAlignment: CrossAxisAlignment.center,
+                        children: [
+                          Expanded(child: infoCol),
+                          const SizedBox(width: 12),
+                          Column(
+                            crossAxisAlignment: CrossAxisAlignment.end,
+                            children: [
+                              costBadge,
+                              const SizedBox(height: 8),
+                              redeemBtn,
+                            ],
                           ),
                         ],
                       ),
-                    ),
-                    const SizedBox(width: 10),
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 8, vertical: 3),
-                          decoration: BoxDecoration(
-                            color: const Color(0xfffef3f2),
-                            borderRadius: BorderRadius.circular(999),
-                          ),
-                          child: Text(
-                            '$cost điểm',
-                            style: const TextStyle(
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.w800,
-                              color: brand,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 6),
-                        FilledButton(
-                          onPressed: (!enough || exhausted || _redeemingId != null)
-                              ? null
-                              : () => _confirmAndRedeem(context, item, balance),
-                          style: FilledButton.styleFrom(
-                            backgroundColor: brand,
-                            disabledBackgroundColor: const Color(0xffe5e7eb),
-                            foregroundColor: Colors.white,
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 12, vertical: 6),
-                            minimumSize: const Size(0, 32),
-                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                          ),
-                          child: Text(
-                            busy
-                                ? 'Đang đổi...'
-                                : exhausted
-                                    ? 'Hết lượt'
-                                    : enough
-                                        ? 'Đổi ngay'
-                                        : 'Thiếu ${cost - balance}',
-                            style: const TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
               );
             }),
           ],
@@ -4115,49 +4338,94 @@ class _LoyaltyPageState extends State<LoyaltyPage> {
 
   Widget _myRedeemedVouchersSection(
       BuildContext context, List<Json> vouchers) {
+    final largeText = MediaQuery.textScalerOf(context).scale(14) > 21;
     return Container(
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: const Color(0xffe5e7eb)),
+        color: KonniColors.successSoft,
+        borderRadius: BorderRadius.circular(18),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              const Icon(Icons.confirmation_number_outlined,
-                  size: 18, color: Color(0xff16794f)),
-              const SizedBox(width: 6),
-              const Expanded(
-                child: Text(
-                  'Voucher đổi điểm của bạn',
-                  style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w800,
-                    color: _charcoal,
+          if (largeText) ...[
+            const Row(
+              children: [
+                Icon(
+                  Icons.confirmation_number_outlined,
+                  size: 18,
+                  color: KonniColors.success,
+                ),
+                SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    'Voucher đổi điểm của bạn',
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                      color: KonniColors.ink,
+                    ),
                   ),
                 ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(999),
               ),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                decoration: BoxDecoration(
-                  color: const Color(0xffeef9f3),
-                  borderRadius: BorderRadius.circular(999),
+              child: Text(
+                '${vouchers.length} mã',
+                style: const TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w700,
+                  color: KonniColors.success,
+                  fontFeatures: [FontFeature.tabularFigures()],
                 ),
-                child: Text(
-                  '${vouchers.length} mã',
-                  style: const TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w700,
-                    color: Color(0xff16794f),
+              ),
+            ),
+          ] else
+            Row(
+              children: [
+                const Icon(
+                  Icons.confirmation_number_outlined,
+                  size: 18,
+                  color: KonniColors.success,
+                ),
+                const SizedBox(width: 6),
+                const Expanded(
+                  child: Text(
+                    'Voucher đổi điểm của bạn',
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                      color: KonniColors.ink,
+                    ),
                   ),
                 ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
+                const SizedBox(width: 8),
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Text(
+                    '${vouchers.length} mã',
+                    style: const TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w700,
+                      color: KonniColors.success,
+                      fontFeatures: [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          const SizedBox(height: 12),
           for (var i = 0; i < vouchers.length; i++) ...[
             if (i > 0) const SizedBox(height: 8),
             Builder(builder: (context) {
@@ -4170,71 +4438,78 @@ class _LoyaltyPageState extends State<LoyaltyPage> {
               final expStr = expDt == null
                   ? ''
                   : '${expDt.day.toString().padLeft(2, '0')}/${expDt.month.toString().padLeft(2, '0')}/${expDt.year}';
+
+              final copyBtn = FilledButton.tonal(
+                onPressed: () {
+                  Clipboard.setData(ClipboardData(text: code));
+                  showAppToast(
+                    context,
+                    message: 'Đã sao chép mã $code',
+                    icon: Icons.copy_rounded,
+                    iconColor: KonniColors.success,
+                  );
+                },
+                style: FilledButton.styleFrom(
+                  backgroundColor: KonniColors.successSoft,
+                  foregroundColor: KonniColors.success,
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                  minimumSize: const Size(0, 44),
+                  visualDensity: VisualDensity.standard,
+                  shape: const StadiumBorder(),
+                ),
+                child: const Text(
+                  'Sao chép',
+                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                ),
+              );
+
+              final infoCol = Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    str(v['title']),
+                    style: const TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w700,
+                      color: KonniColors.ink,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    '$code · ${minSub > 0 ? 'Đơn từ ${vnd(minSub)}' : 'Mọi đơn'}${expStr.isNotEmpty ? ' · HSD $expStr' : ''}',
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: KonniColors.inkMuted,
+                      fontFeatures: [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ],
+              );
+
               return Container(
                 padding:
-                    const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                    const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                 decoration: BoxDecoration(
-                  color: const Color(0xfff7fbf9),
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: const Color(0xffb8e6cd)),
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(14),
                 ),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+                child: largeText
+                    ? Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          Text(
-                            str(v['title']),
-                            style: const TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w700,
-                              color: _charcoal,
-                            ),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            '$code · ${minSub > 0 ? 'Đơn từ ${vnd(minSub)}' : 'Mọi đơn'}${expStr.isNotEmpty ? ' · HSD $expStr' : ''}',
-                            style: const TextStyle(
-                              fontSize: 11.5,
-                              color: _subText,
-                            ),
-                          ),
+                          infoCol,
+                          const SizedBox(height: 8),
+                          copyBtn,
+                        ],
+                      )
+                    : Row(
+                        children: [
+                          Expanded(child: infoCol),
+                          const SizedBox(width: 8),
+                          copyBtn,
                         ],
                       ),
-                    ),
-                    const SizedBox(width: 8),
-                    OutlinedButton(
-                      onPressed: () {
-                        Clipboard.setData(ClipboardData(text: code));
-                        showAppToast(
-                          context,
-                          message: 'Đã sao chép mã $code',
-                          icon: Icons.copy_rounded,
-                          iconColor: const Color(0xff16794f),
-                        );
-                      },
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: const Color(0xff16794f),
-                        side: const BorderSide(color: Color(0xff86efac)),
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 10, vertical: 6),
-                        minimumSize: const Size(0, 30),
-                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                      ),
-                      child: const Text(
-                        'Sao chép',
-                        style: TextStyle(
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
               );
             }),
           ],
@@ -4269,50 +4544,57 @@ class _LoyaltyPageState extends State<LoyaltyPage> {
       'Đổi điểm lấy Voucher cá nhân hoặc điểm danh mỗi ngày trong tab Tài khoản.',
     ];
     return Container(
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: const Color(0xfff4f5f7),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: sakuraBorder),
+        color: KonniColors.surfaceSubtle,
+        borderRadius: BorderRadius.circular(18),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const Row(
             children: [
-              Icon(Icons.info_outline_rounded, size: 17, color: brand),
-              SizedBox(width: 6),
+              Icon(
+                Icons.info_outline_rounded,
+                size: 18,
+                color: KonniColors.brand,
+              ),
+              SizedBox(width: 8),
               Expanded(
                 child: Text(
                   'Cách tích & đổi điểm',
                   style: TextStyle(
-                    fontSize: 13.5,
+                    fontSize: 14,
                     fontWeight: FontWeight.w700,
-                    color: _charcoal,
+                    color: KonniColors.ink,
                   ),
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 10),
           for (final b in bullets)
             Padding(
-              padding: const EdgeInsets.only(bottom: 5),
+              padding: const EdgeInsets.only(bottom: 6),
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text('• ',
-                      style: TextStyle(
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w700,
-                          color: brand)),
+                  const Text(
+                    '• ',
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w700,
+                      color: KonniColors.brand,
+                    ),
+                  ),
                   Expanded(
                     child: Text(
                       b,
                       style: const TextStyle(
-                        fontSize: 12,
-                        height: 1.4,
-                        color: _subText,
+                        fontSize: 12.5,
+                        height: 1.45,
+                        color: KonniColors.inkSecondary,
+                        fontFeatures: [FontFeature.tabularFigures()],
                       ),
                     ),
                   ),
@@ -4344,48 +4626,61 @@ class _LoyaltyPageState extends State<LoyaltyPage> {
       if (orderRef.isNotEmpty) 'Đơn $orderRef',
       if (timeStr.isNotEmpty) timeStr,
     ];
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
-      child: Row(
-        children: [
-          Konni3dBadge(
-            kind: positive ? KonniIconKind.coin : KonniIconKind.ticket,
-            size: 38,
-            radius: 11,
-          ),
-          const SizedBox(width: 11),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  reason,
-                  style: const TextStyle(
-                    fontSize: 13.5,
-                    fontWeight: FontWeight.w600,
-                    color: _charcoal,
-                  ),
+    final deltaLabel = '${positive ? '+' : ''}$delta';
+    return Semantics(
+      container: true,
+      label:
+          '$reason, $deltaLabel điểm${subParts.isNotEmpty ? ', ${subParts.join(', ')}' : ''}',
+      child: ExcludeSemantics(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          child: Row(
+            children: [
+              Konni3dBadge(
+                kind: positive ? KonniIconKind.coin : KonniIconKind.ticket,
+                size: 40,
+                radius: 12,
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      reason,
+                      style: const TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w600,
+                        color: KonniColors.ink,
+                      ),
+                    ),
+                    if (subParts.isNotEmpty) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        subParts.join(' · '),
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: KonniColors.inkMuted,
+                          fontFeatures: [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                    ],
+                  ],
                 ),
-                if (subParts.isNotEmpty) ...[
-                  const SizedBox(height: 2),
-                  Text(
-                    subParts.join(' · '),
-                    style: const TextStyle(fontSize: 11.5, color: _subText),
-                  ),
-                ],
-              ],
-            ),
+              ),
+              const SizedBox(width: 10),
+              Text(
+                deltaLabel,
+                style: TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w700,
+                  color: positive ? KonniColors.success : KonniColors.brand,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+            ],
           ),
-          const SizedBox(width: 8),
-          Text(
-            '${positive ? '+' : ''}$delta',
-            style: TextStyle(
-              fontSize: 14.5,
-              fontWeight: FontWeight.w800,
-              color: positive ? const Color(0xff1f8a5b) : brand,
-            ),
-          ),
-        ],
+        ),
       ),
     );
   }

@@ -353,38 +353,41 @@ class _NotificationsPageState extends State<NotificationsPage> {
         final totalUnread = shop.unreadNotificationCount;
 
         return Scaffold(
-          backgroundColor: cream,
+          backgroundColor: KonniColors.canvas,
           appBar: AppBar(
             toolbarHeight: 56,
             title: const Text(
               'Thông báo',
               style: TextStyle(
                 fontSize: 17.5,
-                fontWeight: FontWeight.w800,
-                color: inkDark,
+                fontWeight: FontWeight.w700,
+                letterSpacing: -0.2,
+                color: KonniColors.ink,
               ),
             ),
             centerTitle: false,
-            backgroundColor: Colors.transparent,
+            backgroundColor: KonniColors.canvas,
             surfaceTintColor: Colors.transparent,
-            foregroundColor: inkDark,
-            flexibleSpace: const DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [Color(0xffffffff), cream],
-                ),
-              ),
-            ),
+            elevation: 0,
+            scrolledUnderElevation: 0,
+            foregroundColor: KonniColors.ink,
             actions: [
               IconButton(
                 tooltip: 'Giỏ hàng',
+                constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
                 icon: Badge(
                   isLabelVisible: shop.count > 0,
-                  backgroundColor: brand,
-                  label: Text('${shop.count > 99 ? '99+' : shop.count}'),
-                  child: const Icon(Icons.shopping_cart_outlined, color: inkDark),
+                  backgroundColor: KonniColors.brand,
+                  label: Text(
+                    '${shop.count > 99 ? '99+' : shop.count}',
+                    style: const TextStyle(
+                      fontFeatures: [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                  child: const Icon(
+                    Icons.shopping_cart_outlined,
+                    color: KonniColors.ink,
+                  ),
                 ),
                 onPressed: () {
                   Navigator.pop(context);
@@ -393,15 +396,11 @@ class _NotificationsPageState extends State<NotificationsPage> {
               ),
               const SizedBox(width: 4),
             ],
-            bottom: const PreferredSize(
-              preferredSize: Size.fromHeight(1),
-              child: Divider(height: 1, color: sakuraBorder),
-            ),
           ),
           body: SafeArea(
             top: false,
             child: RefreshIndicator(
-              color: brand,
+              color: KonniColors.brand,
               onRefresh: _refreshAll,
               child: Center(
                 child: ConstrainedBox(
@@ -410,11 +409,11 @@ class _NotificationsPageState extends State<NotificationsPage> {
                     physics: const AlwaysScrollableScrollPhysics(),
                     padding: const EdgeInsets.only(bottom: 28),
                     children: [
+                      if (shop.error != null) _buildErrorBanner(),
                       _buildOrderUpdatesSection(orderEntries, orderUnread),
-                      const Divider(
+                      const SizedBox(
                         height: 8,
-                        thickness: 8,
-                        color: Color(0xfff4f5f7),
+                        child: ColoredBox(color: KonniColors.surfaceStage),
                       ),
                       _buildLatestUpdatesSection(visibleFeed, totalUnread),
                     ],
@@ -428,98 +427,197 @@ class _NotificationsPageState extends State<NotificationsPage> {
     );
   }
 
+  Widget _buildErrorBanner() {
+    final largeText = MediaQuery.textScalerOf(context).scale(14) > 21;
+    final retryBtn = TextButton(
+      onPressed: shop.loading ? null : _refreshAll,
+      style: TextButton.styleFrom(
+        foregroundColor: KonniColors.brand,
+        minimumSize: const Size(44, 44),
+        visualDensity: VisualDensity.standard,
+        shape: const StadiumBorder(),
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        textStyle: const TextStyle(
+          fontSize: 12.5,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
+      child: const Text('Thử lại'),
+    );
+    const msgRow = Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: EdgeInsets.only(top: 2),
+          child: Icon(
+            Icons.wifi_off_rounded,
+            size: 18,
+            color: KonniColors.danger,
+          ),
+        ),
+        SizedBox(width: 10),
+        Expanded(
+          child: Text(
+            'Chưa làm mới được thông báo. Kéo xuống hoặc thử lại.',
+            style: TextStyle(
+              fontSize: 12.5,
+              height: 1.35,
+              color: KonniColors.inkSecondary,
+            ),
+          ),
+        ),
+      ],
+    );
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        decoration: BoxDecoration(
+          color: KonniColors.dangerSoft,
+          borderRadius: BorderRadius.circular(14),
+        ),
+        child: largeText
+            ? Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  msgRow,
+                  const SizedBox(height: 6),
+                  Align(alignment: Alignment.centerRight, child: retryBtn),
+                ],
+              )
+            : Row(
+                children: [
+                  const Expanded(child: msgRow),
+                  const SizedBox(width: 8),
+                  retryBtn,
+                ],
+              ),
+      ),
+    );
+  }
+
   Widget _buildOrderUpdatesSection(
     List<_OrderNotifEntry> entries,
     int orderUnread,
   ) {
     final topTwo = entries.take(2).toList();
     return Container(
-      color: Colors.white,
-      padding: const EdgeInsets.fromLTRB(14, 14, 14, 14),
+      color: KonniColors.canvas,
+      padding: const EdgeInsets.fromLTRB(16, 10, 16, 16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              const Flexible(
-                child: Text(
-                  'Cập nhật đơn hàng',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w800,
-                    color: inkDark,
-                  ),
-                ),
-              ),
-              if (orderUnread > 0) ...[
-                const SizedBox(width: 6),
-                Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                  decoration: BoxDecoration(
-                    color: brand,
-                    borderRadius: BorderRadius.circular(99),
-                  ),
-                  child: Text(
-                    '$orderUnread',
-                    style: const TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w700,
-                      color: Colors.white,
+          SizedBox(
+            width: double.infinity,
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 8,
+              runSpacing: 4,
+              children: [
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Flexible(
+                      child: Text(
+                        'Cập nhật đơn hàng',
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 15.5,
+                          fontWeight: FontWeight.w700,
+                          color: KonniColors.ink,
+                        ),
+                      ),
                     ),
-                  ),
+                    if (orderUnread > 0) ...[
+                      const SizedBox(width: 8),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 7, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: KonniColors.brand,
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: Text(
+                          '$orderUnread',
+                          style: const TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                            color: Colors.white,
+                            fontFeatures: [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
                 ),
-              ],
-              const Spacer(),
-              InkWell(
-                onTap: () {
-                  Navigator.pop(context);
-                  widget.onOpenOrders?.call(OrderGroup.all);
-                },
-                borderRadius: BorderRadius.circular(6),
-                child: const Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-                  child: Row(
+                TextButton(
+                  onPressed: () {
+                    Navigator.pop(context);
+                    widget.onOpenOrders?.call(OrderGroup.all);
+                  },
+                  style: TextButton.styleFrom(
+                    foregroundColor: KonniColors.inkMuted,
+                    minimumSize: const Size(44, 44),
+                    visualDensity: VisualDensity.standard,
+                    shape: const StadiumBorder(),
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                  ),
+                  child: const Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Text(
                         'Xem thêm',
                         style: TextStyle(
                           fontSize: 12.5,
-                          color: inkMuted,
+                          color: KonniColors.inkMuted,
                           fontWeight: FontWeight.w600,
                         ),
                       ),
                       Icon(
                         Icons.chevron_right_rounded,
-                        size: 17,
-                        color: inkMuted,
+                        size: 18,
+                        color: KonniColors.inkMuted,
                       ),
                     ],
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 8),
           if (topTwo.isEmpty)
             Container(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 16),
               decoration: BoxDecoration(
-                color: const Color(0xfff4f5f7),
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: sakuraBorder),
+                color: KonniColors.surfaceSubtle,
+                borderRadius: BorderRadius.circular(16),
               ),
-              child: const Row(
+              child: Row(
                 children: [
-                  Icon(Icons.local_shipping_outlined, size: 20, color: inkMuted),
-                  SizedBox(width: 10),
-                  Expanded(
+                  Container(
+                    width: 40,
+                    height: 40,
+                    decoration: const BoxDecoration(
+                      color: KonniColors.surfaceMuted,
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Icon(
+                      Icons.local_shipping_outlined,
+                      size: 20,
+                      color: KonniColors.inkMuted,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  const Expanded(
                     child: Text(
                       'Chưa có cập nhật đơn hàng mới. Đặt hàng để theo dõi trạng thái tại đây.',
-                      style: TextStyle(fontSize: 12.5, color: inkMuted),
+                      style: TextStyle(
+                        fontSize: 13,
+                        height: 1.4,
+                        color: KonniColors.inkMuted,
+                      ),
                     ),
                   ),
                 ],
@@ -527,7 +625,7 @@ class _NotificationsPageState extends State<NotificationsPage> {
             )
           else
             for (var i = 0; i < topTwo.length; i++) ...[
-              if (i > 0) const SizedBox(height: 8),
+              if (i > 0) const SizedBox(height: 10),
               _orderCard(topTwo[i]),
             ],
         ],
@@ -537,108 +635,110 @@ class _NotificationsPageState extends State<NotificationsPage> {
 
   Widget _orderCard(_OrderNotifEntry entry) {
     final isUnread = !shop.readNotificationIds.contains(entry.nid);
-    return Material(
-      color: isUnread ? const Color(0xffffffff) : Colors.white,
-      borderRadius: BorderRadius.circular(12),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(12),
-        onTap: () {
-          shop.markNotificationRead(entry.nid);
-          if (entry.orderIdValue.isNotEmpty) {
-            Navigator.push<void>(
-              context,
-              MaterialPageRoute(
-                builder: (_) => OrderDetailPage(
-                  shop: shop,
-                  id: entry.orderIdValue,
-                  initial: entry.orderData,
+    return Semantics(
+      button: true,
+      label:
+          '${isUnread ? 'Chưa đọc. ' : ''}${entry.title}. ${entry.subtitle}${entry.timestamp.isNotEmpty ? '. ${entry.timestamp}' : ''}',
+      child: Material(
+        color: isUnread
+            ? KonniColors.brandSoft.withValues(alpha: 0.45)
+            : KonniColors.surfaceSubtle,
+        borderRadius: BorderRadius.circular(16),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(16),
+          onTap: () {
+            shop.markNotificationRead(entry.nid);
+            if (entry.orderIdValue.isNotEmpty) {
+              Navigator.push<void>(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => OrderDetailPage(
+                    shop: shop,
+                    id: entry.orderIdValue,
+                    initial: entry.orderData,
+                  ),
                 ),
-              ),
-            );
-          }
-        },
-        child: Container(
-          padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(
-              color: isUnread ? const Color(0xffe5e7eb) : sakuraBorder,
-            ),
-            boxShadow: konniCardShadow,
-          ),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        if (isUnread)
-                          Container(
-                            width: 7,
-                            height: 7,
-                            margin: const EdgeInsets.only(right: 6),
-                            decoration: const BoxDecoration(
-                              color: brand,
-                              shape: BoxShape.circle,
+              );
+            }
+          },
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          if (isUnread)
+                            Container(
+                              width: 7,
+                              height: 7,
+                              margin: const EdgeInsets.only(right: 6),
+                              decoration: const BoxDecoration(
+                                color: KonniColors.brand,
+                                shape: BoxShape.circle,
+                              ),
+                            ),
+                          Expanded(
+                            child: Text(
+                              entry.title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w700,
+                                color: KonniColors.ink,
+                              ),
                             ),
                           ),
-                        Expanded(
-                          child: Text(
-                            entry.title,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              fontSize: 14,
-                              fontWeight: FontWeight.w700,
-                              color: inkDark,
-                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        entry.subtitle,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 12.5,
+                          height: 1.4,
+                          color: KonniColors.inkSecondary,
+                        ),
+                      ),
+                      if (entry.timestamp.isNotEmpty) ...[
+                        const SizedBox(height: 6),
+                        Text(
+                          entry.timestamp,
+                          style: const TextStyle(
+                            fontSize: 11.5,
+                            color: KonniColors.inkMuted,
+                            fontFeatures: [FontFeature.tabularFigures()],
                           ),
                         ),
                       ],
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      entry.subtitle,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 12.5,
-                        height: 1.38,
-                        color: inkMuted,
-                      ),
-                    ),
-                    if (entry.timestamp.isNotEmpty) ...[
-                      const SizedBox(height: 5),
-                      Text(
-                        entry.timestamp,
-                        style: const TextStyle(
-                          fontSize: 11,
-                          color: Color(0xff6b7280),
-                        ),
-                      ),
                     ],
-                  ],
+                  ),
                 ),
-              ),
-              const SizedBox(width: 10),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(12),
-                child: entry.imageUrl.isNotEmpty
-                    ? SizedBox(
-                        width: 52,
-                        height: 52,
-                        child: ProductImage(src: entry.imageUrl),
-                      )
-                    : Konni3dBadge(
-                        kind: entry.iconKind,
-                        size: 52,
-                        radius: 12,
-                      ),
-              ),
-            ],
+                const SizedBox(width: 12),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(12),
+                  child: entry.imageUrl.isNotEmpty
+                      ? SizedBox(
+                          width: 52,
+                          height: 52,
+                          child: ProductImage(src: entry.imageUrl),
+                        )
+                      : Konni3dBadge(
+                          kind: entry.iconKind,
+                          size: 52,
+                          radius: 12,
+                        ),
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -650,12 +750,12 @@ class _NotificationsPageState extends State<NotificationsPage> {
     int totalUnread,
   ) {
     return Container(
-      color: Colors.white,
+      color: KonniColors.canvas,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(14, 14, 10, 6),
+            padding: const EdgeInsets.fromLTRB(16, 12, 8, 6),
             child: Row(
               children: [
                 const Expanded(
@@ -664,9 +764,9 @@ class _NotificationsPageState extends State<NotificationsPage> {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w800,
-                      color: inkDark,
+                      fontSize: 15.5,
+                      fontWeight: FontWeight.w700,
+                      color: KonniColors.ink,
                     ),
                   ),
                 ),
@@ -674,11 +774,12 @@ class _NotificationsPageState extends State<NotificationsPage> {
                   onPressed:
                       totalUnread > 0 ? shop.markAllNotificationsRead : null,
                   style: TextButton.styleFrom(
-                    foregroundColor: brand,
-                    disabledForegroundColor: const Color(0xff9ca3af),
-                    padding: const EdgeInsets.symmetric(horizontal: 8),
-                    minimumSize: Size.zero,
-                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    foregroundColor: KonniColors.brand,
+                    disabledForegroundColor: KonniColors.inkSubtle,
+                    minimumSize: const Size(44, 44),
+                    visualDensity: VisualDensity.standard,
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    shape: const StadiumBorder(),
                   ),
                   child: const Text(
                     'Đọc Tất Cả',
@@ -690,33 +791,45 @@ class _NotificationsPageState extends State<NotificationsPage> {
             ),
           ),
           _categoryTabs(),
-          const Divider(height: 1, color: sakuraBorder),
+          const SizedBox(height: 8),
           if (visibleFeed.isEmpty)
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 36),
+              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 40),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  const Icon(
-                    Icons.notifications_none_rounded,
-                    size: 36,
-                    color: inkMuted,
+                  Container(
+                    width: 64,
+                    height: 64,
+                    decoration: const BoxDecoration(
+                      color: KonniColors.surfaceMuted,
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Icon(
+                      Icons.notifications_none_rounded,
+                      size: 30,
+                      color: KonniColors.inkMuted,
+                    ),
                   ),
-                  const SizedBox(height: 10),
+                  const SizedBox(height: 14),
                   Text(
                     'Chưa có thông báo trong mục ${_selectedTab.label}',
                     textAlign: TextAlign.center,
                     style: const TextStyle(
-                      fontSize: 14,
+                      fontSize: 14.5,
                       fontWeight: FontWeight.w700,
-                      color: inkDark,
+                      color: KonniColors.ink,
                     ),
                   ),
-                  const SizedBox(height: 4),
+                  const SizedBox(height: 6),
                   const Text(
                     'Khuyến mãi, biến động điểm thành viên và tin mới từ Konni Mart sẽ hiển thị tại đây.',
                     textAlign: TextAlign.center,
-                    style: TextStyle(fontSize: 12.5, color: inkMuted),
+                    style: TextStyle(
+                      fontSize: 13,
+                      height: 1.45,
+                      color: KonniColors.inkMuted,
+                    ),
                   ),
                 ],
               ),
@@ -724,11 +837,11 @@ class _NotificationsPageState extends State<NotificationsPage> {
           else
             for (var i = 0; i < visibleFeed.length; i++) ...[
               if (i > 0)
-                const Divider(
+                Divider(
                   height: 1,
-                  indent: 68,
-                  endIndent: 14,
-                  color: Color(0xffe5e7eb),
+                  indent: 72,
+                  endIndent: 16,
+                  color: KonniColors.border.withValues(alpha: 0.55),
                 ),
               _feedRow(visibleFeed[i]),
             ],
@@ -745,66 +858,107 @@ class _NotificationsPageState extends State<NotificationsPage> {
           _NotifTab.store => Icons.storefront_outlined,
         };
 
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 4),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.end,
-        children: [
-          for (final tab in _NotifTab.values)
-            Expanded(
-              child: Builder(builder: (context) {
-                final selected = _selectedTab == tab;
-                final unread = _unreadForTab(tab);
-                return InkWell(
-                  key: Key('notif-tab-${tab.name}'),
-                  onTap: () => setState(() => _selectedTab = tab),
-                  borderRadius: BorderRadius.circular(8),
-                  child: Container(
-                    padding: const EdgeInsets.fromLTRB(4, 8, 4, 8),
-                    decoration: BoxDecoration(
-                      border: Border(
-                        bottom: BorderSide(
-                          color: selected ? brand : Colors.transparent,
-                          width: 2.5,
-                        ),
+    final largeText = MediaQuery.textScalerOf(context).scale(14) > 21;
+    Widget tabItem(_NotifTab tab) {
+      final selected = _selectedTab == tab;
+      final unread = _unreadForTab(tab);
+      return Semantics(
+        button: true,
+        selected: selected,
+        label: '${tab.label}${unread > 0 ? ', $unread chưa đọc' : ''}',
+        child: Material(
+          key: Key('notif-tab-${tab.name}'),
+          color: selected ? KonniColors.brandSoft : KonniColors.surfaceSubtle,
+          borderRadius: BorderRadius.circular(14),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: () => setState(() => _selectedTab = tab),
+            borderRadius: BorderRadius.circular(14),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 56),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Badge(
+                      isLabelVisible: unread > 0,
+                      backgroundColor: KonniColors.brand,
+                      label: tab == _NotifTab.featured
+                          ? Text(
+                              '${unread > 99 ? '99+' : unread}',
+                              style: const TextStyle(
+                                fontFeatures: [FontFeature.tabularFigures()],
+                              ),
+                            )
+                          : null,
+                      child: Icon(
+                        iconFor(tab),
+                        size: 20,
+                        color: selected
+                            ? KonniColors.brand
+                            : KonniColors.inkMuted,
                       ),
                     ),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Badge(
-                          isLabelVisible: unread > 0,
-                          backgroundColor: brand,
-                          label: tab == _NotifTab.featured
-                              ? Text('${unread > 99 ? '99+' : unread}')
-                              : null,
-                          child: Icon(
-                            iconFor(tab),
-                            size: 21,
-                            color: selected ? brand : inkMuted,
-                          ),
-                        ),
-                        const SizedBox(height: 5),
-                        Text(
-                          tab.label,
-                          textAlign: TextAlign.center,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 11.5,
-                            height: 1.2,
-                            fontWeight:
-                                selected ? FontWeight.w700 : FontWeight.w500,
-                            color: selected ? brand : inkDark,
-                          ),
-                        ),
-                      ],
+                    const SizedBox(height: 5),
+                    Text(
+                      tab.label,
+                      textAlign: TextAlign.center,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        height: 1.2,
+                        fontWeight:
+                            selected ? FontWeight.w700 : FontWeight.w500,
+                        color:
+                            selected ? KonniColors.brand : KonniColors.ink,
+                      ),
                     ),
-                  ),
-                );
-              }),
+                  ],
+                ),
+              ),
             ),
-        ],
+          ),
+        ),
+      );
+    }
+
+    if (largeText) {
+      return SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        child: IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (var i = 0; i < _NotifTab.values.length; i++) ...[
+                if (i > 0) const SizedBox(width: 8),
+                ConstrainedBox(
+                  constraints:
+                      const BoxConstraints(minWidth: 108, maxWidth: 160),
+                  child: tabItem(_NotifTab.values[i]),
+                ),
+              ],
+            ],
+          ),
+        ),
+      );
+    }
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: IntrinsicHeight(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (var i = 0; i < _NotifTab.values.length; i++) ...[
+              if (i > 0) const SizedBox(width: 6),
+              Expanded(child: tabItem(_NotifTab.values[i])),
+            ],
+          ],
+        ),
       ),
     );
   }
@@ -813,16 +967,58 @@ class _NotificationsPageState extends State<NotificationsPage> {
     final isUnread = !shop.readNotificationIds.contains(entry.nid);
     final isPromo = entry.promoCode.isNotEmpty;
     final saved = isPromo && shop.isVoucherSaved(entry.promoCode);
+    final largeText = MediaQuery.textScalerOf(context).scale(14) > 21;
+
+    final saveButton = isPromo
+        ? TextButton(
+            onPressed: shop.checkoutLocked || saved
+                ? null
+                : () async {
+                    await shop.markNotificationRead(entry.nid);
+                    await shop.saveVoucher(entry.promoCode);
+                    if (!mounted) return;
+                    showAppToast(
+                      context,
+                      message:
+                          'Đã lưu mã ${entry.promoCode} — tự áp khi thanh toán',
+                      icon: Icons.confirmation_number_outlined,
+                    );
+                  },
+            style: TextButton.styleFrom(
+              foregroundColor: KonniColors.brand,
+              backgroundColor:
+                  saved ? KonniColors.surfaceMuted : KonniColors.brandSoft,
+              disabledForegroundColor: KonniColors.inkMuted,
+              disabledBackgroundColor: KonniColors.surfaceMuted,
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+              minimumSize: const Size(64, 44),
+              visualDensity: VisualDensity.standard,
+              shape: const StadiumBorder(),
+            ),
+            child: Text(
+              saved ? 'Đã lưu' : 'Lưu mã',
+              style: const TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          )
+        : null;
 
     return Material(
-      color: isUnread ? const Color(0xffffffff) : Colors.white,
+      color: isUnread
+          ? KonniColors.brandSoft.withValues(alpha: 0.28)
+          : KonniColors.canvas,
       child: InkWell(
         onTap: () {
           shop.markNotificationRead(entry.nid);
           entry.onTap?.call();
         },
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+        child: Semantics(
+          container: true,
+          label: isUnread ? 'Thông báo chưa đọc' : null,
+          child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -840,7 +1036,7 @@ class _NotificationsPageState extends State<NotificationsPage> {
                             height: 6.5,
                             margin: const EdgeInsets.only(right: 6),
                             decoration: const BoxDecoration(
-                              color: brand,
+                              color: KonniColors.brand,
                               shape: BoxShape.circle,
                             ),
                           ),
@@ -852,7 +1048,7 @@ class _NotificationsPageState extends State<NotificationsPage> {
                             style: const TextStyle(
                               fontSize: 13.5,
                               fontWeight: FontWeight.w700,
-                              color: inkDark,
+                              color: KonniColors.ink,
                             ),
                           ),
                         ),
@@ -867,7 +1063,7 @@ class _NotificationsPageState extends State<NotificationsPage> {
                         style: const TextStyle(
                           fontSize: 12.5,
                           height: 1.4,
-                          color: inkMuted,
+                          color: KonniColors.inkSecondary,
                         ),
                       ),
                     ],
@@ -876,55 +1072,26 @@ class _NotificationsPageState extends State<NotificationsPage> {
                       Text(
                         entry.timestamp,
                         style: const TextStyle(
-                          fontSize: 11,
-                          color: Color(0xff6b7280),
+                          fontSize: 11.5,
+                          color: KonniColors.inkMuted,
+                          fontFeatures: [FontFeature.tabularFigures()],
                         ),
                       ),
+                    ],
+                    if (largeText && saveButton != null) ...[
+                      const SizedBox(height: 8),
+                      saveButton,
                     ],
                   ],
                 ),
               ),
-              if (isPromo) ...[
+              if (!largeText && saveButton != null) ...[
                 const SizedBox(width: 8),
-                TextButton(
-                  onPressed: shop.checkoutLocked || saved
-                      ? null
-                      : () async {
-                          await shop.markNotificationRead(entry.nid);
-                          await shop.saveVoucher(entry.promoCode);
-                          if (!mounted) return;
-                          showAppToast(
-                            context,
-                            message:
-                                'Đã lưu mã ${entry.promoCode} — tự áp khi thanh toán',
-                            icon: Icons.confirmation_number_outlined,
-                          );
-                        },
-                  style: TextButton.styleFrom(
-                    foregroundColor: brand,
-                    backgroundColor: saved
-                        ? const Color(0xfff3f4f6)
-                        : const Color(0xfffef3f2),
-                    disabledForegroundColor: inkMuted,
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                    minimumSize: Size.zero,
-                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(99),
-                    ),
-                  ),
-                  child: Text(
-                    saved ? 'Đã lưu' : 'Lưu mã',
-                    style: const TextStyle(
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
+                saveButton,
               ],
             ],
           ),
+        ),
         ),
       ),
     );

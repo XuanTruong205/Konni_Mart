@@ -102,11 +102,16 @@ class _ChatPageState extends State<ChatPage> {
   void _scrollToBottom() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !_scrollController.hasClients) return;
-      _scrollController.animateTo(
-        _scrollController.position.maxScrollExtent,
-        duration: const Duration(milliseconds: 220),
-        curve: Curves.easeOut,
-      );
+      final target = _scrollController.position.maxScrollExtent;
+      if (MediaQuery.disableAnimationsOf(context)) {
+        _scrollController.jumpTo(target);
+      } else {
+        _scrollController.animateTo(
+          target,
+          duration: const Duration(milliseconds: 220),
+          curve: KonniMotion.curve,
+        );
+      }
     });
   }
 
@@ -300,8 +305,10 @@ class _ChatPageState extends State<ChatPage> {
               top: 8,
               right: 8,
               child: IconButton(
+                tooltip: 'Đóng',
+                constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
                 onPressed: () => Navigator.pop(ctx),
-                icon: const Icon(Icons.close, color: Colors.white),
+                icon: const Icon(Icons.close_rounded, color: Colors.white),
               ),
             ),
           ],
@@ -321,50 +328,79 @@ class _ChatPageState extends State<ChatPage> {
 
   @override
   Widget build(BuildContext context) {
+    final textScale = MediaQuery.textScalerOf(context).scale(14) / 14;
+    final largeText = textScale > 1.5;
+    final toolbarHeight =
+        largeText ? (textScale * 44.0).clamp(72.0, 120.0) : 56.0;
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: KonniColors.canvas,
       appBar: AppBar(
-        backgroundColor: Colors.white,
+        toolbarHeight: toolbarHeight,
+        backgroundColor: KonniColors.canvas,
         surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        scrolledUnderElevation: 0,
         titleSpacing: 0,
         title: Row(
           children: [
             ClipOval(
               child: Image.asset(
                 'assets/konni-mart-logo.jpg',
-                width: 32,
-                height: 32,
+                width: 34,
+                height: 34,
                 fit: BoxFit.cover,
               ),
             ),
-            const SizedBox(width: 9),
+            const SizedBox(width: 10),
             Expanded(
               child: Column(
+                mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
                     widget.shop.catalog?.storeName.isNotEmpty == true
                         ? widget.shop.catalog!.storeName
                         : 'Konni Mart',
+                    maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w800,
-                      color: Color(0xff111827),
+                      fontSize: 15.5,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: -0.15,
+                      color: KonniColors.ink,
                     ),
                   ),
-                  Text(
-                    _isStoreOpen
-                        ? 'Đang trực · $_storeHours'
-                        : 'Ngoài giờ ($_storeHours) · Lưu tin nhắn',
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w600,
-                      color: _isStoreOpen
-                          ? const Color(0xff16794f)
-                          : const Color(0xffb45309),
-                    ),
+                  Row(
+                    children: [
+                      Container(
+                        width: 7,
+                        height: 7,
+                        margin: const EdgeInsets.only(right: 5),
+                        decoration: BoxDecoration(
+                          color: _isStoreOpen
+                              ? KonniColors.success
+                              : KonniColors.gold,
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                      Expanded(
+                        child: Text(
+                          _isStoreOpen
+                              ? 'Đang trực · $_storeHours'
+                              : 'Ngoài giờ ($_storeHours) · Lưu tin nhắn',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w600,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                            color: _isStoreOpen
+                                ? KonniColors.success
+                                : const Color(0xffb45309),
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ],
               ),
@@ -374,31 +410,45 @@ class _ChatPageState extends State<ChatPage> {
         actions: [
           IconButton(
             tooltip: 'Gọi Hotline $_supportPhone',
-            icon: const Icon(Icons.phone_outlined, color: Color(0xff111827)),
+            constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+            icon: const Icon(Icons.phone_outlined, color: KonniColors.ink),
             onPressed: () {
               Clipboard.setData(ClipboardData(text: _supportPhone));
               showAppToast(
                 context,
                 message: 'Đã sao chép Hotline $_supportPhone',
                 icon: Icons.phone_outlined,
-                iconColor: brand,
+                iconColor: KonniColors.brand,
               );
             },
           ),
+          const SizedBox(width: 4),
         ],
-        bottom: const PreferredSize(
-          preferredSize: Size.fromHeight(1),
-          child: Divider(height: 1, color: Color(0xffe5e7eb)),
-        ),
       ),
       body: Column(
         children: [
-          if (_pendingProduct != null) _productContextBanner(_pendingProduct!),
-          if (_pendingOrder != null) _orderContextBanner(_pendingOrder!),
+          if (_pendingProduct != null || _pendingOrder != null)
+            ConstrainedBox(
+              constraints: BoxConstraints(
+                maxHeight:
+                    (MediaQuery.sizeOf(context).height * 0.30).clamp(96, 240),
+              ),
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (_pendingProduct != null)
+                      _productContextBanner(_pendingProduct!),
+                    if (_pendingOrder != null)
+                      _orderContextBanner(_pendingOrder!),
+                  ],
+                ),
+              ),
+            ),
           Expanded(
             child: _loading
                 ? const Center(
-                    child: CircularProgressIndicator(color: brand),
+                    child: CircularProgressIndicator(color: KonniColors.brand),
                   )
                 : _error != null
                     ? Center(
@@ -407,20 +457,43 @@ class _ChatPageState extends State<ChatPage> {
                           child: Column(
                             mainAxisSize: MainAxisSize.min,
                             children: [
+                              Container(
+                                width: 64,
+                                height: 64,
+                                decoration: const BoxDecoration(
+                                  color: KonniColors.dangerSoft,
+                                  shape: BoxShape.circle,
+                                ),
+                                child: const Icon(
+                                  Icons.chat_bubble_outline_rounded,
+                                  size: 28,
+                                  color: KonniColors.danger,
+                                ),
+                              ),
+                              const SizedBox(height: 14),
                               Text(
                                 _error!,
                                 textAlign: TextAlign.center,
                                 style: const TextStyle(
                                   fontSize: 13.5,
-                                  color: Color(0xff6b7280),
+                                  height: 1.45,
+                                  color: KonniColors.inkMuted,
                                 ),
                               ),
-                              const SizedBox(height: 12),
+                              const SizedBox(height: 16),
                               FilledButton(
                                 onPressed: _loadInitial,
                                 style: FilledButton.styleFrom(
-                                  backgroundColor: brand,
+                                  elevation: 0,
+                                  backgroundColor: KonniColors.brand,
                                   foregroundColor: Colors.white,
+                                  minimumSize: const Size(140, 48),
+                                  visualDensity: VisualDensity.standard,
+                                  shape: const StadiumBorder(),
+                                  textStyle: const TextStyle(
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w700,
+                                  ),
                                 ),
                                 child: const Text('Thử lại'),
                               ),
@@ -430,114 +503,152 @@ class _ChatPageState extends State<ChatPage> {
                       )
                     : ListView.builder(
                         controller: _scrollController,
-                        padding: const EdgeInsets.fromLTRB(14, 14, 14, 12),
+                        padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
                         itemCount: _messages.length,
                         itemBuilder: (_, idx) => _buildMessage(_messages[idx]),
                       ),
           ),
           if (!_loading && _error == null && _quickPrompts.isNotEmpty)
-            SizedBox(
-              height: 40,
-              child: ListView.separated(
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                scrollDirection: Axis.horizontal,
-                itemCount: _quickPrompts.length,
-                separatorBuilder: (_, __) => const SizedBox(width: 6),
-                itemBuilder: (_, idx) {
-                  final prompt = _quickPrompts[idx];
-                  return ActionChip(
-                    backgroundColor: const Color(0xfff4f5f7),
-                    side: const BorderSide(color: sakuraBorder),
-                    label: Text(
-                      prompt,
-                      style: const TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        color: brand,
-                      ),
-                    ),
-                    onPressed: _sending
-                        ? null
-                        : () => _send(messageType: 'text', body: prompt),
-                  );
-                },
-              ),
-            ),
+            _quickPromptsStrip(),
           _composer(),
         ],
       ),
     );
   }
 
-  Widget _productContextBanner(Product product) {
-    return Container(
-      margin: const EdgeInsets.fromLTRB(12, 10, 12, 2),
-      padding: const EdgeInsets.all(10),
-      decoration: BoxDecoration(
-        color: const Color(0xfff4f5f7),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: sakuraBorder),
-      ),
+  Widget _quickPromptsStrip() {
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      padding: const EdgeInsets.fromLTRB(12, 4, 12, 6),
       child: Row(
         children: [
-          ClipRRect(
-            borderRadius: BorderRadius.circular(8),
-            child: SizedBox(
-              width: 44,
-              height: 44,
-              child: ProductImage(src: product.image),
-            ),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  product.name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w700,
-                    color: Color(0xff111827),
-                  ),
-                ),
-                Text(
-                  vnd(product.price),
-                  style: const TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
-                    color: brand,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 8),
-          FilledButton(
-            onPressed: _sending
-                ? null
-                : () => _send(
-                      messageType: 'product_card',
-                      productId: product.id,
-                      body: 'Mình muốn hỏi tư vấn sản phẩm ${product.name}',
-                      onSuccess: () => setState(() => _pendingProduct = null),
+          for (var i = 0; i < _quickPrompts.length; i++) ...[
+            if (i > 0) const SizedBox(width: 8),
+            Material(
+              color: KonniColors.surfaceMuted,
+              shape: const StadiumBorder(),
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                customBorder: const StadiumBorder(),
+                onTap: _sending
+                    ? null
+                    : () => _send(messageType: 'text', body: _quickPrompts[i]),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 44),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 10,
                     ),
-            style: FilledButton.styleFrom(
-              backgroundColor: brand,
-              foregroundColor: Colors.white,
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-              minimumSize: const Size(0, 32),
-              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    child: Center(
+                      child: Text(
+                        _quickPrompts[i],
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w600,
+                          color: _sending
+                              ? KonniColors.inkSubtle
+                              : KonniColors.brand,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
             ),
-            child: const Text(
-              'Gửi sản phẩm này',
-              style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700),
-            ),
-          ),
+          ],
         ],
       ),
+    );
+  }
+
+  Widget _productContextBanner(Product product) {
+    final largeText = MediaQuery.textScalerOf(context).scale(14) > 21;
+    final sendBtn = FilledButton(
+      onPressed: _sending
+          ? null
+          : () => _send(
+                messageType: 'product_card',
+                productId: product.id,
+                body: 'Mình muốn hỏi tư vấn sản phẩm ${product.name}',
+                onSuccess: () => setState(() => _pendingProduct = null),
+              ),
+      style: FilledButton.styleFrom(
+        elevation: 0,
+        backgroundColor: KonniColors.brand,
+        foregroundColor: Colors.white,
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        minimumSize: const Size(0, 44),
+        visualDensity: VisualDensity.standard,
+        shape: const StadiumBorder(),
+      ),
+      child: const Text(
+        'Gửi sản phẩm này',
+        style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+      ),
+    );
+
+    final infoRow = Row(
+      children: [
+        ClipRRect(
+          borderRadius: BorderRadius.circular(10),
+          child: SizedBox(
+            width: 44,
+            height: 44,
+            child: ProductImage(src: product.image),
+          ),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                product.name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                  color: KonniColors.ink,
+                ),
+              ),
+              Text(
+                vnd(product.price),
+                style: const TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w700,
+                  color: KonniColors.brand,
+                  fontFeatures: [FontFeature.tabularFigures()],
+                ),
+              ),
+            ],
+          ),
+        ),
+        if (!largeText) ...[
+          const SizedBox(width: 8),
+          sendBtn,
+        ],
+      ],
+    );
+
+    return Container(
+      margin: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: KonniColors.surfaceSubtle,
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: largeText
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                infoRow,
+                const SizedBox(height: 10),
+                sendBtn,
+              ],
+            )
+          : infoRow,
     );
   }
 
@@ -547,66 +658,98 @@ class _ChatPageState extends State<ChatPage> {
         object(object(order['amounts'])['agreed'])['payableVnd'] ??
             order['agreedPayableVnd'] ??
             order['total']);
-    return Container(
-      margin: const EdgeInsets.fromLTRB(12, 10, 12, 2),
-      padding: const EdgeInsets.all(10),
-      decoration: BoxDecoration(
-        color: const Color(0xfff4f5f7),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: sakuraBorder),
+    final largeText = MediaQuery.textScalerOf(context).scale(14) > 21;
+    final sendBtn = FilledButton(
+      onPressed: _sending
+          ? null
+          : () => _send(
+                messageType: 'order_card',
+                orderId: oid,
+                body: 'Mình cần hỗ trợ đơn hàng $oid',
+                onSuccess: () => setState(() => _pendingOrder = null),
+              ),
+      style: FilledButton.styleFrom(
+        elevation: 0,
+        backgroundColor: KonniColors.brand,
+        foregroundColor: Colors.white,
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        minimumSize: const Size(0, 44),
+        visualDensity: VisualDensity.standard,
+        shape: const StadiumBorder(),
       ),
-      child: Row(
-        children: [
-          const Icon(Icons.receipt_long_outlined, color: brand, size: 22),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
+      child: const Text(
+        'Gửi đơn hàng này',
+        style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+      ),
+    );
+
+    final infoRow = Row(
+      children: [
+        Container(
+          width: 40,
+          height: 40,
+          decoration: const BoxDecoration(
+            color: KonniColors.brandSoft,
+            shape: BoxShape.circle,
+          ),
+          child: const Icon(
+            Icons.receipt_long_outlined,
+            color: KonniColors.brand,
+            size: 20,
+          ),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Đơn hàng $oid',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                  color: KonniColors.ink,
+                ),
+              ),
+              if (payable > 0)
                 Text(
-                  'Đơn hàng $oid',
+                  vnd(payable),
                   style: const TextStyle(
                     fontSize: 12.5,
                     fontWeight: FontWeight.w700,
-                    color: Color(0xff111827),
+                    color: KonniColors.brand,
+                    fontFeatures: [FontFeature.tabularFigures()],
                   ),
                 ),
-                if (payable > 0)
-                  Text(
-                    vnd(payable),
-                    style: const TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w700,
-                      color: brand,
-                    ),
-                  ),
-              ],
-            ),
+            ],
           ),
+        ),
+        if (!largeText) ...[
           const SizedBox(width: 8),
-          FilledButton(
-            onPressed: _sending
-                ? null
-                : () => _send(
-                      messageType: 'order_card',
-                      orderId: oid,
-                      body: 'Mình cần hỗ trợ đơn hàng $oid',
-                      onSuccess: () => setState(() => _pendingOrder = null),
-                    ),
-            style: FilledButton.styleFrom(
-              backgroundColor: brand,
-              foregroundColor: Colors.white,
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-              minimumSize: const Size(0, 32),
-              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-            ),
-            child: const Text(
-              'Gửi đơn hàng này',
-              style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700),
-            ),
-          ),
+          sendBtn,
         ],
+      ],
+    );
+
+    return Container(
+      margin: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: KonniColors.surfaceSubtle,
+        borderRadius: BorderRadius.circular(16),
       ),
+      child: largeText
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                infoRow,
+                const SizedBox(height: 10),
+                sendBtn,
+              ],
+            )
+          : infoRow,
     );
   }
 
@@ -618,14 +761,13 @@ class _ChatPageState extends State<ChatPage> {
 
     if (senderType == 'system' || msgType == 'system') {
       return Padding(
-        padding: const EdgeInsets.symmetric(vertical: 6),
+        padding: const EdgeInsets.symmetric(vertical: 8),
         child: Center(
           child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
             decoration: BoxDecoration(
-              color: const Color(0xfff9fafb),
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: const Color(0xffe5e7eb)),
+              color: KonniColors.surfaceSubtle,
+              borderRadius: BorderRadius.circular(16),
             ),
             child: Text(
               body,
@@ -633,7 +775,7 @@ class _ChatPageState extends State<ChatPage> {
               style: const TextStyle(
                 fontSize: 12,
                 height: 1.4,
-                color: Color(0xff6b7280),
+                color: KonniColors.inkMuted,
               ),
             ),
           ),
@@ -644,52 +786,61 @@ class _ChatPageState extends State<ChatPage> {
     final isMine = senderType == 'customer';
     final imgBytes =
         msgType == 'image' ? _decodeDataUrl(m['imageDataUrl'] as String?) : null;
+    final bubbleMaxWidth =
+        (MediaQuery.sizeOf(context).width * 0.82).clamp(220.0, 300.0);
 
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
       child: Align(
         alignment: isMine ? Alignment.centerRight : Alignment.centerLeft,
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 290),
+          constraints: BoxConstraints(maxWidth: bubbleMaxWidth),
           child: Column(
             crossAxisAlignment:
                 isMine ? CrossAxisAlignment.end : CrossAxisAlignment.start,
             children: [
               if (!isMine && str(m['senderName']).isNotEmpty)
                 Padding(
-                  padding: const EdgeInsets.only(left: 4, bottom: 3),
+                  padding: const EdgeInsets.only(left: 6, bottom: 4),
                   child: Text(
                     str(m['senderName']),
                     style: const TextStyle(
-                      fontSize: 11,
+                      fontSize: 11.5,
                       fontWeight: FontWeight.w600,
-                      color: Color(0xff6b7280),
+                      color: KonniColors.inkMuted,
                     ),
                   ),
                 ),
               Container(
-                padding: const EdgeInsets.all(10),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 13,
+                  vertical: 10,
+                ),
                 decoration: BoxDecoration(
-                  color: isMine ? brand : const Color(0xfff4f5f7),
+                  color: isMine ? KonniColors.brand : KonniColors.surfaceMuted,
                   borderRadius: BorderRadius.only(
-                    topLeft: const Radius.circular(14),
-                    topRight: const Radius.circular(14),
-                    bottomLeft: Radius.circular(isMine ? 14 : 4),
-                    bottomRight: Radius.circular(isMine ? 4 : 14),
+                    topLeft: const Radius.circular(20),
+                    topRight: const Radius.circular(20),
+                    bottomLeft: Radius.circular(isMine ? 20 : 6),
+                    bottomRight: Radius.circular(isMine ? 6 : 20),
                   ),
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     if (imgBytes != null) ...[
-                      GestureDetector(
-                        onTap: () => _openLightbox(imgBytes),
-                        child: ClipRRect(
-                          borderRadius: BorderRadius.circular(8),
-                          child: Image.memory(
-                            imgBytes,
-                            width: 210,
-                            fit: BoxFit.cover,
+                      Semantics(
+                        button: true,
+                        label: 'Xem ảnh lớn',
+                        child: GestureDetector(
+                          onTap: () => _openLightbox(imgBytes),
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(14),
+                            child: Image.memory(
+                              imgBytes,
+                              width: 210,
+                              fit: BoxFit.cover,
+                            ),
                           ),
                         ),
                       ),
@@ -697,20 +848,19 @@ class _ChatPageState extends State<ChatPage> {
                     ],
                     if (msgType == 'product_card') ...[
                       _productCardBubble(payload),
-                      if (body.isNotEmpty) const SizedBox(height: 6),
+                      if (body.isNotEmpty) const SizedBox(height: 8),
                     ],
                     if (msgType == 'order_card') ...[
                       _orderCardBubble(payload),
-                      if (body.isNotEmpty) const SizedBox(height: 6),
+                      if (body.isNotEmpty) const SizedBox(height: 8),
                     ],
                     if (body.isNotEmpty)
                       Text(
                         body,
                         style: TextStyle(
-                          fontSize: 13.5,
-                          height: 1.4,
-                          color:
-                              isMine ? Colors.white : const Color(0xff111827),
+                          fontSize: 14,
+                          height: 1.42,
+                          color: isMine ? Colors.white : KonniColors.ink,
                         ),
                       ),
                   ],
@@ -730,115 +880,137 @@ class _ChatPageState extends State<ChatPage> {
     final priceVnd = integer(payload['priceVnd']);
     final unit = str(payload['unit']);
     final matched = shop.product(pid);
+    final largeText = MediaQuery.textScalerOf(context).scale(14) > 21;
 
-    return Container(
-      width: 245,
-      padding: const EdgeInsets.all(9),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: const Color(0xffe5e7eb)),
+    final viewBtn = matched != null
+        ? OutlinedButton(
+            onPressed: () => Navigator.of(context).push<void>(
+              MaterialPageRoute(
+                builder: (_) => ProductPage(shop: shop, product: matched),
+              ),
+            ),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: KonniColors.ink,
+              side: const BorderSide(color: KonniColors.border),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+              minimumSize: const Size(0, 44),
+              visualDensity: VisualDensity.standard,
+              shape: const StadiumBorder(),
+            ),
+            child: const Text(
+              'Xem',
+              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+            ),
+          )
+        : null;
+
+    final addBtn = FilledButton(
+      onPressed: matched == null ||
+              !matched.purchasable ||
+              matched.stock <= 0 ||
+              shop.checkoutLocked
+          ? null
+          : () {
+              shop.setQuantity(pid, (shop.cart[pid] ?? 0) + 1);
+              showAppToast(
+                context,
+                message: 'Đã thêm ${matched.name} vào giỏ',
+                icon: Icons.shopping_cart_outlined,
+                iconColor: KonniColors.success,
+              );
+            },
+      style: FilledButton.styleFrom(
+        elevation: 0,
+        backgroundColor: KonniColors.brand,
+        foregroundColor: Colors.white,
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+        minimumSize: const Size(0, 44),
+        visualDensity: VisualDensity.standard,
+        shape: const StadiumBorder(),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              ClipRRect(
-                borderRadius: BorderRadius.circular(6),
-                child: SizedBox(
-                  width: 46,
-                  height: 46,
-                  child: ProductImage(src: image),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      name.isEmpty ? 'Sản phẩm Konni Mart' : name,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w700,
-                        color: Color(0xff111827),
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      '${vnd(priceVnd)}${unit.isNotEmpty ? ' / $unit' : ''}',
-                      style: const TextStyle(
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w800,
-                        color: brand,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          if (pid.isNotEmpty) ...[
-            const SizedBox(height: 8),
+      child: const Text(
+        'Thêm vào giỏ',
+        style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+      ),
+    );
+
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 256),
+      child: Container(
+        padding: const EdgeInsets.all(10),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(14),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
             Row(
               children: [
-                if (matched != null)
-                  Expanded(
-                    child: OutlinedButton(
-                      onPressed: () => Navigator.of(context).push<void>(
-                        MaterialPageRoute(
-                          builder: (_) =>
-                              ProductPage(shop: shop, product: matched),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(10),
+                  child: SizedBox(
+                    width: 48,
+                    height: 48,
+                    child: ProductImage(src: image),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        name.isEmpty ? 'Sản phẩm Konni Mart' : name,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w700,
+                          color: KonniColors.ink,
                         ),
                       ),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: const Color(0xff111827),
-                        side: const BorderSide(color: Color(0xffe5e7eb)),
-                        padding: const EdgeInsets.symmetric(vertical: 6),
-                        minimumSize: const Size(0, 32),
-                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      const SizedBox(height: 2),
+                      Text(
+                        '${vnd(priceVnd)}${unit.isNotEmpty ? ' / $unit' : ''}',
+                        style: const TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w700,
+                          color: KonniColors.brand,
+                          fontFeatures: [FontFeature.tabularFigures()],
+                        ),
                       ),
-                      child: const Text('Xem', style: TextStyle(fontSize: 11.5)),
-                    ),
-                  ),
-                if (matched != null) const SizedBox(width: 6),
-                Expanded(
-                  child: FilledButton(
-                    onPressed: matched == null ||
-                            !matched.purchasable ||
-                            matched.stock <= 0 ||
-                            shop.checkoutLocked
-                        ? null
-                        : () {
-                            shop.setQuantity(pid, (shop.cart[pid] ?? 0) + 1);
-                            showAppToast(
-                              context,
-                              message: 'Đã thêm ${matched.name} vào giỏ',
-                              icon: Icons.shopping_cart_outlined,
-                              iconColor: const Color(0xff16794f),
-                            );
-                          },
-                    style: FilledButton.styleFrom(
-                      backgroundColor: brand,
-                      foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(vertical: 6),
-                      minimumSize: const Size(0, 32),
-                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    ),
-                    child: const Text(
-                      'Thêm vào giỏ',
-                      style:
-                          TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700),
-                    ),
+                    ],
                   ),
                 ),
               ],
             ),
+            if (pid.isNotEmpty) ...[
+              const SizedBox(height: 10),
+              if (largeText)
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (viewBtn != null) ...[
+                      viewBtn,
+                      const SizedBox(height: 6),
+                    ],
+                    addBtn,
+                  ],
+                )
+              else
+                Row(
+                  children: [
+                    if (viewBtn != null) ...[
+                      Expanded(child: viewBtn),
+                      const SizedBox(width: 6),
+                    ],
+                    Expanded(flex: viewBtn != null ? 2 : 1, child: addBtn),
+                  ],
+                ),
+            ],
           ],
-        ],
+        ),
       ),
     );
   }
@@ -847,51 +1019,72 @@ class _ChatPageState extends State<ChatPage> {
     final oid = str(payload['orderId']);
     final payableVnd = integer(payload['payableVnd']);
     final itemCount = integer(payload['itemCount']);
-    return InkWell(
-      onTap: oid.isEmpty
-          ? null
-          : () => Navigator.of(context).push<void>(
-                MaterialPageRoute(
-                  builder: (_) => OrderDetailPage(shop: shop, id: oid),
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 256),
+      child: Material(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(14),
+          onTap: oid.isEmpty
+              ? null
+              : () => Navigator.of(context).push<void>(
+                    MaterialPageRoute(
+                      builder: (_) => OrderDetailPage(shop: shop, id: oid),
+                    ),
+                  ),
+          child: Padding(
+            padding: const EdgeInsets.all(10),
+            child: Row(
+              children: [
+                Container(
+                  width: 36,
+                  height: 36,
+                  decoration: const BoxDecoration(
+                    color: KonniColors.brandSoft,
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Icon(
+                    Icons.receipt_long_outlined,
+                    size: 18,
+                    color: KonniColors.brand,
+                  ),
                 ),
-              ),
-      child: Container(
-        width: 235,
-        padding: const EdgeInsets.all(9),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: const Color(0xffe5e7eb)),
-        ),
-        child: Row(
-          children: [
-            const Icon(Icons.receipt_long_outlined, size: 20, color: brand),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Đơn $oid',
-                    style: const TextStyle(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w700,
-                      color: Color(0xff111827),
-                    ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Đơn $oid',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w700,
+                          color: KonniColors.ink,
+                        ),
+                      ),
+                      Text(
+                        '$itemCount món · ${vnd(payableVnd)}',
+                        style: const TextStyle(
+                          fontSize: 11.5,
+                          color: KonniColors.inkMuted,
+                          fontFeatures: [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                    ],
                   ),
-                  Text(
-                    '$itemCount món · ${vnd(payableVnd)}',
-                    style: const TextStyle(
-                      fontSize: 11.5,
-                      color: Color(0xff6b7280),
-                    ),
-                  ),
-                ],
-              ),
+                ),
+                const Icon(
+                  Icons.chevron_right_rounded,
+                  size: 18,
+                  color: KonniColors.inkSubtle,
+                ),
+              ],
             ),
-            const Icon(Icons.chevron_right_rounded,
-                size: 18, color: Color(0xff9ca3af)),
-          ],
+          ),
         ),
       ),
     );
@@ -903,17 +1096,21 @@ class _ChatPageState extends State<ChatPage> {
       child: Container(
         padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
         decoration: const BoxDecoration(
-          color: Colors.white,
-          border: Border(top: BorderSide(color: Color(0xffe5e7eb))),
+          color: KonniColors.canvas,
         ),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.end,
           children: [
             IconButton(
               tooltip: 'Gửi hình ảnh',
+              constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
               onPressed: _sending ? null : _pickAndSendImage,
-              icon: const Icon(Icons.image_outlined, color: Color(0xff4b5563)),
+              icon: const Icon(
+                Icons.image_outlined,
+                color: KonniColors.inkSecondary,
+              ),
             ),
+            const SizedBox(width: 2),
             Expanded(
               child: TextField(
                 controller: _textController,
@@ -929,18 +1126,30 @@ class _ChatPageState extends State<ChatPage> {
                     );
                   }
                 },
-                style: const TextStyle(fontSize: 14),
+                style: const TextStyle(fontSize: 14, color: KonniColors.ink),
                 decoration: InputDecoration(
                   hintText: 'Nhắn hỏi sữa, bỉm, date hoặc đơn hàng...',
                   hintStyle: const TextStyle(
-                      fontSize: 13.5, color: Color(0xff9ca3af)),
+                    fontSize: 13.5,
+                    color: KonniColors.inkSubtle,
+                  ),
                   filled: true,
-                  fillColor: const Color(0xfff4f5f7),
+                  fillColor: KonniColors.surfaceMuted,
                   isDense: true,
-                  contentPadding:
-                      const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 12,
+                  ),
                   border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(20),
+                    borderRadius: BorderRadius.circular(24),
+                    borderSide: BorderSide.none,
+                  ),
+                  enabledBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(24),
+                    borderSide: BorderSide.none,
+                  ),
+                  focusedBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(24),
                     borderSide: BorderSide.none,
                   ),
                 ),
@@ -961,15 +1170,18 @@ class _ChatPageState extends State<ChatPage> {
                       );
                     },
               style: IconButton.styleFrom(
-                backgroundColor: brand,
+                backgroundColor: KonniColors.brand,
                 foregroundColor: Colors.white,
+                minimumSize: const Size(44, 44),
               ),
               icon: _sending
                   ? const SizedBox(
                       width: 16,
                       height: 16,
                       child: CircularProgressIndicator(
-                          strokeWidth: 2, color: Colors.white),
+                        strokeWidth: 2,
+                        color: Colors.white,
+                      ),
                     )
                   : const Icon(Icons.send_rounded, size: 18),
             ),
