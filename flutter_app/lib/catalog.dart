@@ -241,9 +241,19 @@ class ProductImage extends StatelessWidget {
         height: double.infinity,
         gaplessPlayback: true,
         filterQuality: FilterQuality.low,
-        loadingBuilder: (context, child, loadingProgress) {
-          if (loadingProgress == null) return child;
-          return const ColoredBox(color: Color(0xfff3f4f6));
+        frameBuilder: (context, child, frame, wasSynchronouslyLoaded) {
+          if (wasSynchronouslyLoaded || MediaQuery.disableAnimationsOf(context)) {
+            return child;
+          }
+          return ColoredBox(
+            color: const Color(0xfff3f4f6),
+            child: AnimatedOpacity(
+              opacity: frame == null ? 0.0 : 1.0,
+              duration: const Duration(milliseconds: 220),
+              curve: Curves.easeOut,
+              child: child,
+            ),
+          );
         },
         errorBuilder: (context, error, stack) => placeholder);
   }

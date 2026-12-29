@@ -50,13 +50,13 @@ abstract final class KonniRadius {
 
 /// Unified motion durations and curves (respect MediaQuery.disableAnimationsOf).
 abstract final class KonniMotion {
-  static const fast = Duration(milliseconds: 160);
-  static const normal = Duration(milliseconds: 260);
-  static const sheet = Duration(milliseconds: 320);
-  static const bounce = Duration(milliseconds: 360);
+  static const fast = Duration(milliseconds: 180);
+  static const normal = Duration(milliseconds: 280);
+  static const sheet = Duration(milliseconds: 340);
+  static const bounce = Duration(milliseconds: 380);
   static const celebration = Duration(milliseconds: 880);
-  static const curve = Curves.easeOutCubic;
-  static const spring = Curves.easeOutBack;
+  static const curve = Cubic(0.22, 1.0, 0.36, 1.0);
+  static const spring = Cubic(0.34, 1.28, 0.64, 1.0);
 }
 
 /// Interactive iOS/Zalo-style slide transition with edge-swipe-to-go-back gesture,

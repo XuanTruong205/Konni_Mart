@@ -879,25 +879,29 @@ class _KonniBottomNavState extends State<_KonniBottomNav>
                                           (2.0 * metrics.slot) /
                                               (slotCount - 1);
 
-                                  return Stack(
-                                    children: [
-                                      // Continuous finger-tracking indicator pill
-                                      Opacity(
-                                        opacity: metrics.opacity,
-                                        child: Align(
+                                  return RepaintBoundary(
+                                    child: Stack(
+                                      children: [
+                                        // Continuous finger-tracking indicator pill (alpha-baked, zero saveLayer)
+                                        Align(
                                           alignment: Alignment(alignX, 0),
-                                          child: Transform.scale(
-                                            scale: _isScrubbing &&
-                                                    !reduceMotion
+                                          child: AnimatedScale(
+                                            scale: _isScrubbing && !reduceMotion
                                                 ? 1.04
                                                 : 1.0,
+                                            duration: reduceMotion
+                                                ? Duration.zero
+                                                : KonniMotion.fast,
+                                            curve: KonniMotion.curve,
                                             child: SizedBox(
                                               width: slotWidth,
                                               height: double.infinity,
                                               child: DecoratedBox(
                                                 decoration: BoxDecoration(
-                                                  color:
-                                                      KonniColors.brandSoft,
+                                                  color: KonniColors.brandSoft
+                                                      .withValues(
+                                                          alpha: metrics.opacity
+                                                              .clamp(0.0, 1.0)),
                                                   borderRadius:
                                                       BorderRadius.circular(
                                                           999),
@@ -906,7 +910,6 @@ class _KonniBottomNavState extends State<_KonniBottomNav>
                                             ),
                                           ),
                                         ),
-                                      ),
                                       Row(
                                         children: List.generate(slotCount,
                                             (slotIdx) {
@@ -1010,7 +1013,8 @@ class _KonniBottomNavState extends State<_KonniBottomNav>
                                         }),
                                       ),
                                     ],
-                                  );
+                                  ),
+                                );
                                 },
                               ),
                             ),
@@ -1180,7 +1184,7 @@ class _KonniSplashGateState extends State<_KonniSplashGate>
     _scaleAnim = Tween<double>(begin: 0.82, end: 1.0).animate(
       CurvedAnimation(
         parent: _introCtrl,
-        curve: const Interval(0.0, 0.62, curve: Curves.easeOutBack),
+        curve: const Interval(0.0, 0.62, curve: KonniMotion.spring),
       ),
     );
     _glideInAnim = Tween<Offset>(
@@ -1189,7 +1193,7 @@ class _KonniSplashGateState extends State<_KonniSplashGate>
     ).animate(
       CurvedAnimation(
         parent: _introCtrl,
-        curve: const Interval(0.0, 0.65, curve: Curves.easeOutBack),
+        curve: const Interval(0.0, 0.65, curve: KonniMotion.spring),
       ),
     );
     _titleFade = CurvedAnimation(

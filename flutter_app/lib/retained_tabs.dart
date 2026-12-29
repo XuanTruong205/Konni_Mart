@@ -2,6 +2,8 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 
+import 'konni_theme.dart' show KonniMotion;
+
 /// Keeps visited tabs alive while the viewport lays out only the current page
 /// (plus adjacent page during interactive finger swipe when [onIndexChanged] is provided).
 ///
@@ -45,8 +47,18 @@ class _RetainedTabViewState extends State<RetainedTabView>
   late final List<Widget?> _pages = List.filled(widget.children.length, null);
   late final AnimationController _switchCtrl = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 230),
+    duration: const Duration(milliseconds: 260),
     value: 1.0,
+  );
+  late final Animation<double> _switchCurved = CurvedAnimation(
+    parent: _switchCtrl,
+    curve: KonniMotion.curve,
+  );
+  late final Animation<double> _switchOpacity =
+      Tween<double>(begin: 0.45, end: 1.0).animate(_switchCurved);
+  late final List<_PageOpacityAnimation> _pageFadeAnims = List.generate(
+    widget.children.length,
+    (_) => _PageOpacityAnimation(1.0),
   );
   int _direction = 1;
   bool _programmaticAnim = false;
@@ -82,6 +94,10 @@ class _RetainedTabViewState extends State<RetainedTabView>
     if (page == null) return;
     widget.pagePosition?.value =
         page.clamp(0.0, (widget.children.length - 1).toDouble());
+    for (var i = 0; i < _pageFadeAnims.length; i++) {
+      final delta = (page - i).abs().clamp(0.0, 1.0);
+      _pageFadeAnims[i].value = (1.0 - delta * 0.22).clamp(0.0, 1.0);
+    }
 
     if (widget.onIndexChanged == null || _programmaticAnim) {
       return;
@@ -223,9 +239,9 @@ class _RetainedTabViewState extends State<RetainedTabView>
               .animateToPage(
                 expectedIndex,
                 duration: Duration(
-                  milliseconds: distance > 1.5 ? 320 : 270,
+                  milliseconds: distance > 1.5 ? 360 : 290,
                 ),
-                curve: Curves.easeOutCubic,
+                curve: KonniMotion.curve,
               )
               .whenComplete(() {
             if (!mounted || widget.index != expectedIndex) return;
@@ -277,31 +293,32 @@ class _RetainedTabViewState extends State<RetainedTabView>
           : null,
       itemCount: widget.children.length,
       itemBuilder: (context, index) {
-        final pageChild = _pages[index] ?? const SizedBox.shrink();
+        final pageChild = RepaintBoundary(
+          child: _pages[index] ?? const SizedBox.shrink(),
+        );
         if (!swipeEnabled || reduceMotion) return pageChild;
-        return AnimatedBuilder(
-          animation: _controller,
-          builder: (context, child) {
-            if (!_controller.hasClients ||
-                !_controller.position.hasContentDimensions) {
-              return child!;
-            }
-            final page = _controller.page ?? widget.index.toDouble();
-            final delta = (page - index).clamp(-1.0, 1.0);
-            if (delta.abs() < 0.001) return child!;
-            final scale = 1.0 - delta.abs() * 0.035;
-            final opacity = 1.0 - delta.abs() * 0.22;
-            return Opacity(
-              opacity: opacity.clamp(0.0, 1.0),
-              child: Transform.scale(
+        return FadeTransition(
+          opacity: _pageFadeAnims[index],
+          child: AnimatedBuilder(
+            animation: _controller,
+            builder: (context, child) {
+              if (!_controller.hasClients ||
+                  !_controller.position.hasContentDimensions) {
+                return child!;
+              }
+              final page = _controller.page ?? widget.index.toDouble();
+              final delta = (page - index).clamp(-1.0, 1.0);
+              if (delta.abs() < 0.001) return child!;
+              final scale = 1.0 - delta.abs() * 0.032;
+              return Transform.scale(
                 scale: scale,
                 alignment:
                     delta > 0 ? Alignment.centerRight : Alignment.centerLeft,
                 child: child,
-              ),
-            );
-          },
-          child: pageChild,
+              );
+            },
+            child: pageChild,
+          ),
         );
       },
     );
@@ -334,23 +351,39 @@ class _RetainedTabViewState extends State<RetainedTabView>
     }
 
     if (reduceMotion) return wrapped;
-    return AnimatedBuilder(
-      animation: _switchCtrl,
-      builder: (_, child) {
-        final t = Curves.easeOutCubic.transform(_switchCtrl.value);
-        final dx = (1.0 - t) * 18.0 * _direction;
-        final opacity = 0.45 + 0.55 * t;
-        return Opacity(
-          opacity: opacity.clamp(0.0, 1.0),
-          child: Transform.translate(
-            offset: Offset(dx, 0),
-            child: child,
-          ),
-        );
-      },
-      child: wrapped,
+    return FadeTransition(
+      opacity: _switchOpacity,
+      child: AnimatedBuilder(
+        animation: _switchCurved,
+        builder: (_, child) => Transform.translate(
+          offset: Offset((1.0 - _switchCurved.value) * 18.0 * _direction, 0),
+          child: child,
+        ),
+        child: wrapped,
+      ),
     );
   }
+}
+
+class _PageOpacityAnimation extends Animation<double>
+    with
+        AnimationEagerListenerMixin,
+        AnimationLocalListenersMixin,
+        AnimationLocalStatusListenersMixin {
+  _PageOpacityAnimation(this._value);
+  double _value;
+
+  @override
+  double get value => _value;
+
+  set value(double next) {
+    if ((_value - next).abs() < 0.0005) return;
+    _value = next;
+    notifyListeners();
+  }
+
+  @override
+  AnimationStatus get status => AnimationStatus.completed;
 }
 
 class _RetainedPage extends StatefulWidget {

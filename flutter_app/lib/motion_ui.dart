@@ -71,10 +71,11 @@ class _DuoPressButtonState extends State<DuoPressButton> {
         ),
         child: Padding(
           padding: EdgeInsets.only(bottom: enabled ? widget.depth : 1.5),
-          child: AnimatedContainer(
-            duration: reduce ? Duration.zero : const Duration(milliseconds: 95),
-            curve: _pressed ? Curves.easeOut : Curves.easeOutBack,
-            transform: Matrix4.translationValues(0, dy, 0),
+          child: RepaintBoundary(
+            child: AnimatedContainer(
+              duration: reduce ? Duration.zero : const Duration(milliseconds: 120),
+              curve: _pressed ? Curves.easeOutCubic : KonniMotion.spring,
+              transform: Matrix4.translationValues(0, dy, 0),
             child: FilledButton(
               key: widget.buttonKey,
               onPressed: widget.onPressed,
@@ -92,6 +93,7 @@ class _DuoPressButtonState extends State<DuoPressButton> {
                 ),
               ),
               child: widget.child,
+            ),
             ),
           ),
         ),
@@ -261,13 +263,20 @@ class DuoFloatingReward extends StatefulWidget {
 class _DuoFloatingRewardState extends State<DuoFloatingReward>
     with SingleTickerProviderStateMixin {
   late final AnimationController _ctrl;
+  late final Animation<double> _opacity;
 
   @override
   void initState() {
     super.initState();
     _ctrl = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 760),
+      duration: const Duration(milliseconds: 780),
+    );
+    _opacity = Tween<double>(begin: 1.0, end: 0.0).animate(
+      CurvedAnimation(
+        parent: _ctrl,
+        curve: const Interval(0.62, 1.0, curve: Curves.easeOut),
+      ),
     );
   }
 
@@ -302,13 +311,11 @@ class _DuoFloatingRewardState extends State<DuoFloatingReward>
           }
           final t = _ctrl.value;
           final scale = t < 0.28
-              ? Curves.easeOutBack.transform((t / 0.28).clamp(0.0, 1.0))
+              ? KonniMotion.spring.transform((t / 0.28).clamp(0.0, 1.0))
               : 1.0;
-          final dy = -34.0 * Curves.easeOutCubic.transform(t);
-          final alpha =
-              t < 0.65 ? 1.0 : (1.0 - ((t - 0.65) / 0.35)).clamp(0.0, 1.0);
-          return Opacity(
-            opacity: alpha,
+          final dy = -34.0 * KonniMotion.curve.transform(t);
+          return FadeTransition(
+            opacity: _opacity,
             child: Transform.translate(
               offset: Offset(0, dy),
               child: Transform.scale(scale: scale, child: child),
@@ -466,11 +473,13 @@ class _DuoHeartPopState extends State<DuoHeartPop>
           final scale = t == 0 || t >= 1
               ? 1.0
               : (t < 0.45
-                  ? 1.0 + 0.34 * Curves.easeOut.transform(t / 0.45)
-                  : 1.34 - 0.34 * Curves.easeOutBack.transform((t - 0.45) / 0.55));
-          return CustomPaint(
-            painter: t > 0 && t < 1 ? _SparklePainter(progress: t) : null,
-            child: Transform.scale(scale: scale, child: child),
+                  ? 1.0 + 0.32 * KonniMotion.curve.transform(t / 0.45)
+                  : 1.32 - 0.32 * KonniMotion.spring.transform((t - 0.45) / 0.55));
+          return RepaintBoundary(
+            child: CustomPaint(
+              painter: t > 0 && t < 1 ? _SparklePainter(progress: t) : null,
+              child: Transform.scale(scale: scale, child: child),
+            ),
           );
         },
         child: Icon(
@@ -651,8 +660,9 @@ class _DuoPriceCounterState extends State<DuoPriceCounter> {
   }
 }
 
-/// Smooth upward entrance animation executed once on mount.
-class DuoFadeSlideIn extends StatelessWidget {
+/// Smooth upward entrance animation executed once on mount using compositor
+/// [FadeTransition] (avoids expensive per-frame `Opacity` saveLayers).
+class DuoFadeSlideIn extends StatefulWidget {
   const DuoFadeSlideIn({
     super.key,
     required this.child,
@@ -665,34 +675,57 @@ class DuoFadeSlideIn extends StatelessWidget {
   final Duration duration;
 
   @override
+  State<DuoFadeSlideIn> createState() => _DuoFadeSlideInState();
+}
+
+class _DuoFadeSlideInState extends State<DuoFadeSlideIn>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _ctrl;
+  late final Animation<double> _curved;
+
+  @override
+  void initState() {
+    super.initState();
+    _ctrl = AnimationController(vsync: this, duration: widget.duration);
+    _curved = CurvedAnimation(parent: _ctrl, curve: KonniMotion.curve);
+    _ctrl.forward();
+  }
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final reduce = MediaQuery.disableAnimationsOf(context);
-    if (reduce) return child;
-    return TweenAnimationBuilder<double>(
-      tween: Tween<double>(begin: 0, end: 1),
-      duration: duration,
-      curve: Curves.easeOutCubic,
-      builder: (_, t, inner) => Opacity(
-        opacity: t,
-        child: Transform.translate(
-          offset: Offset(0, offsetY * (1 - t)),
-          child: inner,
+    if (MediaQuery.disableAnimationsOf(context)) return widget.child;
+    return RepaintBoundary(
+      child: FadeTransition(
+        opacity: _curved,
+        child: AnimatedBuilder(
+          animation: _curved,
+          builder: (_, inner) => Transform.translate(
+            offset: Offset(0, widget.offsetY * (1.0 - _curved.value)),
+            child: inner,
+          ),
+          child: widget.child,
         ),
       ),
-      child: child,
     );
   }
 }
 
 /// Choreographed staggered cascade entrance (Ticker-driven, zero pending Timers).
-/// Animates [Opacity], [Transform.translate], and subtle [Transform.scale] on GPU.
-class KonniStaggerIn extends StatelessWidget {
+/// Uses GPU-composited [FadeTransition] + [ScaleTransition] + [Transform.translate]
+/// inside a [RepaintBoundary] to eliminate `Opacity` saveLayer stalls.
+class KonniStaggerIn extends StatefulWidget {
   const KonniStaggerIn({
     super.key,
     required this.index,
     required this.child,
-    this.stepMs = 45,
-    this.baseMs = 300,
+    this.stepMs = 40,
+    this.baseMs = 310,
     this.maxStaggerIndex = 8,
     this.offsetY = 14,
     this.offsetX = 0,
@@ -709,35 +742,67 @@ class KonniStaggerIn extends StatelessWidget {
   final double scaleFrom;
 
   @override
-  Widget build(BuildContext context) {
-    if (MediaQuery.disableAnimationsOf(context)) return child;
-    final clamped = index.clamp(0, maxStaggerIndex);
-    final delayMs = clamped * stepMs;
-    final totalMs = delayMs + baseMs;
-    final startFrac = totalMs > 0 ? delayMs / totalMs : 0.0;
+  State<KonniStaggerIn> createState() => _KonniStaggerInState();
+}
 
-    return TweenAnimationBuilder<double>(
-      tween: Tween<double>(begin: 0.0, end: 1.0),
-      duration: Duration(milliseconds: totalMs),
+class _KonniStaggerInState extends State<KonniStaggerIn>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _ctrl;
+  late final Animation<double> _curved;
+  late final Animation<double> _scale;
+
+  @override
+  void initState() {
+    super.initState();
+    final clamped = widget.index.clamp(0, widget.maxStaggerIndex);
+    final delayMs = clamped * widget.stepMs;
+    final totalMs = delayMs + widget.baseMs;
+    final startFrac = totalMs > 0 ? delayMs / totalMs : 0.0;
+    _ctrl = AnimationController(
+      vsync: this,
+      duration: Duration(milliseconds: totalMs > 0 ? totalMs : 1),
+    );
+    _curved = CurvedAnimation(
+      parent: _ctrl,
       curve: Interval(startFrac, 1.0, curve: KonniMotion.curve),
-      builder: (_, t, inner) {
-        final inv = 1.0 - t;
-        final scale = scaleFrom + (1.0 - scaleFrom) * t;
-        return Opacity(
-          opacity: t.clamp(0.0, 1.0),
-          child: Transform.translate(
-            offset: Offset(offsetX * inv, offsetY * inv),
-            child: Transform.scale(scale: scale, child: inner),
+    );
+    _scale = Tween<double>(begin: widget.scaleFrom, end: 1.0).animate(_curved);
+    _ctrl.forward();
+  }
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (MediaQuery.disableAnimationsOf(context)) return widget.child;
+    return RepaintBoundary(
+      child: FadeTransition(
+        opacity: _curved,
+        child: ScaleTransition(
+          scale: _scale,
+          child: AnimatedBuilder(
+            animation: _curved,
+            builder: (_, inner) {
+              final inv = 1.0 - _curved.value;
+              return Transform.translate(
+                offset: Offset(widget.offsetX * inv, widget.offsetY * inv),
+                child: inner,
+              );
+            },
+            child: widget.child,
           ),
-        );
-      },
-      child: child,
+        ),
+      ),
     );
   }
 }
 
-/// Tactile physical spring press wrapper using [Listener] so it never competes
-/// in the gesture arena with inner [InkWell]s or [IconButton]s.
+/// Tactile physical spring press wrapper using [Listener] + [ScaleTransition]
+/// (zero `setState` rebuilds on press/release, never competes in gesture arena).
 class KonniSpringTap extends StatefulWidget {
   const KonniSpringTap({
     super.key,
@@ -754,12 +819,54 @@ class KonniSpringTap extends StatefulWidget {
   State<KonniSpringTap> createState() => _KonniSpringTapState();
 }
 
-class _KonniSpringTapState extends State<KonniSpringTap> {
-  bool _pressed = false;
+class _KonniSpringTapState extends State<KonniSpringTap>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _ctrl;
+  late Animation<double> _scale;
 
-  void _set(bool value) {
-    if (_pressed == value || !mounted) return;
-    setState(() => _pressed = value);
+  @override
+  void initState() {
+    super.initState();
+    _ctrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 95),
+      reverseDuration: const Duration(milliseconds: 260),
+    );
+    _bindScale();
+  }
+
+  void _bindScale() {
+    _scale = Tween<double>(begin: 1.0, end: widget.pressScale).animate(
+      CurvedAnimation(
+        parent: _ctrl,
+        curve: Curves.easeOutCubic,
+        reverseCurve: KonniMotion.spring,
+      ),
+    );
+  }
+
+  @override
+  void didUpdateWidget(covariant KonniSpringTap oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.pressScale != widget.pressScale) {
+      _bindScale();
+    }
+  }
+
+  void _press() {
+    if (!mounted) return;
+    _ctrl.forward();
+  }
+
+  void _release() {
+    if (!mounted) return;
+    _ctrl.reverse();
+  }
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
   }
 
   @override
@@ -769,16 +876,14 @@ class _KonniSpringTapState extends State<KonniSpringTap> {
     }
     return Listener(
       behavior: HitTestBehavior.translucent,
-      onPointerDown: (_) => _set(true),
-      onPointerUp: (_) => _set(false),
-      onPointerCancel: (_) => _set(false),
-      child: AnimatedScale(
-        scale: _pressed ? widget.pressScale : 1.0,
-        duration: _pressed
-            ? const Duration(milliseconds: 95)
-            : const Duration(milliseconds: 280),
-        curve: _pressed ? Curves.easeOut : Curves.easeOutBack,
-        child: widget.child,
+      onPointerDown: (_) => _press(),
+      onPointerUp: (_) => _release(),
+      onPointerCancel: (_) => _release(),
+      child: RepaintBoundary(
+        child: ScaleTransition(
+          scale: _scale,
+          child: widget.child,
+        ),
       ),
     );
   }
@@ -899,7 +1004,7 @@ class _AnimatedCheckmarkPainter extends CustomPainter {
     // 4. Continuous self-drawing checkmark path
     final checkRaw = ((progress - 0.38) / 0.52).clamp(0.0, 1.0);
     if (checkRaw > 0) {
-      final checkT = Curves.easeOutBack.transform(checkRaw).clamp(0.0, 1.06);
+      final checkT = KonniMotion.spring.transform(checkRaw).clamp(0.0, 1.05);
       final p0 = Offset(center.dx - radius * 0.34, center.dy + radius * 0.02);
       final p1 = Offset(center.dx - radius * 0.08, center.dy + radius * 0.28);
       final p2 = Offset(center.dx + radius * 0.38, center.dy - radius * 0.22);

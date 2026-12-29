@@ -617,7 +617,7 @@ class _CartPlusBurstState extends State<_CartPlusBurst>
             final x = inv * inv * p0.dx + 2 * inv * t * p1.dx + t * t * p2.dx;
             final y = inv * inv * p0.dy + 2 * inv * t * p1.dy + t * t * p2.dy;
             final scale = raw < 0.22
-                ? 0.85 + 0.32 * Curves.easeOutBack.transform(raw / 0.22)
+                ? 0.85 + 0.32 * KonniMotion.spring.transform(raw / 0.22)
                 : 1.17 - 0.68 * ((raw - 0.22) / 0.78).clamp(0.0, 1.0);
             final opacity =
                 raw < 0.84 ? 1.0 : ((1.0 - raw) / 0.16).clamp(0.0, 1.0);
@@ -626,9 +626,11 @@ class _CartPlusBurstState extends State<_CartPlusBurst>
               left: x - 22,
               top: y - 14,
               child: IgnorePointer(
-                child: Opacity(
-                  opacity: opacity,
-                  child: Transform.scale(scale: scale, child: child),
+                child: RepaintBoundary(
+                  child: FadeTransition(
+                    opacity: AlwaysStoppedAnimation<double>(opacity),
+                    child: Transform.scale(scale: scale, child: child),
+                  ),
                 ),
               ),
             );
