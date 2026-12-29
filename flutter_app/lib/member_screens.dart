@@ -788,10 +788,14 @@ class _PhoneAuthSheetState extends State<_PhoneAuthSheet>
             // Layer 2: Expanding Wine full-screen Welcome overlay (GPU-composited FadeTransition, zero Opacity saveLayer)
             if (showingWelcome)
               Positioned.fill(
-                child: GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: _popSuccess,
-                  child: SafeArea(
+                child: KonniSakuraBurst(
+                  autoPlay: true,
+                  subtle: true,
+                  duration: const Duration(milliseconds: 1080),
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: _popSuccess,
+                    child: SafeArea(
                       child: Center(
                         child: SingleChildScrollView(
                           padding: const EdgeInsets.symmetric(
@@ -918,6 +922,7 @@ class _PhoneAuthSheetState extends State<_PhoneAuthSheet>
                         ),
                     ),
                   ),
+                ),
                 ),
               ),
           ],
@@ -5097,7 +5102,7 @@ class _PromotionsPageState extends State<PromotionsPage> {
     final code = meta.code;
     final prev = shop.coupon.trim().toUpperCase();
     if (prev == code.toUpperCase()) return;
-    HapticFeedback.lightImpact();
+    HapticFeedback.mediumImpact();
     final saved = await shop.setCoupon(code);
     if (!mounted) return;
     showAppToast(
@@ -5927,7 +5932,7 @@ class _PromotionsPageState extends State<PromotionsPage> {
   }
 }
 
-class _VoucherTicketCardV2 extends StatelessWidget {
+class _VoucherTicketCardV2 extends StatefulWidget {
   const _VoucherTicketCardV2({
     required this.meta,
     required this.applied,
@@ -5949,7 +5954,90 @@ class _VoucherTicketCardV2 extends StatelessWidget {
   final VoidCallback? onRemove;
 
   @override
+  State<_VoucherTicketCardV2> createState() => _VoucherTicketCardV2State();
+}
+
+class _VoucherTicketCardV2State extends State<_VoucherTicketCardV2>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _stampCtrl;
+  late final Animation<double> _cardScale;
+  late final Animation<double> _sheenProgress;
+  late final Animation<double> _badgeFade;
+
+  @override
+  void initState() {
+    super.initState();
+    _stampCtrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 560),
+    );
+    _cardScale = TweenSequence<double>([
+      TweenSequenceItem(
+        tween: Tween<double>(begin: 1.0, end: 0.986)
+            .chain(CurveTween(curve: Curves.easeOutCubic)),
+        weight: 22,
+      ),
+      TweenSequenceItem(
+        tween: Tween<double>(begin: 0.986, end: 1.0)
+            .chain(CurveTween(curve: KonniMotion.spring)),
+        weight: 36,
+      ),
+      TweenSequenceItem(
+        tween: ConstantTween<double>(1.0),
+        weight: 42,
+      ),
+    ]).animate(_stampCtrl);
+    _sheenProgress = CurvedAnimation(
+      parent: _stampCtrl,
+      curve: const Interval(0.06, 0.78, curve: Curves.easeOutCubic),
+    );
+    _badgeFade = CurvedAnimation(
+      parent: _stampCtrl,
+      curve: const Interval(0.10, 0.32, curve: Curves.easeOut),
+    );
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context) &&
+        (_stampCtrl.isAnimating || _stampCtrl.value != 0)) {
+      _stampCtrl.stop();
+      _stampCtrl.value = 0;
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant _VoucherTicketCardV2 oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.applied && !oldWidget.applied && !widget.meta.isUnavailable) {
+      if (!MediaQuery.disableAnimationsOf(context)) {
+        _stampCtrl.forward(from: 0);
+      }
+    } else if ((!widget.applied || widget.meta.isUnavailable) &&
+        (_stampCtrl.isAnimating || _stampCtrl.value != 0)) {
+      _stampCtrl.stop();
+      _stampCtrl.value = 0;
+    }
+  }
+
+  @override
+  void dispose() {
+    _stampCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final meta = widget.meta;
+    final applied = widget.applied;
+    final checkoutLocked = widget.checkoutLocked;
+    final eligibility = widget.eligibility;
+    final estimatedSaving = widget.estimatedSaving;
+    final onCopy = widget.onCopy;
+    final onApply = widget.onApply;
+    final onRemove = widget.onRemove;
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
     final unavailable = meta.isUnavailable;
     final accentColor = unavailable
         ? KonniColors.inkSubtle
@@ -6000,113 +6088,141 @@ class _VoucherTicketCardV2 extends StatelessWidget {
           container: true,
           label:
               '${meta.title}, ${meta.benefitHeadline}${meta.code.isNotEmpty ? ', mã ${meta.code}' : ''}${applied ? ', đang áp dụng' : ''}',
-          child: CustomPaint(
-            key: Key('promo-card-${meta.code.isEmpty ? meta.title : meta.code}'),
-            painter: _NotchedTicketPainter(
-              stubWidth: stubWidth,
-              notchRadius: notchRadius,
-              borderRadius: cardRadius,
-              fillColor: bgColor,
-              borderColor: borderColor,
-              borderWidth: applied && !unavailable ? 1.4 : 1.0,
-              dividerColor: KonniColors.border,
-              showShadow: !unavailable,
-              paintForeground: false,
-            ),
-            foregroundPainter: _NotchedTicketPainter(
-              stubWidth: stubWidth,
-              notchRadius: notchRadius,
-              borderRadius: cardRadius,
-              fillColor: bgColor,
-              borderColor: applied && unavailable
-                  ? KonniColors.dangerBorder
-                  : borderColor,
-              borderWidth: applied ? 1.4 : 1.0,
-              dividerColor: Colors.white.withValues(alpha: unavailable ? 0.5 : 0.4),
-              showShadow: false,
-              paintForeground: true,
-            ),
-            child: ClipPath(
-              clipper: _NotchedTicketClipper(
-                stubWidth: stubWidth,
-                notchRadius: notchRadius,
-                borderRadius: cardRadius,
-              ),
-              child: IntrinsicHeight(
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    // Left benefit stub
-                    Container(
-                      width: stubWidth,
-                      padding: EdgeInsets.symmetric(
-                        horizontal: narrow ? 6 : 8,
-                        vertical: 14,
-                      ),
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          colors: [accentColor, accentDark],
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
+          child: RepaintBoundary(
+            child: ScaleTransition(
+              scale: reduceMotion
+                  ? const AlwaysStoppedAnimation<double>(1.0)
+                  : _cardScale,
+              child: CustomPaint(
+                key: Key('promo-card-${meta.code.isEmpty ? meta.title : meta.code}'),
+                painter: _NotchedTicketPainter(
+                  stubWidth: stubWidth,
+                  notchRadius: notchRadius,
+                  borderRadius: cardRadius,
+                  fillColor: bgColor,
+                  borderColor: borderColor,
+                  borderWidth: applied && !unavailable ? 1.4 : 1.0,
+                  dividerColor: KonniColors.border,
+                  showShadow: !unavailable,
+                  paintForeground: false,
+                ),
+                foregroundPainter: _NotchedTicketPainter(
+                  stubWidth: stubWidth,
+                  notchRadius: notchRadius,
+                  borderRadius: cardRadius,
+                  fillColor: bgColor,
+                  borderColor: applied && unavailable
+                      ? KonniColors.dangerBorder
+                      : borderColor,
+                  borderWidth: applied ? 1.4 : 1.0,
+                  dividerColor: Colors.white.withValues(alpha: unavailable ? 0.5 : 0.4),
+                  showShadow: false,
+                  paintForeground: true,
+                ),
+                child: ClipPath(
+                  clipper: _NotchedTicketClipper(
+                    stubWidth: stubWidth,
+                    notchRadius: notchRadius,
+                    borderRadius: cardRadius,
+                  ),
+                  child: IntrinsicHeight(
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        // Left benefit stub with diagonal Stamp Sweep sheen on activation
+                        Container(
+                          width: stubWidth,
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                              colors: [accentColor, accentDark],
+                              begin: Alignment.topLeft,
+                              end: Alignment.bottomRight,
+                            ),
+                          ),
+                          child: Stack(
+                            alignment: Alignment.center,
+                            children: [
+                              Padding(
+                                padding: EdgeInsets.symmetric(
+                                  horizontal: narrow ? 6 : 8,
+                                  vertical: 14,
+                                ),
+                                child: Column(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    if (meta.isFreeship) ...[
+                                      Icon(
+                                        Icons.local_shipping_outlined,
+                                        color: Colors.white,
+                                        size: narrow ? 20 : 22,
+                                      ),
+                                      const SizedBox(height: 5),
+                                    ] else if (meta.benefitHeadline == 'ƯU ĐÃI') ...[
+                                      Icon(
+                                        Icons.confirmation_number_outlined,
+                                        color: Colors.white,
+                                        size: narrow ? 20 : 22,
+                                      ),
+                                      const SizedBox(height: 5),
+                                    ],
+                                    FittedBox(
+                                      fit: BoxFit.scaleDown,
+                                      child: Text(
+                                        meta.benefitHeadline,
+                                        maxLines: 1,
+                                        textAlign: TextAlign.center,
+                                        style: TextStyle(
+                                          fontSize: meta.isFreeship
+                                              ? (narrow ? 12 : 13.5)
+                                              : (narrow ? 16 : 20),
+                                          fontWeight: FontWeight.w800,
+                                          letterSpacing: meta.isFreeship ? 0.3 : -0.4,
+                                          color: Colors.white,
+                                          height: 1.15,
+                                          fontFeatures: const [
+                                            FontFeature.tabularFigures(),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(height: 4),
+                                    FittedBox(
+                                      fit: BoxFit.scaleDown,
+                                      child: Text(
+                                        meta.benefitSublabel,
+                                        maxLines: 1,
+                                        textAlign: TextAlign.center,
+                                        style: TextStyle(
+                                          fontSize: narrow ? 9.5 : 10,
+                                          fontWeight: FontWeight.w600,
+                                          letterSpacing: 0.25,
+                                          color: Colors.white.withValues(alpha: 0.9),
+                                          height: 1.2,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              Positioned.fill(
+                                child: IgnorePointer(
+                                  child: AnimatedBuilder(
+                                    animation: _sheenProgress,
+                                    builder: (_, __) {
+                                      final p = _sheenProgress.value;
+                                      if (reduceMotion || p <= 0 || p >= 1) {
+                                        return const SizedBox.shrink();
+                                      }
+                                      return CustomPaint(
+                                        painter: _VoucherStubSheenPainter(progress: p),
+                                      );
+                                    },
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
-                      ),
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          if (meta.isFreeship) ...[
-                            Icon(
-                              Icons.local_shipping_outlined,
-                              color: Colors.white,
-                              size: narrow ? 20 : 22,
-                            ),
-                            const SizedBox(height: 5),
-                          ] else if (meta.benefitHeadline == 'ƯU ĐÃI') ...[
-                            Icon(
-                              Icons.confirmation_number_outlined,
-                              color: Colors.white,
-                              size: narrow ? 20 : 22,
-                            ),
-                            const SizedBox(height: 5),
-                          ],
-                          FittedBox(
-                            fit: BoxFit.scaleDown,
-                            child: Text(
-                              meta.benefitHeadline,
-                              maxLines: 1,
-                              textAlign: TextAlign.center,
-                              style: TextStyle(
-                                fontSize: meta.isFreeship
-                                    ? (narrow ? 12 : 13.5)
-                                    : (narrow ? 16 : 20),
-                                fontWeight: FontWeight.w800,
-                                letterSpacing: meta.isFreeship ? 0.3 : -0.4,
-                                color: Colors.white,
-                                height: 1.15,
-                                fontFeatures: const [
-                                  FontFeature.tabularFigures(),
-                                ],
-                              ),
-                            ),
-                          ),
-                          const SizedBox(height: 4),
-                          FittedBox(
-                            fit: BoxFit.scaleDown,
-                            child: Text(
-                              meta.benefitSublabel,
-                              maxLines: 1,
-                              textAlign: TextAlign.center,
-                              style: TextStyle(
-                                fontSize: narrow ? 9.5 : 10,
-                                fontWeight: FontWeight.w600,
-                                letterSpacing: 0.25,
-                                color: Colors.white.withValues(alpha: 0.9),
-                                height: 1.2,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
                     // Right details & action zone
                     Expanded(
                       child: Padding(
@@ -6140,45 +6256,80 @@ class _VoucherTicketCardV2 extends StatelessWidget {
                                       ),
                                     ),
                                     if (applied)
-                                      Container(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 7,
-                                          vertical: 2.5,
-                                        ),
-                                        decoration: BoxDecoration(
-                                          color: unavailable
-                                              ? KonniColors.dangerSoft
-                                              : KonniColors.successSoft,
-                                          borderRadius:
-                                              BorderRadius.circular(999),
-                                        ),
-                                        child: Row(
-                                          mainAxisSize: MainAxisSize.min,
-                                          children: [
-                                            Icon(
-                                              unavailable
-                                                  ? Icons.error_outline_rounded
-                                                  : Icons.check_rounded,
-                                              size: 12,
-                                              color: unavailable
-                                                  ? KonniColors.danger
-                                                  : KonniColors.success,
+                                      AnimatedBuilder(
+                                        animation: _stampCtrl,
+                                        builder: (_, badge) {
+                                          final t = _stampCtrl.value;
+                                          if (reduceMotion ||
+                                              unavailable ||
+                                              t <= 0 ||
+                                              t >= 1) {
+                                            return badge!;
+                                          }
+                                          final raw =
+                                              ((t - 0.12) / 0.56).clamp(0.0, 1.0);
+                                          final eased =
+                                              KonniMotion.spring.transform(raw);
+                                          final stampScale =
+                                              1.26 - 0.26 * eased;
+                                          final stampTilt =
+                                              -0.075 * (1.0 - eased);
+                                          return FadeTransition(
+                                            opacity: _badgeFade,
+                                            child: Transform.rotate(
+                                              angle: stampTilt,
+                                              child: Transform.scale(
+                                                scale: stampScale,
+                                                child: badge,
+                                              ),
                                             ),
-                                            const SizedBox(width: 2.5),
-                                            Text(
-                                              unavailable
-                                                  ? 'Cần bỏ mã'
-                                                  : 'Đang dùng',
-                                              style: TextStyle(
-                                                fontSize: 10.5,
-                                                fontWeight: FontWeight.w700,
+                                          );
+                                        },
+                                        child: Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 7,
+                                            vertical: 2.5,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: unavailable
+                                                ? KonniColors.dangerSoft
+                                                : KonniColors.successSoft,
+                                            borderRadius:
+                                                BorderRadius.circular(999),
+                                          ),
+                                          child: Row(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              Icon(
+                                                unavailable
+                                                    ? Icons.error_outline_rounded
+                                                    : Icons.check_rounded,
+                                                size: 12,
                                                 color: unavailable
                                                     ? KonniColors.danger
                                                     : KonniColors.success,
-                                                height: 1.2,
                                               ),
-                                            ),
-                                          ],
+                                              const SizedBox(width: 2.5),
+                                              Flexible(
+                                                child: Text(
+                                                  unavailable
+                                                      ? 'Cần bỏ mã'
+                                                      : 'Đang dùng',
+                                                  maxLines: 1,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  style: TextStyle(
+                                                    fontSize: 10.5,
+                                                    fontWeight: FontWeight.w700,
+                                                    color: unavailable
+                                                        ? KonniColors.danger
+                                                        : KonniColors.success,
+                                                    height: 1.2,
+                                                  ),
+                                                ),
+                                              ),
+                                            ],
+                                          ),
                                         ),
                                       ),
                                   ],
@@ -6269,7 +6420,7 @@ class _VoucherTicketCardV2 extends StatelessWidget {
                                 ],
                                 if (!unavailable && eligibility != null) ...[
                                   const SizedBox(height: 5),
-                                  if (eligibility!.eligible && meta.isFreeship)
+                                  if (eligibility.eligible && meta.isFreeship)
                                     Text(
                                       meta.maximum > 0
                                           ? 'Đủ điều kiện miễn phí giao hàng (tối đa ${vnd(meta.maximum)})'
@@ -6284,7 +6435,7 @@ class _VoucherTicketCardV2 extends StatelessWidget {
                                         ],
                                       ),
                                     )
-                                  else if (eligibility!.eligible &&
+                                  else if (eligibility.eligible &&
                                       estimatedSaving > 0)
                                     Text(
                                       'Tiết kiệm ước tính ${vnd(estimatedSaving)} cho giỏ hiện tại',
@@ -6298,10 +6449,10 @@ class _VoucherTicketCardV2 extends StatelessWidget {
                                         ],
                                       ),
                                     )
-                                  else if (!eligibility!.eligible &&
-                                      eligibility!.reason.isNotEmpty)
+                                  else if (!eligibility.eligible &&
+                                      eligibility.reason.isNotEmpty)
                                     Text(
-                                      eligibility!.reason,
+                                      eligibility.reason,
                                       style: const TextStyle(
                                         fontSize: 11.5,
                                         fontWeight: FontWeight.w500,
@@ -6502,10 +6653,51 @@ class _VoucherTicketCardV2 extends StatelessWidget {
               ),
             ),
           ),
+          ),
+          ),
         );
       },
     );
   }
+}
+
+class _VoucherStubSheenPainter extends CustomPainter {
+  const _VoucherStubSheenPainter({required this.progress});
+  final double progress;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (size.isEmpty || progress <= 0 || progress >= 1) return;
+    final travel = size.width * 2.2;
+    final cx = -size.width * 0.6 + travel * progress;
+    final bandW = size.width * 0.56;
+    final rect = Rect.fromLTWH(cx - bandW / 2, -size.height * 0.25, bandW, size.height * 1.5);
+    final alpha = 0.42 * math.sin(progress * math.pi);
+    if (alpha <= 0.01) return;
+
+    canvas.save();
+    canvas.clipRect(Offset.zero & size);
+    canvas.translate(size.width / 2, size.height / 2);
+    canvas.rotate(-0.34);
+    canvas.translate(-size.width / 2, -size.height / 2);
+    final paint = Paint()
+      ..shader = LinearGradient(
+        begin: Alignment.centerLeft,
+        end: Alignment.centerRight,
+        colors: [
+          Colors.white.withValues(alpha: 0.0),
+          Colors.white.withValues(alpha: alpha),
+          Colors.white.withValues(alpha: 0.0),
+        ],
+        stops: const [0.0, 0.5, 1.0],
+      ).createShader(rect);
+    canvas.drawRect(rect, paint);
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(covariant _VoucherStubSheenPainter oldDelegate) =>
+      oldDelegate.progress != progress;
 }
 
 Path _buildNotchedTicketPath(

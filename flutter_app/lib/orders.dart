@@ -250,7 +250,7 @@ class _OrderReceiptPageState extends State<OrderReceiptPage> {
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
                             const SizedBox(height: 8),
-                            DuoConfettiBurst(
+                            KonniSakuraBurst(
                               autoPlay: true,
                               child: Column(
                                 mainAxisSize: MainAxisSize.min,
@@ -547,8 +547,9 @@ class _OrderReceiptPageState extends State<OrderReceiptPage> {
             padding: const EdgeInsets.only(bottom: 28),
             children: [
               PendingOrderCard(shop: shop),
-              DuoConfettiBurst(
+              KonniSakuraBurst(
                 autoPlay: true,
+                subtle: true,
                 child: Container(
                   decoration: const BoxDecoration(
                     gradient: LinearGradient(

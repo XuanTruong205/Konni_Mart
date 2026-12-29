@@ -136,6 +136,13 @@ class _DuoConfettiBurstState extends State<DuoConfettiBurst>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context)) {
+      if (_ctrl.isAnimating || _ctrl.value != 0) {
+        _ctrl.stop();
+        _ctrl.value = 0;
+      }
+      return;
+    }
     if (widget.autoPlay && !_scheduledAuto) {
       _scheduledAuto = true;
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -243,6 +250,285 @@ class _ConfettiPainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant _ConfettiPainter oldDelegate) =>
       oldDelegate.progress != progress;
+}
+
+/// Finite, GPU-friendly Japanese sakura petal burst (~1.2s, single
+/// [AnimationController], zero infinite loops, zero `Opacity` saveLayers).
+///
+/// Use [subtle] for delicate ambient welcomes (e.g. Wine welcome overlay) and
+/// the default radial fan for celebration moments (e.g. Order placed).
+class KonniSakuraBurst extends StatefulWidget {
+  const KonniSakuraBurst({
+    super.key,
+    required this.child,
+    this.trigger = 0,
+    this.autoPlay = false,
+    this.subtle = false,
+    this.duration = const Duration(milliseconds: 1200),
+  });
+
+  final Widget child;
+  final int trigger;
+  final bool autoPlay;
+  final bool subtle;
+  final Duration duration;
+
+  @override
+  State<KonniSakuraBurst> createState() => _KonniSakuraBurstState();
+}
+
+class _KonniSakuraBurstState extends State<KonniSakuraBurst>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _ctrl;
+  bool _scheduledAuto = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _ctrl = AnimationController(
+      vsync: this,
+      duration: widget.duration,
+    );
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context)) {
+      if (_ctrl.isAnimating || _ctrl.value != 0) {
+        _ctrl.stop();
+        _ctrl.value = 0;
+      }
+      return;
+    }
+    if (widget.autoPlay && !_scheduledAuto) {
+      _scheduledAuto = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _play();
+      });
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant KonniSakuraBurst oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.duration != widget.duration) {
+      _ctrl.duration = widget.duration;
+    }
+    if (widget.trigger > 0 && widget.trigger != oldWidget.trigger) {
+      _play();
+    }
+  }
+
+  void _play() {
+    if (!mounted || MediaQuery.disableAnimationsOf(context)) return;
+    _ctrl.forward(from: 0);
+  }
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        widget.child,
+        Positioned.fill(
+          child: IgnorePointer(
+            child: RepaintBoundary(
+              child: AnimatedBuilder(
+                animation: _ctrl,
+                builder: (_, __) {
+                  if (MediaQuery.disableAnimationsOf(context) ||
+                      _ctrl.status == AnimationStatus.dismissed ||
+                      _ctrl.value == 0 ||
+                      _ctrl.value >= 1) {
+                    return const SizedBox.shrink();
+                  }
+                  return CustomPaint(
+                    painter: _SakuraPetalPainter(
+                      progress: _ctrl.value,
+                      subtle: widget.subtle,
+                    ),
+                  );
+                },
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _SakuraPetalSpec {
+  const _SakuraPetalSpec({
+    required this.angleFrac,
+    required this.speed,
+    required this.size,
+    required this.driftAmp,
+    required this.driftFreq,
+    required this.rotBase,
+    required this.rotSpeed,
+    required this.tumbleFreq,
+    required this.phase,
+    required this.delay,
+    required this.colorIndex,
+  });
+
+  final double angleFrac;
+  final double speed;
+  final double size;
+  final double driftAmp;
+  final double driftFreq;
+  final double rotBase;
+  final double rotSpeed;
+  final double tumbleFreq;
+  final double phase;
+  final double delay;
+  final int colorIndex;
+}
+
+class _SakuraPetalPainter extends CustomPainter {
+  const _SakuraPetalPainter({
+    required this.progress,
+    required this.subtle,
+  });
+
+  final double progress;
+  final bool subtle;
+
+  // Restrained Japanese sakura palette harmonized with Konni Crimson/Wine.
+  static const _palette = [
+    Color(0xffffd6e0),
+    Color(0xfffff0f3),
+    Color(0xfff9a8bc),
+    Color(0xffffe4ea),
+    Color(0xfff47291),
+  ];
+
+  // Classic notched cherry blossom petal centered at origin (unit scale ~10px).
+  static final Path _petalPath = Path()
+    ..moveTo(0, 6.2)
+    ..cubicTo(-5.8, 3.8, -6.2, -3.4, -1.9, -6.0)
+    ..lineTo(0, -3.5)
+    ..lineTo(1.9, -6.0)
+    ..cubicTo(6.2, -3.4, 5.8, 3.8, 0, 6.2)
+    ..close();
+
+  static const _specs = <_SakuraPetalSpec>[
+    _SakuraPetalSpec(angleFrac: 0.03, speed: 122, size: 1.00, driftAmp: 18, driftFreq: 4.2, rotBase: 0.4, rotSpeed: 4.5, tumbleFreq: 5.0, phase: 0.2, delay: 0.00, colorIndex: 0),
+    _SakuraPetalSpec(angleFrac: 0.11, speed: 96, size: 0.78, driftAmp: 14, driftFreq: 3.8, rotBase: 1.1, rotSpeed: -3.6, tumbleFreq: 4.4, phase: 1.4, delay: 0.04, colorIndex: 1),
+    _SakuraPetalSpec(angleFrac: 0.18, speed: 146, size: 1.14, driftAmp: 22, driftFreq: 3.4, rotBase: -0.7, rotSpeed: 5.2, tumbleFreq: 3.9, phase: 2.1, delay: 0.02, colorIndex: 2),
+    _SakuraPetalSpec(angleFrac: 0.26, speed: 112, size: 0.86, driftAmp: 16, driftFreq: 4.6, rotBase: 2.0, rotSpeed: -4.1, tumbleFreq: 5.3, phase: 0.9, delay: 0.08, colorIndex: 3),
+    _SakuraPetalSpec(angleFrac: 0.34, speed: 138, size: 0.96, driftAmp: 20, driftFreq: 3.9, rotBase: -1.4, rotSpeed: 3.8, tumbleFreq: 4.6, phase: 3.0, delay: 0.01, colorIndex: 4),
+    _SakuraPetalSpec(angleFrac: 0.42, speed: 104, size: 0.74, driftAmp: 15, driftFreq: 4.8, rotBase: 0.8, rotSpeed: -5.0, tumbleFreq: 4.0, phase: 4.2, delay: 0.06, colorIndex: 1),
+    _SakuraPetalSpec(angleFrac: 0.49, speed: 154, size: 1.08, driftAmp: 19, driftFreq: 3.6, rotBase: -0.2, rotSpeed: 4.3, tumbleFreq: 5.1, phase: 1.8, delay: 0.00, colorIndex: 0),
+    _SakuraPetalSpec(angleFrac: 0.56, speed: 118, size: 0.90, driftAmp: 21, driftFreq: 4.1, rotBase: 1.6, rotSpeed: -3.9, tumbleFreq: 3.7, phase: 5.1, delay: 0.05, colorIndex: 2),
+    _SakuraPetalSpec(angleFrac: 0.63, speed: 142, size: 1.04, driftAmp: 17, driftFreq: 4.4, rotBase: -2.1, rotSpeed: 4.9, tumbleFreq: 4.8, phase: 2.7, delay: 0.03, colorIndex: 3),
+    _SakuraPetalSpec(angleFrac: 0.70, speed: 94, size: 0.80, driftAmp: 13, driftFreq: 3.5, rotBase: 0.5, rotSpeed: -4.4, tumbleFreq: 5.4, phase: 0.5, delay: 0.09, colorIndex: 1),
+    _SakuraPetalSpec(angleFrac: 0.78, speed: 132, size: 1.12, driftAmp: 24, driftFreq: 4.0, rotBase: -1.0, rotSpeed: 3.5, tumbleFreq: 4.2, phase: 3.6, delay: 0.02, colorIndex: 4),
+    _SakuraPetalSpec(angleFrac: 0.85, speed: 108, size: 0.88, driftAmp: 16, driftFreq: 4.7, rotBase: 1.9, rotSpeed: -4.8, tumbleFreq: 3.8, phase: 4.9, delay: 0.07, colorIndex: 0),
+    _SakuraPetalSpec(angleFrac: 0.92, speed: 148, size: 0.98, driftAmp: 20, driftFreq: 3.7, rotBase: -0.5, rotSpeed: 4.1, tumbleFreq: 5.2, phase: 1.1, delay: 0.01, colorIndex: 2),
+    _SakuraPetalSpec(angleFrac: 0.97, speed: 100, size: 0.76, driftAmp: 15, driftFreq: 4.3, rotBase: 2.4, rotSpeed: -3.4, tumbleFreq: 4.5, phase: 2.4, delay: 0.05, colorIndex: 3),
+    _SakuraPetalSpec(angleFrac: 0.14, speed: 134, size: 0.84, driftAmp: 22, driftFreq: 4.9, rotBase: -1.7, rotSpeed: 5.1, tumbleFreq: 4.1, phase: 5.7, delay: 0.10, colorIndex: 1),
+    _SakuraPetalSpec(angleFrac: 0.29, speed: 158, size: 0.92, driftAmp: 18, driftFreq: 3.3, rotBase: 0.2, rotSpeed: -4.6, tumbleFreq: 4.9, phase: 3.3, delay: 0.04, colorIndex: 0),
+    _SakuraPetalSpec(angleFrac: 0.46, speed: 120, size: 1.10, driftAmp: 23, driftFreq: 4.5, rotBase: -0.9, rotSpeed: 3.7, tumbleFreq: 3.6, phase: 0.7, delay: 0.06, colorIndex: 2),
+    _SakuraPetalSpec(angleFrac: 0.61, speed: 144, size: 0.78, driftAmp: 14, driftFreq: 3.9, rotBase: 1.3, rotSpeed: -4.2, tumbleFreq: 5.0, phase: 4.0, delay: 0.02, colorIndex: 3),
+    _SakuraPetalSpec(angleFrac: 0.74, speed: 106, size: 1.02, driftAmp: 19, driftFreq: 4.2, rotBase: -2.4, rotSpeed: 4.7, tumbleFreq: 4.3, phase: 2.9, delay: 0.08, colorIndex: 4),
+    _SakuraPetalSpec(angleFrac: 0.88, speed: 128, size: 0.86, driftAmp: 17, driftFreq: 3.6, rotBase: 0.9, rotSpeed: -3.5, tumbleFreq: 4.7, phase: 1.5, delay: 0.03, colorIndex: 1),
+    _SakuraPetalSpec(angleFrac: 0.07, speed: 152, size: 0.94, driftAmp: 21, driftFreq: 4.0, rotBase: -1.2, rotSpeed: 4.0, tumbleFreq: 5.5, phase: 3.8, delay: 0.07, colorIndex: 0),
+    _SakuraPetalSpec(angleFrac: 0.39, speed: 92, size: 0.72, driftAmp: 15, driftFreq: 4.6, rotBase: 1.7, rotSpeed: -5.2, tumbleFreq: 3.9, phase: 5.3, delay: 0.11, colorIndex: 2),
+    _SakuraPetalSpec(angleFrac: 0.67, speed: 130, size: 1.06, driftAmp: 20, driftFreq: 3.5, rotBase: -0.4, rotSpeed: 3.9, tumbleFreq: 4.4, phase: 0.3, delay: 0.05, colorIndex: 3),
+    _SakuraPetalSpec(angleFrac: 0.82, speed: 116, size: 0.82, driftAmp: 16, driftFreq: 4.4, rotBase: 2.1, rotSpeed: -4.3, tumbleFreq: 4.8, phase: 2.2, delay: 0.09, colorIndex: 1),
+  ];
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (size.isEmpty) return;
+    final paint = Paint()..style = PaintingStyle.fill;
+    final count = subtle ? 16 : _specs.length;
+
+    if (subtle) {
+      // Delicate diagonal drift across the canvas (e.g. Welcome hero & receipt details).
+      final baseAlpha = 0.76;
+      for (var i = 0; i < count; i++) {
+        final s = _specs[i];
+        final local = ((progress - s.delay * 0.7) / (1.0 - s.delay * 0.7))
+            .clamp(0.0, 1.0);
+        if (local <= 0 || local >= 1) continue;
+        final fadeIn = (local / 0.14).clamp(0.0, 1.0);
+        final fadeOut = local > 0.56
+            ? (1.0 - ((local - 0.56) / 0.44)).clamp(0.0, 1.0)
+            : 1.0;
+        final alpha = baseAlpha * fadeIn * fadeOut * fadeOut;
+        if (alpha <= 0.01) continue;
+
+        final startX = size.width * (0.06 + s.angleFrac * 0.88);
+        final startY = size.height * (0.08 + (i % 4) * 0.12);
+        final x = startX +
+            math.sin(local * s.driftFreq + s.phase) * (s.driftAmp * 1.15) +
+            (i.isEven ? 18.0 : -14.0) * local;
+        final y = startY + (size.height * 0.36 + (i % 3) * 26.0) * local;
+        final scaleX = (0.34 + 0.66 * math.cos(local * s.tumbleFreq + s.phase).abs());
+        final petalScale = s.size * 0.92;
+
+        paint.color = _palette[s.colorIndex].withValues(alpha: alpha);
+        canvas.save();
+        canvas.translate(x, y);
+        canvas.rotate(s.rotBase + local * s.rotSpeed * 0.72);
+        canvas.scale(petalScale * scaleX, petalScale);
+        canvas.drawPath(_petalPath, paint);
+        canvas.restore();
+      }
+      return;
+    }
+
+    // Celebratory gentle fan burst from the checkmark zone with fluttering descent.
+    final origin = Offset(size.width * 0.5, size.height * 0.30);
+    final reachScale = (size.width / 320.0).clamp(0.85, 1.30);
+
+    for (var i = 0; i < count; i++) {
+      final s = _specs[i];
+      final local =
+          ((progress - s.delay) / (1.0 - s.delay)).clamp(0.0, 1.0);
+      if (local <= 0 || local >= 1) continue;
+
+      final fadeIn = (local / 0.10).clamp(0.0, 1.0);
+      final fadeOut = local > 0.52
+          ? (1.0 - ((local - 0.52) / 0.48)).clamp(0.0, 1.0)
+          : 1.0;
+      final alpha = 0.94 * fadeIn * fadeOut * (1.0 - (1.0 - fadeOut) * 0.25);
+      if (alpha <= 0.01) continue;
+
+      final angle = -math.pi * 0.95 + s.angleFrac * math.pi * 0.90;
+      final burstEase = 1.0 - math.pow(1.0 - local, 2.35).toDouble();
+      final speed = s.speed * reachScale;
+      final sway = math.sin(local * s.driftFreq + s.phase) * s.driftAmp * local;
+      final x = origin.dx + math.cos(angle) * speed * burstEase + sway;
+      final y = origin.dy +
+          math.sin(angle) * speed * 0.88 * burstEase +
+          148.0 * local * local;
+      final tumble = 0.30 + 0.70 * math.cos(local * s.tumbleFreq + s.phase).abs();
+      final petalScale = s.size * (0.90 + 0.16 * (1.0 - local));
+
+      paint.color = _palette[s.colorIndex].withValues(alpha: alpha);
+      canvas.save();
+      canvas.translate(x, y);
+      canvas.rotate(s.rotBase + local * s.rotSpeed);
+      canvas.scale(petalScale * tumble, petalScale);
+      canvas.drawPath(_petalPath, paint);
+      canvas.restore();
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _SakuraPetalPainter oldDelegate) =>
+      oldDelegate.progress != progress || oldDelegate.subtle != subtle;
 }
 
 /// Floating XP/points pill ("+5 điểm") that pops and rises cleanly on reward.

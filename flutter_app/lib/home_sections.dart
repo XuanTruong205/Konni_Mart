@@ -117,6 +117,7 @@ class _HomeBannerCarouselState extends State<HomeBannerCarousel>
       _autoTimer = null;
     }
 
+    final reduce = MediaQuery.disableAnimationsOf(context);
     final width = MediaQuery.sizeOf(context).width;
     final baseHeight = scale > 1.35
         ? 248.0
@@ -124,229 +125,369 @@ class _HomeBannerCarouselState extends State<HomeBannerCarousel>
             ? 236.0
             : 186.0;
 
+    double currentPageValue() {
+      if (_controller.hasClients && _controller.position.haveDimensions) {
+        return _controller.page ?? activeIndex.toDouble();
+      }
+      return activeIndex.toDouble();
+    }
+
     return RepaintBoundary(
       child: ClipRRect(
         borderRadius: BorderRadius.circular(KonniRadius.banner),
         child: SizedBox(
-        height: baseHeight,
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            PageView.builder(
-              controller: _controller,
-              itemCount: slides.length,
-              onPageChanged: (value) {
-                setState(() => _page = value);
-                _syncAutoPlay(slides.length);
-              },
-              itemBuilder: (context, index) {
-                final banner = slides[index];
-                final title = str(banner['title']).trim().isNotEmpty
-                    ? str(banner['title']).trim()
-                    : 'Hàng Nhật nội địa cho gia đình';
-                final subtitle = str(banner['subtitle']).trim().isNotEmpty
-                    ? str(banner['subtitle']).trim()
-                    : banners.isEmpty
-                        ? widget.heroSubtitle
-                        : '';
-                final ctaText = str(banner['ctaText']).trim().isNotEmpty
-                    ? str(banner['ctaText']).trim()
-                    : 'Khám phá ngay';
-                final hideText = banner['hideText'] == true;
-                final isCompactViewport = width < 620;
-                final mobileImg = str(banner['mobileImage']).trim();
-                final desktopImg = str(banner['image']).trim();
-                final image = isCompactViewport && mobileImg.isNotEmpty
-                    ? mobileImg
-                    : desktopImg;
-                final attachHeroKey =
-                    index == 0 && (banners.isEmpty || widget.heroTitle.isNotEmpty);
+          height: baseHeight,
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final slideWidth =
+                  constraints.maxWidth.isFinite && constraints.maxWidth > 0
+                      ? constraints.maxWidth
+                      : width;
+              // Background image overscales 1.14x (0.07 slack per side), so clamping
+              // horizontal parallax to 0.065x guarantees zero exposed edge gaps.
+              final maxBgParallax = slideWidth * 0.065;
+              const maxFgParallax = 16.0;
+              final compactDots = slides.length > 5;
+              final dotHeight = compactDots ? 5.0 : 5.5;
+              final dotInactiveW = compactDots ? 5.0 : 5.5;
+              final dotActiveW = compactDots ? 16.0 : 19.0;
+              final dotMarginH = compactDots ? 2.0 : 2.5;
 
-                return Material(
-                  color: KonniColors.brandHero,
-                  child: InkWell(
-                    onTap: () => banners.isNotEmpty
-                        ? widget.onOpenBanner(banner)
-                        : widget.onBrowseAll?.call(),
-                    child: Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        if (image.isNotEmpty)
-                          ProductImage(src: image, fit: BoxFit.cover)
-                        else ...[
-                          const DecoratedBox(
-                            decoration: BoxDecoration(
-                              gradient: LinearGradient(
-                                begin: Alignment.topLeft,
-                                end: Alignment.bottomRight,
-                                colors: [
-                                  KonniColors.brandHeroDark,
-                                  KonniColors.brandHero,
-                                  KonniColors.brand,
-                                ],
+              return Stack(
+                fit: StackFit.expand,
+                children: [
+                  PageView.builder(
+                    controller: _controller,
+                    itemCount: slides.length,
+                    onPageChanged: (value) {
+                      setState(() => _page = value);
+                      _syncAutoPlay(slides.length);
+                    },
+                    itemBuilder: (context, index) {
+                      final banner = slides[index];
+                      final title = str(banner['title']).trim().isNotEmpty
+                          ? str(banner['title']).trim()
+                          : 'Hàng Nhật nội địa cho gia đình';
+                      final subtitle = str(banner['subtitle']).trim().isNotEmpty
+                          ? str(banner['subtitle']).trim()
+                          : banners.isEmpty
+                              ? widget.heroSubtitle
+                              : '';
+                      final ctaText = str(banner['ctaText']).trim().isNotEmpty
+                          ? str(banner['ctaText']).trim()
+                          : 'Khám phá ngay';
+                      final hideText = banner['hideText'] == true;
+                      final isCompactViewport = width < 620;
+                      final mobileImg = str(banner['mobileImage']).trim();
+                      final desktopImg = str(banner['image']).trim();
+                      final image = isCompactViewport && mobileImg.isNotEmpty
+                          ? mobileImg
+                          : desktopImg;
+                      final attachHeroKey = index == 0 &&
+                          (banners.isEmpty || widget.heroTitle.isNotEmpty);
+
+                      final bgImage = image.isNotEmpty
+                          ? ProductImage(src: image, fit: BoxFit.cover)
+                          : null;
+
+                      final copyContent = !hideText
+                          ? Padding(
+                              padding: EdgeInsets.fromLTRB(
+                                18,
+                                16,
+                                slides.length > 1 ? 88 : 24,
+                                16,
                               ),
-                            ),
-                          ),
-                          Positioned(
-                            right: -28,
-                            top: -22,
-                            child: IgnorePointer(
-                              child: Container(
-                                width: 156,
-                                height: 156,
-                                decoration: BoxDecoration(
-                                  shape: BoxShape.circle,
-                                  color: Colors.white.withValues(alpha: 0.08),
-                                ),
-                              ),
-                            ),
-                          ),
-                          Positioned(
-                            right: 18,
-                            bottom: -36,
-                            child: IgnorePointer(
-                              child: Container(
-                                width: 118,
-                                height: 118,
-                                decoration: BoxDecoration(
-                                  shape: BoxShape.circle,
-                                  color: Colors.white.withValues(alpha: 0.06),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
-                        if (!hideText) ...[
-                          if (image.isNotEmpty)
-                            const DecoratedBox(
-                              decoration: BoxDecoration(
-                                gradient: LinearGradient(
-                                  begin: Alignment.centerLeft,
-                                  end: Alignment.centerRight,
-                                  stops: [0.0, 0.58, 1.0],
-                                  colors: [
-                                    Color(0xe08b0d22),
-                                    Color(0x8c111827),
-                                    Color(0x12000000),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          Padding(
-                            padding: EdgeInsets.fromLTRB(
-                              18,
-                              16,
-                              slides.length > 1 ? 88 : 24,
-                              16,
-                            ),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                Text(
-                                  title,
-                                  key: attachHeroKey
-                                      ? const Key('home-hero-title')
-                                      : null,
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 19.5,
-                                    height: 1.18,
-                                    letterSpacing: -0.35,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                                if (subtitle.isNotEmpty) ...[
-                                  const SizedBox(height: 5),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
                                   Text(
-                                    subtitle,
-                                    maxLines: 1,
+                                    title,
+                                    key: attachHeroKey
+                                        ? const Key('home-hero-title')
+                                        : null,
+                                    maxLines: 2,
                                     overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      color:
-                                          Colors.white.withValues(alpha: 0.86),
-                                      fontSize: 12.5,
-                                      height: 1.3,
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 19.5,
+                                      height: 1.18,
+                                      letterSpacing: -0.35,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                  if (subtitle.isNotEmpty) ...[
+                                    const SizedBox(height: 5),
+                                    Text(
+                                      subtitle,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        color:
+                                            Colors.white.withValues(alpha: 0.86),
+                                        fontSize: 12.5,
+                                        height: 1.3,
+                                      ),
+                                    ),
+                                  ],
+                                  const SizedBox(height: 12),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 13, vertical: 7),
+                                    decoration: BoxDecoration(
+                                      color: Colors.white,
+                                      borderRadius: BorderRadius.circular(999),
+                                    ),
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Flexible(
+                                          child: Text(
+                                            ctaText,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: const TextStyle(
+                                              color: KonniColors.ink,
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.w700,
+                                            ),
+                                          ),
+                                        ),
+                                        const SizedBox(width: 4),
+                                        const Icon(
+                                          Icons.arrow_forward_rounded,
+                                          size: 13.5,
+                                          color: KonniColors.brand,
+                                        ),
+                                      ],
                                     ),
                                   ),
                                 ],
-                                const SizedBox(height: 12),
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                      horizontal: 13, vertical: 7),
-                                  decoration: BoxDecoration(
-                                    color: Colors.white,
-                                    borderRadius: BorderRadius.circular(999),
+                              ),
+                            )
+                          : null;
+
+                      return ClipRect(
+                        child: Material(
+                          color: KonniColors.brandHero,
+                          child: InkWell(
+                            onTap: () => banners.isNotEmpty
+                                ? widget.onOpenBanner(banner)
+                                : widget.onBrowseAll?.call(),
+                            child: Stack(
+                              fit: StackFit.expand,
+                              children: [
+                                if (bgImage != null)
+                                  AnimatedBuilder(
+                                    animation: _controller,
+                                    child: bgImage,
+                                    builder: (_, child) {
+                                      if (reduce || slides.length <= 1) {
+                                        return child!;
+                                      }
+                                      final delta = (index - currentPageValue())
+                                          .clamp(-1.0, 1.0);
+                                      return Transform.translate(
+                                        offset: Offset(
+                                          -delta * maxBgParallax,
+                                          0,
+                                        ),
+                                        child: Transform.scale(
+                                          scale: 1.14,
+                                          child: child,
+                                        ),
+                                      );
+                                    },
+                                  )
+                                else ...[
+                                  const DecoratedBox(
+                                    decoration: BoxDecoration(
+                                      gradient: LinearGradient(
+                                        begin: Alignment.topLeft,
+                                        end: Alignment.bottomRight,
+                                        colors: [
+                                          KonniColors.brandHeroDark,
+                                          KonniColors.brandHero,
+                                          KonniColors.brand,
+                                        ],
+                                      ),
+                                    ),
                                   ),
-                                  child: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Flexible(
-                                        child: Text(
-                                          ctaText,
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: const TextStyle(
-                                            color: KonniColors.ink,
-                                            fontSize: 12,
-                                            fontWeight: FontWeight.w700,
+                                  AnimatedBuilder(
+                                    animation: _controller,
+                                    builder: (_, __) {
+                                      final delta =
+                                          (reduce || slides.length <= 1)
+                                              ? 0.0
+                                              : (index - currentPageValue())
+                                                  .clamp(-1.0, 1.0);
+                                      return Stack(
+                                        fit: StackFit.expand,
+                                        children: [
+                                          Positioned(
+                                            right: -28 + delta * 24.0,
+                                            top: -22,
+                                            child: IgnorePointer(
+                                              child: Container(
+                                                width: 156,
+                                                height: 156,
+                                                decoration: BoxDecoration(
+                                                  shape: BoxShape.circle,
+                                                  color: Colors.white
+                                                      .withValues(alpha: 0.08),
+                                                ),
+                                              ),
+                                            ),
                                           ),
+                                          Positioned(
+                                            right: 18 + delta * 14.0,
+                                            bottom: -36,
+                                            child: IgnorePointer(
+                                              child: Container(
+                                                width: 118,
+                                                height: 118,
+                                                decoration: BoxDecoration(
+                                                  shape: BoxShape.circle,
+                                                  color: Colors.white
+                                                      .withValues(alpha: 0.06),
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      );
+                                    },
+                                  ),
+                                ],
+                                if (copyContent != null) ...[
+                                  if (image.isNotEmpty)
+                                    const DecoratedBox(
+                                      decoration: BoxDecoration(
+                                        gradient: LinearGradient(
+                                          begin: Alignment.centerLeft,
+                                          end: Alignment.centerRight,
+                                          stops: [0.0, 0.58, 1.0],
+                                          colors: [
+                                            Color(0xe08b0d22),
+                                            Color(0x8c111827),
+                                            Color(0x12000000),
+                                          ],
                                         ),
                                       ),
-                                      const SizedBox(width: 4),
-                                      const Icon(
-                                        Icons.arrow_forward_rounded,
-                                        size: 13.5,
-                                        color: KonniColors.brand,
-                                      ),
-                                    ],
+                                    ),
+                                  AnimatedBuilder(
+                                    animation: _controller,
+                                    child: copyContent,
+                                    builder: (_, child) {
+                                      if (reduce || slides.length <= 1) {
+                                        return child!;
+                                      }
+                                      final delta = (index - currentPageValue())
+                                          .clamp(-1.0, 1.0);
+                                      return Transform.translate(
+                                        offset: Offset(
+                                          delta * maxFgParallax,
+                                          0,
+                                        ),
+                                        child: child,
+                                      );
+                                    },
                                   ),
-                                ),
+                                ],
                               ],
                             ),
                           ),
-                        ],
-                      ],
-                    ),
-                  ),
-                );
-              },
-            ),
-            if (slides.length > 1)
-              Positioned(
-                right: 14,
-                bottom: 12,
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    for (var i = 0; i < slides.length; i++)
-                      GestureDetector(
-                        onTap: () => _controller.animateToPage(
-                          i,
-                          duration: KonniMotion.normal,
-                          curve: KonniMotion.curve,
                         ),
-                        child: AnimatedContainer(
-                          duration: KonniMotion.fast,
-                          margin: const EdgeInsets.symmetric(horizontal: 2.5),
-                          width: i == activeIndex ? 16 : 5.5,
-                          height: 5.5,
-                          decoration: BoxDecoration(
-                            color: i == activeIndex
-                                ? Colors.white
-                                : Colors.white.withValues(alpha: 0.42),
-                            borderRadius: BorderRadius.circular(99),
-                          ),
+                      );
+                    },
+                  ),
+                  if (slides.length > 1)
+                    Positioned(
+                      right: 12,
+                      bottom: 10,
+                      child: Container(
+                        key: const Key('home-banner-dots'),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 6,
+                          vertical: 5,
+                        ),
+                        decoration: BoxDecoration(
+                          color: Colors.black.withValues(alpha: 0.22),
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: AnimatedBuilder(
+                          animation: _controller,
+                          builder: (_, __) {
+                            final current = reduce
+                                ? activeIndex.toDouble()
+                                : currentPageValue();
+                            return Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                for (var i = 0; i < slides.length; i++)
+                                  Builder(
+                                    builder: (_) {
+                                      final proximity = reduce
+                                          ? (i == activeIndex ? 1.0 : 0.0)
+                                          : (1.0 - (current - i).abs())
+                                              .clamp(0.0, 1.0);
+                                      final dotW = dotInactiveW +
+                                          (dotActiveW - dotInactiveW) *
+                                              proximity;
+                                      final dotColor = Color.lerp(
+                                        Colors.white.withValues(alpha: 0.46),
+                                        Colors.white,
+                                        proximity,
+                                      )!;
+                                      return Semantics(
+                                        button: true,
+                                        selected: i == activeIndex,
+                                        label:
+                                            'Banner ${i + 1} / ${slides.length}',
+                                        child: GestureDetector(
+                                          behavior: HitTestBehavior.opaque,
+                                          onTap: () {
+                                            if (reduce) {
+                                              _controller.jumpToPage(i);
+                                            } else {
+                                              _controller.animateToPage(
+                                                i,
+                                                duration: KonniMotion.normal,
+                                                curve: KonniMotion.curve,
+                                              );
+                                            }
+                                          },
+                                          child: Padding(
+                                            padding: EdgeInsets.symmetric(
+                                              horizontal: dotMarginH,
+                                              vertical: 3,
+                                            ),
+                                            child: Container(
+                                              width: dotW,
+                                              height: dotHeight,
+                                              decoration: BoxDecoration(
+                                                color: dotColor,
+                                                borderRadius:
+                                                    BorderRadius.circular(999),
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                      );
+                                    },
+                                  ),
+                              ],
+                            );
+                          },
                         ),
                       ),
-                  ],
-                ),
-              ),
-          ],
+                    ),
+                ],
+              );
+            },
+          ),
         ),
-      ),
       ),
     );
   }
