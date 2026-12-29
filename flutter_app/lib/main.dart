@@ -1,6 +1,7 @@
 // Material remains available through the Flutter SDK for older toolchains.
 // ignore_for_file: deprecated_member_use
 import 'dart:async';
+import 'dart:math' as math;
 import 'dart:ui' show PointerDeviceKind;
 
 import 'package:flutter/gestures.dart' show DragStartBehavior;
@@ -1162,157 +1163,203 @@ class _KonniSplashGate extends StatefulWidget {
 
 class _KonniSplashGateState extends State<_KonniSplashGate>
     with SingleTickerProviderStateMixin {
-  late final AnimationController _introCtrl;
+  late final AnimationController _timelineCtrl;
   late final Animation<double> _scaleAnim;
   late final Animation<Offset> _glideInAnim;
   late final Animation<double> _titleFade;
   late final Animation<Offset> _titleSlide;
   late final Animation<double> _subFade;
   late final Animation<Offset> _subSlide;
-  Timer? _holdTimer;
-  Timer? _removeTimer;
-  bool _fading = false;
+  late final Animation<double> _overlayFade;
+  late final Animation<Offset> _logoExitSlide;
+  late final Animation<Offset> _titleExitSlide;
+  bool _started = false;
+  bool _exiting = false;
   bool _removed = false;
 
   @override
   void initState() {
     super.initState();
-    _introCtrl = AnimationController(
+    _timelineCtrl = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 820),
-    )..forward();
+      duration: const Duration(milliseconds: 1520),
+    )
+      ..addListener(() {
+        final nextExiting = _timelineCtrl.value >= 0.74;
+        if (nextExiting != _exiting && mounted) {
+          setState(() => _exiting = nextExiting);
+        }
+      })
+      ..addStatusListener((status) {
+        if (status == AnimationStatus.completed && mounted) {
+          setState(() => _removed = true);
+        }
+      });
+
     _scaleAnim = Tween<double>(begin: 0.82, end: 1.0).animate(
       CurvedAnimation(
-        parent: _introCtrl,
-        curve: const Interval(0.0, 0.62, curve: KonniMotion.spring),
+        parent: _timelineCtrl,
+        curve: const Interval(0.0, 0.38, curve: KonniMotion.spring),
       ),
     );
     _glideInAnim = Tween<Offset>(
-      begin: const Offset(-0.38, 0),
+      begin: const Offset(-0.36, 0),
       end: Offset.zero,
     ).animate(
       CurvedAnimation(
-        parent: _introCtrl,
-        curve: const Interval(0.0, 0.65, curve: KonniMotion.spring),
+        parent: _timelineCtrl,
+        curve: const Interval(0.0, 0.40, curve: KonniMotion.spring),
       ),
     );
     _titleFade = CurvedAnimation(
-      parent: _introCtrl,
-      curve: const Interval(0.24, 0.72, curve: Curves.easeOut),
+      parent: _timelineCtrl,
+      curve: const Interval(0.14, 0.40, curve: Curves.easeOut),
     );
     _titleSlide = Tween<Offset>(
       begin: const Offset(0, 0.28),
       end: Offset.zero,
     ).animate(
       CurvedAnimation(
-        parent: _introCtrl,
-        curve: const Interval(0.24, 0.75, curve: KonniMotion.curve),
+        parent: _timelineCtrl,
+        curve: const Interval(0.14, 0.42, curve: KonniMotion.curve),
       ),
     );
     _subFade = CurvedAnimation(
-      parent: _introCtrl,
-      curve: const Interval(0.42, 0.92, curve: Curves.easeOut),
+      parent: _timelineCtrl,
+      curve: const Interval(0.24, 0.50, curve: Curves.easeOut),
     );
     _subSlide = Tween<Offset>(
       begin: const Offset(0, 0.24),
       end: Offset.zero,
     ).animate(
       CurvedAnimation(
-        parent: _introCtrl,
-        curve: const Interval(0.42, 0.95, curve: KonniMotion.curve),
+        parent: _timelineCtrl,
+        curve: const Interval(0.24, 0.52, curve: KonniMotion.curve),
       ),
     );
-    _holdTimer = Timer(const Duration(milliseconds: 1120), () {
-      if (!mounted) return;
-      setState(() => _fading = true);
-      _removeTimer = Timer(const Duration(milliseconds: 380), () {
-        if (!mounted) return;
-        setState(() => _removed = true);
-      });
-    });
+    // Smooth accelerating exit (00:02) — zero AnimatedOpacity saveLayer, zero easeInBack.
+    _overlayFade = Tween<double>(begin: 1.0, end: 0.0).animate(
+      CurvedAnimation(
+        parent: _timelineCtrl,
+        curve: const Interval(0.76, 1.0, curve: Curves.easeInCubic),
+      ),
+    );
+    _logoExitSlide = Tween<Offset>(
+      begin: Offset.zero,
+      end: const Offset(0.55, 0),
+    ).animate(
+      CurvedAnimation(
+        parent: _timelineCtrl,
+        curve: const Interval(0.74, 1.0, curve: Curves.easeInCubic),
+      ),
+    );
+    _titleExitSlide = Tween<Offset>(
+      begin: Offset.zero,
+      end: const Offset(0, -0.18),
+    ).animate(
+      CurvedAnimation(
+        parent: _timelineCtrl,
+        curve: const Interval(0.74, 1.0, curve: Curves.easeInCubic),
+      ),
+    );
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    if (reduceMotion) {
+      if (_timelineCtrl.isAnimating) {
+        _timelineCtrl.stop();
+      }
+      _removed = true;
+      return;
+    }
+    if (!_started && !_removed) {
+      _started = true;
+      _timelineCtrl.forward();
+    }
   }
 
   @override
   void dispose() {
-    _holdTimer?.cancel();
-    _removeTimer?.cancel();
-    _introCtrl.dispose();
+    _timelineCtrl.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    final showOverlay = !_removed && !reduceMotion;
     return Stack(
       children: [
         widget.child,
-        if (!_removed)
+        if (showOverlay)
           Positioned.fill(
             child: IgnorePointer(
-              ignoring: _fading,
-              child: AnimatedOpacity(
-                opacity: _fading ? 0.0 : 1.0,
-                duration: reduceMotion
-                    ? Duration.zero
-                    : const Duration(milliseconds: 360),
-                curve: Curves.easeOut,
-                child: ColoredBox(
-                  color: KonniColors.canvas,
-                  child: Center(
-                    child: Padding(
-                      padding: const EdgeInsets.all(28),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          // Horizontal glide-in (00:00) + zoom-right exit (00:02)
-                          AnimatedSlide(
-                            offset: _fading && !reduceMotion
-                                ? const Offset(0.65, 0)
-                                : Offset.zero,
-                            duration: reduceMotion
-                                ? Duration.zero
-                                : const Duration(milliseconds: 360),
-                            curve: Curves.easeInBack,
-                            child: reduceMotion
-                                ? _splashLogo()
-                                : SlideTransition(
-                                    position: _glideInAnim,
-                                    child: ScaleTransition(
-                                      scale: _scaleAnim,
-                                      child: _splashLogo(),
-                                    ),
-                                  ),
-                          ),
-                          const SizedBox(height: 22),
-                          AnimatedSlide(
-                            offset: _fading && !reduceMotion
-                                ? const Offset(0, -0.18)
-                                : Offset.zero,
-                            duration: reduceMotion
-                                ? Duration.zero
-                                : const Duration(milliseconds: 320),
-                            curve: KonniMotion.curve,
-                            child: reduceMotion
-                                ? _splashTitle()
-                                : FadeTransition(
-                                    opacity: _titleFade,
-                                    child: SlideTransition(
-                                      position: _titleSlide,
-                                      child: _splashTitle(),
-                                    ),
-                                  ),
-                          ),
-                          const SizedBox(height: 7),
-                          reduceMotion
-                              ? _splashSub()
-                              : FadeTransition(
-                                  opacity: _subFade,
-                                  child: SlideTransition(
-                                    position: _subSlide,
-                                    child: _splashSub(),
+              ignoring: _exiting,
+              child: RepaintBoundary(
+                child: FadeTransition(
+                  opacity: _overlayFade,
+                  child: ColoredBox(
+                    color: KonniColors.canvas,
+                    child: Center(
+                      child: Padding(
+                        padding: const EdgeInsets.all(28),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            // Glide-in (00:00) + gentle idle bob + accelerating right exit (00:02)
+                            SlideTransition(
+                              position: _logoExitSlide,
+                              child: SlideTransition(
+                                position: _glideInAnim,
+                                child: ScaleTransition(
+                                  scale: _scaleAnim,
+                                  child: AnimatedBuilder(
+                                    animation: _timelineCtrl,
+                                    builder: (_, logo) {
+                                      final t = _timelineCtrl.value;
+                                      final bob = t > 0.42 && t < 0.72
+                                          ? -5.5 *
+                                              math.sin(
+                                                ((t - 0.42) / 0.30) * math.pi,
+                                              )
+                                          : 0.0;
+                                      return Transform.translate(
+                                        offset: Offset(0, bob),
+                                        child: logo,
+                                      );
+                                    },
+                                    child: _splashLogo(),
                                   ),
                                 ),
-                        ],
+                              ),
+                            ),
+                            const SizedBox(height: 22),
+                            SlideTransition(
+                              position: _titleExitSlide,
+                              child: FadeTransition(
+                                opacity: _titleFade,
+                                child: SlideTransition(
+                                  position: _titleSlide,
+                                  child: _splashTitle(),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 7),
+                            SlideTransition(
+                              position: _titleExitSlide,
+                              child: FadeTransition(
+                                opacity: _subFade,
+                                child: SlideTransition(
+                                  position: _subSlide,
+                                  child: _splashSub(),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                   ),

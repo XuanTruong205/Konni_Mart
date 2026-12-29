@@ -625,12 +625,17 @@ class _DuoPriceCounterState extends State<DuoPriceCounter> {
         style: widget.style,
       );
     }
+    final align = switch (widget.textAlign) {
+      TextAlign.center => Alignment.center,
+      TextAlign.right || TextAlign.end => Alignment.centerRight,
+      _ => Alignment.centerLeft,
+    };
     return AnimatedSwitcher(
       duration: const Duration(milliseconds: 210),
       switchInCurve: Curves.easeOutCubic,
       switchOutCurve: Curves.easeInCubic,
       layoutBuilder: (currentChild, previousChildren) => Stack(
-        alignment: Alignment.centerLeft,
+        alignment: align,
         children: [
           ...previousChildren,
           if (currentChild != null) currentChild,
@@ -960,17 +965,30 @@ class _AnimatedCheckmarkPainter extends CustomPainter {
     final center = Offset(size.width / 2, size.height / 2);
     final radius = baseSize / 2;
 
-    // 1. Expanding outer pulse rings (fade cleanly to 0 at progress == 1.0)
-    if (progress > 0.25 && progress < 1.0) {
-      for (final shift in [0.25, 0.42]) {
-        if (progress <= shift) continue;
-        final rt = ((progress - shift) / (1.0 - shift)).clamp(0.0, 1.0);
-        final ringRadius = radius * (1.0 + 0.48 * Curves.easeOut.transform(rt));
-        final ringAlpha = (1.0 - rt) * 0.34;
+    // 1. Soft radiating glow halo + expanding outer pulse rings (fade cleanly to 0)
+    if (progress > 0.18 && progress < 1.0) {
+      final glowT = ((progress - 0.18) / 0.82).clamp(0.0, 1.0);
+      final glowRadius = radius * (1.02 + 0.56 * Curves.easeOutCubic.transform(glowT));
+      final glowAlpha = (1.0 - Curves.easeIn.transform(glowT)) * 0.12;
+      canvas.drawCircle(
+        center,
+        glowRadius,
+        Paint()..color = color.withValues(alpha: glowAlpha),
+      );
+      for (final spec in const [
+        (shift: 0.22, spread: 0.42, alpha: 0.30, width: 1.8),
+        (shift: 0.36, spread: 0.54, alpha: 0.22, width: 1.4),
+        (shift: 0.50, spread: 0.62, alpha: 0.14, width: 1.1),
+      ]) {
+        if (progress <= spec.shift) continue;
+        final rt = ((progress - spec.shift) / (1.0 - spec.shift)).clamp(0.0, 1.0);
+        final eased = Curves.easeOutCubic.transform(rt);
+        final ringRadius = radius * (1.0 + spec.spread * eased);
+        final ringAlpha = (1.0 - rt) * (1.0 - rt * 0.25) * spec.alpha;
         final ringPaint = Paint()
           ..color = color.withValues(alpha: ringAlpha)
           ..style = PaintingStyle.stroke
-          ..strokeWidth = 1.6;
+          ..strokeWidth = spec.width;
         canvas.drawCircle(center, ringRadius, ringPaint);
       }
     }

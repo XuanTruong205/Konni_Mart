@@ -1124,6 +1124,36 @@ class HomeCravingSection extends StatefulWidget {
 
 class _HomeCravingSectionState extends State<HomeCravingSection> {
   String _selectedId = 'recommended';
+  int _slideDirection = 1; // +1 = incoming from right, -1 = incoming from left
+  final GlobalKey _chipTrackKey = GlobalKey();
+  final Map<String, GlobalKey> _chipKeys = {};
+  Rect? _activePillRect;
+  String? _measuredKeySignature;
+
+  GlobalKey _keyFor(String id) => _chipKeys.putIfAbsent(id, GlobalKey.new);
+
+  void _scheduleMeasure(String activeId, String signature) {
+    if (_measuredKeySignature == signature) return;
+    _measuredKeySignature = signature;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final trackBox =
+          _chipTrackKey.currentContext?.findRenderObject() as RenderBox?;
+      final chipBox =
+          _chipKeys[activeId]?.currentContext?.findRenderObject() as RenderBox?;
+      if (trackBox == null || chipBox == null || !chipBox.hasSize) return;
+      final offset = chipBox.localToGlobal(Offset.zero, ancestor: trackBox);
+      final next = Rect.fromLTWH(
+        offset.dx,
+        offset.dy,
+        chipBox.size.width,
+        chipBox.size.height,
+      );
+      if (_activePillRect != next) {
+        setState(() => _activePillRect = next);
+      }
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -1165,17 +1195,24 @@ class _HomeCravingSectionState extends State<HomeCravingSection> {
     ];
     if (buckets.length <= 1) return const SizedBox.shrink();
 
-    final activeBucket = buckets.firstWhere(
-      (b) => b.id == _selectedId,
-      orElse: () => buckets.first,
-    );
+    var activeIndex = buckets.indexWhere((b) => b.id == _selectedId);
+    if (activeIndex < 0) activeIndex = 0;
+    final activeBucket = buckets[activeIndex];
     final activeId = activeBucket.id;
     final filtered = activeBucket.items.take(8).toList();
 
     final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
-    final cardWidth = MediaQuery.sizeOf(context).width >= 620 ? 182.0 : 162.0;
+    final viewWidth = MediaQuery.sizeOf(context).width;
+    final cardWidth = viewWidth >= 620 ? 182.0 : 162.0;
     final cardHeight = cardWidth / 1.04 + 98.0 * scale.clamp(1.0, 2.0);
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    final chipHeight = 38 * scale.clamp(1.0, 1.45);
+    final bucketIds = buckets.map((b) => b.id).toSet();
+    _chipKeys.removeWhere((id, _) => !bucketIds.contains(id));
+    final signature =
+        '$activeId|${buckets.map((b) => b.id).join(',')}|${scale.toStringAsFixed(2)}|${viewWidth.round()}';
+    _scheduleMeasure(activeId, signature);
+    final hasSlidingPill = _activePillRect != null;
 
     return Padding(
       padding: const EdgeInsets.only(top: 12, bottom: 8),
@@ -1216,121 +1253,219 @@ class _HomeCravingSectionState extends State<HomeCravingSection> {
           ),
           const SizedBox(height: 10),
           SizedBox(
-            height: 38 * scale.clamp(1.0, 1.45),
-            child: ListView.separated(
+            height: chipHeight + 12,
+            child: SingleChildScrollView(
               scrollDirection: Axis.horizontal,
-              itemCount: buckets.length,
-              separatorBuilder: (_, __) => const SizedBox(width: 8),
-              itemBuilder: (context, index) {
-                final chip = buckets[index];
-                final active = chip.id == activeId;
-                return Semantics(
-                  button: true,
-                  selected: active,
-                  child: Material(
-                    color: Colors.transparent,
-                    child: InkWell(
-                      key: ValueKey('craving-chip-${chip.id}'),
-                      borderRadius: BorderRadius.circular(999),
-                      onTap: () {
-                        if (active) return;
-                        HapticFeedback.selectionClick();
-                        setState(() => _selectedId = chip.id);
-                      },
-                      child: AnimatedContainer(
-                        duration:
-                            reduceMotion ? Duration.zero : KonniMotion.fast,
-                        curve: KonniMotion.curve,
-                        padding: const EdgeInsets.symmetric(horizontal: 15),
-                        alignment: Alignment.center,
-                        decoration: BoxDecoration(
-                          color: active
-                              ? KonniColors.brand
-                              : KonniColors.surfaceMuted,
-                          borderRadius: BorderRadius.circular(999),
-                          boxShadow: active
-                              ? const [
-                                  BoxShadow(
-                                    color: Color(0x26c8102e),
-                                    blurRadius: 10,
-                                    offset: Offset(0, 3),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(0, 3, 0, 9),
+                child: Stack(
+                  key: _chipTrackKey,
+                  children: [
+                    // Layer 0: muted inactive capsule backgrounds (below sliding pill)
+                    IgnorePointer(
+                      child: ExcludeSemantics(
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            for (var index = 0;
+                                index < buckets.length;
+                                index++) ...[
+                              if (index > 0) const SizedBox(width: 8),
+                              Container(
+                                height: chipHeight,
+                                padding:
+                                    const EdgeInsets.symmetric(horizontal: 15),
+                                alignment: Alignment.center,
+                                decoration: BoxDecoration(
+                                  color: hasSlidingPill
+                                      ? KonniColors.surfaceMuted
+                                      : (buckets[index].id == activeId
+                                          ? KonniColors.brand
+                                          : KonniColors.surfaceMuted),
+                                  borderRadius: BorderRadius.circular(999),
+                                ),
+                                child: Text(
+                                  buckets[index].label,
+                                  maxLines: 1,
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: buckets[index].id == activeId
+                                        ? FontWeight.w700
+                                        : FontWeight.w600,
+                                    color: Colors.transparent,
                                   ),
-                                ]
-                              : null,
-                        ),
-                        child: Text(
-                          chip.label,
-                          maxLines: 1,
-                          style: TextStyle(
-                            fontSize: 13,
-                            fontWeight:
-                                active ? FontWeight.w700 : FontWeight.w600,
-                            color: active
-                                ? Colors.white
-                                : KonniColors.inkSecondary,
-                          ),
+                                ),
+                              ),
+                            ],
+                          ],
                         ),
                       ),
                     ),
-                  ),
-                );
-              },
-            ),
-          ),
-          const SizedBox(height: 14),
-          SizedBox(
-            height: cardHeight,
-            child: AnimatedSwitcher(
-              duration: reduceMotion ? Duration.zero : KonniMotion.normal,
-              switchInCurve: KonniMotion.curve,
-              transitionBuilder: (child, anim) => FadeTransition(
-                opacity: anim,
-                child: SlideTransition(
-                  position: Tween<Offset>(
-                    begin: const Offset(0.04, 0),
-                    end: Offset.zero,
-                  ).animate(anim),
-                  child: child,
-                ),
-              ),
-              child: LayoutBuilder(
-                key: ValueKey('craving-list-$activeId'),
-                builder: (context, constraints) {
-                  const gap = 12.0;
-                  final needed = filtered.length * cardWidth +
-                      (filtered.length - 1) * gap;
-                  if (needed <= constraints.maxWidth) {
-                    return Row(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        for (var i = 0; i < filtered.length; i++) ...[
-                          if (i > 0) const SizedBox(width: gap),
-                          SizedBox(
-                            width: cardWidth,
-                            child: ProductTile(
-                              shop: widget.shop,
-                              product: filtered[i],
-                              showMetaRow: false,
+                    // Layer 1: continuous sliding crimson pill (never occluded by intermediate chips)
+                    if (hasSlidingPill)
+                      AnimatedPositioned(
+                        duration:
+                            reduceMotion ? Duration.zero : KonniMotion.normal,
+                        curve: KonniMotion.curve,
+                        left: _activePillRect!.left,
+                        top: _activePillRect!.top,
+                        width: _activePillRect!.width,
+                        height: _activePillRect!.height,
+                        child: const IgnorePointer(
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              color: KonniColors.brand,
+                              borderRadius:
+                                  BorderRadius.all(Radius.circular(999)),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: Color(0x28c8102e),
+                                  blurRadius: 10,
+                                  offset: Offset(0, 3),
+                                ),
+                              ],
                             ),
+                          ),
+                        ),
+                      ),
+                    // Layer 2: interactive transparent chip labels
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        for (var index = 0; index < buckets.length; index++) ...[
+                          if (index > 0) const SizedBox(width: 8),
+                          Builder(
+                            builder: (_) {
+                              final chip = buckets[index];
+                              final active = chip.id == activeId;
+                              return Semantics(
+                                button: true,
+                                selected: active,
+                                child: Material(
+                                  color: Colors.transparent,
+                                  child: InkWell(
+                                    key: ValueKey('craving-chip-${chip.id}'),
+                                    borderRadius: BorderRadius.circular(999),
+                                    onTap: () {
+                                      if (active) return;
+                                      HapticFeedback.selectionClick();
+                                      setState(() {
+                                        _slideDirection =
+                                            index >= activeIndex ? 1 : -1;
+                                        _selectedId = chip.id;
+                                        _measuredKeySignature = null;
+                                      });
+                                    },
+                                    child: Container(
+                                      key: _keyFor(chip.id),
+                                      height: chipHeight,
+                                      padding: const EdgeInsets.symmetric(
+                                          horizontal: 15),
+                                      alignment: Alignment.center,
+                                      child: AnimatedDefaultTextStyle(
+                                        duration: reduceMotion
+                                            ? Duration.zero
+                                            : KonniMotion.fast,
+                                        curve: KonniMotion.curve,
+                                        style: TextStyle(
+                                          fontSize: 13,
+                                          fontWeight: active
+                                              ? FontWeight.w700
+                                              : FontWeight.w600,
+                                          color: active
+                                              ? Colors.white
+                                              : KonniColors.inkSecondary,
+                                        ),
+                                        child: Text(
+                                          chip.label,
+                                          maxLines: 1,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              );
+                            },
                           ),
                         ],
                       ],
-                    );
-                  }
-                  return ListView.separated(
-                    scrollDirection: Axis.horizontal,
-                    itemCount: filtered.length,
-                    separatorBuilder: (_, __) => const SizedBox(width: gap),
-                    itemBuilder: (context, index) => SizedBox(
-                      width: cardWidth,
-                      child: ProductTile(
-                        shop: widget.shop,
-                        product: filtered[index],
-                        showMetaRow: false,
-                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          SizedBox(
+            height: cardHeight,
+            child: ClipRect(
+              child: AnimatedSwitcher(
+                duration: reduceMotion ? Duration.zero : KonniMotion.normal,
+                switchInCurve: KonniMotion.curve,
+                switchOutCurve: Curves.easeInCubic,
+                layoutBuilder: (currentChild, previousChildren) => Stack(
+                  alignment: Alignment.topLeft,
+                  children: [
+                    ...previousChildren,
+                    if (currentChild != null) currentChild,
+                  ],
+                ),
+                transitionBuilder: (child, anim) {
+                  final isIncoming =
+                      child.key == ValueKey('craving-list-$activeId');
+                  final beginDx = isIncoming
+                      ? 0.10 * _slideDirection
+                      : -0.08 * _slideDirection;
+                  return FadeTransition(
+                    opacity: anim,
+                    child: SlideTransition(
+                      position: Tween<Offset>(
+                        begin: Offset(beginDx, 0),
+                        end: Offset.zero,
+                      ).animate(anim),
+                      child: child,
                     ),
                   );
                 },
+                child: LayoutBuilder(
+                  key: ValueKey('craving-list-$activeId'),
+                  builder: (context, constraints) {
+                    const gap = 12.0;
+                    final needed = filtered.length * cardWidth +
+                        (filtered.length - 1) * gap;
+                    if (needed <= constraints.maxWidth) {
+                      return Row(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          for (var i = 0; i < filtered.length; i++) ...[
+                            if (i > 0) const SizedBox(width: gap),
+                            SizedBox(
+                              width: cardWidth,
+                              child: ProductTile(
+                                shop: widget.shop,
+                                product: filtered[i],
+                                showMetaRow: false,
+                              ),
+                            ),
+                          ],
+                        ],
+                      );
+                    }
+                    return ListView.separated(
+                      scrollDirection: Axis.horizontal,
+                      itemCount: filtered.length,
+                      separatorBuilder: (_, __) => const SizedBox(width: gap),
+                      itemBuilder: (context, index) => SizedBox(
+                        width: cardWidth,
+                        child: ProductTile(
+                          shop: widget.shop,
+                          product: filtered[index],
+                          showMetaRow: false,
+                        ),
+                      ),
+                    );
+                  },
+                ),
               ),
             ),
           ),

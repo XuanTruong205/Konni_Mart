@@ -2,6 +2,7 @@
 // ignore_for_file: deprecated_member_use
 import 'package:flutter/cupertino.dart' show CupertinoPageTransitionsBuilder;
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart' show SchedulerPhase;
 
 /// Unified color palette for Konni Mart Cam Ranh (pure white canvas + single
 /// Konni Crimson brand accent + neutral gray scale).
@@ -59,6 +60,154 @@ abstract final class KonniMotion {
   static const spring = Cubic(0.34, 1.28, 0.64, 1.0);
 }
 
+class _SheetDepthEntry {
+  _SheetDepthEntry({
+    required this.owner,
+    required this.targetRoute,
+    required this.animation,
+    required this.listener,
+  });
+
+  final Object owner;
+  final Route<dynamic> targetRoute;
+  final Animation<double> animation;
+  final VoidCallback listener;
+  double progress = 0.0;
+}
+
+/// Tracks active bottom-sheet depth progress (stack-safe for nested sheets) so
+/// the route immediately behind a presenting modal sheet (e.g. Quick-Add) can
+/// smoothly scale back to ~0.955 with rounded corners, matching the reference
+/// video (00:08–00:09).
+class KonniSheetDepth extends ChangeNotifier {
+  KonniSheetDepth._();
+
+  static final KonniSheetDepth instance = KonniSheetDepth._();
+
+  final List<_SheetDepthEntry> _entries = [];
+  bool _notifyScheduled = false;
+
+  double _computeProgress(Animation<double> anim) {
+    final raw = anim.value.clamp(0.0, 1.0);
+    // Keep reverse/drag linear for 1:1 finger tracking; ease forward entry.
+    if (anim.status == AnimationStatus.reverse) {
+      return raw;
+    }
+    return KonniMotion.curve.transform(raw);
+  }
+
+  void _safeNotify() {
+    final phase = WidgetsBinding.instance.schedulerPhase;
+    if (phase == SchedulerPhase.persistentCallbacks ||
+        phase == SchedulerPhase.midFrameMicrotasks) {
+      if (_notifyScheduled) return;
+      _notifyScheduled = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _notifyScheduled = false;
+        notifyListeners();
+      });
+      return;
+    }
+    notifyListeners();
+  }
+
+  double depthFor(Route<dynamic> route) {
+    var best = 0.0;
+    for (final entry in _entries) {
+      if (identical(entry.targetRoute, route) && entry.progress > best) {
+        best = entry.progress;
+      }
+    }
+    return best;
+  }
+
+  /// Current normalized depth (`0.0 .. 1.0`) for inspection & testing.
+  double get currentDepth => _entries.isEmpty ? 0.0 : _entries.last.progress;
+
+  void attach({
+    required Object owner,
+    required Route<dynamic>? targetRoute,
+    required Animation<double> animation,
+  }) {
+    if (targetRoute == null) return;
+    detach(owner, notify: false);
+    late final _SheetDepthEntry entry;
+    void handleTick() {
+      final next = _computeProgress(animation);
+      if ((next - entry.progress).abs() < 0.0005 && next != 0.0 && next != 1.0) {
+        return;
+      }
+      entry.progress = next;
+      _safeNotify();
+    }
+
+    entry = _SheetDepthEntry(
+      owner: owner,
+      targetRoute: targetRoute,
+      animation: animation,
+      listener: handleTick,
+    )..progress = _computeProgress(animation);
+    animation.addListener(entry.listener);
+    _entries.add(entry);
+    _safeNotify();
+  }
+
+  void detach(Object owner, {bool notify = true}) {
+    final idx = _entries.indexWhere((e) => identical(e.owner, owner));
+    if (idx < 0) return;
+    final removed = _entries.removeAt(idx);
+    removed.animation.removeListener(removed.listener);
+    if (notify) {
+      _safeNotify();
+    }
+  }
+}
+
+/// Stable tree-slot wrapper that scales back [route] when a depth sheet is
+/// active over it without ever unmounting or resetting [child]'s state.
+class KonniSheetDepthHost extends StatelessWidget {
+  const KonniSheetDepthHost({
+    super.key,
+    required this.route,
+    required this.child,
+  });
+
+  final Route<dynamic> route;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: KonniSheetDepth.instance,
+      child: child,
+      builder: (context, inner) {
+        final depth = KonniSheetDepth.instance.depthFor(route);
+        final active = depth > 0.001 && !MediaQuery.disableAnimationsOf(context);
+        final scale = active ? (1.0 - 0.045 * depth) : 1.0;
+        final radius = active ? 22.0 * depth : 0.0;
+        final translateY = active ? 6.0 * depth : 0.0;
+        return ColoredBox(
+          color: active
+              ? const Color(0xff0d111a).withValues(alpha: depth.clamp(0.0, 1.0))
+              : Colors.transparent,
+          child: Transform.translate(
+            offset: Offset(0, translateY),
+            child: Transform.scale(
+              scale: scale,
+              alignment: Alignment.center,
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(radius),
+                clipBehavior: active ? Clip.antiAlias : Clip.none,
+                child: inner,
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
 /// Interactive iOS/Zalo-style slide transition with edge-swipe-to-go-back gesture,
 /// parallax secondary page shift, and left-edge shadow across all platforms
 /// (Android, iOS, Web touch & mouse), respecting [MediaQuery.disableAnimationsOf].
@@ -75,15 +224,16 @@ class KonniSlideFadeTransitionsBuilder extends PageTransitionsBuilder {
     Animation<double> secondaryAnimation,
     Widget child,
   ) {
+    final hosted = KonniSheetDepthHost(route: route, child: child);
     if (route.isFirst || MediaQuery.disableAnimationsOf(context)) {
-      return child;
+      return hosted;
     }
     return _cupertinoBuilder.buildTransitions<T>(
       route,
       context,
       animation,
       secondaryAnimation,
-      child,
+      hosted,
     );
   }
 }

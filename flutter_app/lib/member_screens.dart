@@ -1,4 +1,5 @@
 // ignore_for_file: deprecated_member_use
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -79,9 +80,17 @@ class _PhoneAuthSheetState extends State<_PhoneAuthSheet>
   final _nameCtrl = TextEditingController();
   final _otpCtrl = TextEditingController();
   late final AnimationController _welcomeCtrl;
+  late final Animation<double> _sheetDismissFade;
+  late final Animation<Offset> _sheetDismissSlide;
+  late final Animation<double> _welcomeFade;
+  late final Animation<double> _welcomeLogoScale;
+  late final Animation<Offset> _welcomeLogoSlide;
+  late final Animation<Offset> _welcomeTextSlide;
+  late final Animation<double> _welcomeExitFade;
   bool _stepOtp = false;
   bool _claimGuestOrders = true;
   bool _busy = false;
+  bool _didPop = false;
   String? _error;
   String? _demoOtp;
   String _phoneMasked = '';
@@ -93,12 +102,69 @@ class _PhoneAuthSheetState extends State<_PhoneAuthSheet>
     super.initState();
     _welcomeCtrl = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 950),
+      duration: const Duration(milliseconds: 1120),
     )..addStatusListener((status) {
         if (status == AnimationStatus.completed && mounted) {
-          Navigator.of(context).pop(true);
+          _popSuccess();
         }
       });
+    // White login sheet drops & fades out as Wine hero expands to full screen (00:03–00:04).
+    _sheetDismissFade = Tween<double>(begin: 1.0, end: 0.0).animate(
+      CurvedAnimation(
+        parent: _welcomeCtrl,
+        curve: const Interval(0.0, 0.28, curve: Curves.easeOutCubic),
+      ),
+    );
+    _sheetDismissSlide = Tween<Offset>(
+      begin: Offset.zero,
+      end: const Offset(0, 0.22),
+    ).animate(
+      CurvedAnimation(
+        parent: _welcomeCtrl,
+        curve: const Interval(0.0, 0.34, curve: KonniMotion.curve),
+      ),
+    );
+    // Welcome copy & logo glide in with KonniMotion.spring (zero Opacity saveLayer).
+    _welcomeFade = CurvedAnimation(
+      parent: _welcomeCtrl,
+      curve: const Interval(0.10, 0.38, curve: Curves.easeOut),
+    );
+    _welcomeLogoScale = Tween<double>(begin: 0.78, end: 1.0).animate(
+      CurvedAnimation(
+        parent: _welcomeCtrl,
+        curve: const Interval(0.12, 0.46, curve: KonniMotion.spring),
+      ),
+    );
+    _welcomeLogoSlide = Tween<Offset>(
+      begin: const Offset(-0.32, 0),
+      end: Offset.zero,
+    ).animate(
+      CurvedAnimation(
+        parent: _welcomeCtrl,
+        curve: const Interval(0.12, 0.46, curve: KonniMotion.spring),
+      ),
+    );
+    _welcomeTextSlide = Tween<Offset>(
+      begin: const Offset(0, 0.16),
+      end: Offset.zero,
+    ).animate(
+      CurvedAnimation(
+        parent: _welcomeCtrl,
+        curve: const Interval(0.18, 0.50, curve: KonniMotion.curve),
+      ),
+    );
+    _welcomeExitFade = Tween<double>(begin: 1.0, end: 0.0).animate(
+      CurvedAnimation(
+        parent: _welcomeCtrl,
+        curve: const Interval(0.80, 1.0, curve: Curves.easeInCubic),
+      ),
+    );
+  }
+
+  void _popSuccess() {
+    if (_didPop || !mounted) return;
+    _didPop = true;
+    Navigator.of(context).pop(true);
   }
 
   @override
@@ -127,7 +193,7 @@ class _PhoneAuthSheetState extends State<_PhoneAuthSheet>
       if (claimed > 0) 'Đã đồng bộ $claimed đơn hàng',
     ];
     if (MediaQuery.disableAnimationsOf(context)) {
-      Navigator.of(context).pop(true);
+      _popSuccess();
       return;
     }
     setState(() {
@@ -256,127 +322,7 @@ class _PhoneAuthSheetState extends State<_PhoneAuthSheet>
   @override
   Widget build(BuildContext context) {
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
-    if (_welcomeName != null) {
-      return Scaffold(
-        backgroundColor: KonniColors.brandHero,
-        body: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: () => Navigator.of(context).pop(true),
-          child: DecoratedBox(
-            decoration: const BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [
-                  KonniColors.brandHero,
-                  KonniColors.brandHeroDark,
-                ],
-              ),
-            ),
-            child: SafeArea(
-              child: Center(
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 28),
-                  child: AnimatedBuilder(
-                    animation: _welcomeCtrl,
-                    builder: (_, child) {
-                      final t = _welcomeCtrl.value;
-                      // 0.0 -> 0.45: spring glide-in from left; 0.78 -> 1.0: zoom out right (00:05)
-                      final dx = t < 0.45
-                          ? -54.0 *
-                              (1.0 -
-                                  Curves.easeOutBack
-                                      .transform((t / 0.45).clamp(0.0, 1.0)))
-                          : t > 0.78
-                              ? 95.0 *
-                                  Curves.easeInCubic
-                                      .transform(((t - 0.78) / 0.22).clamp(0.0, 1.0))
-                              : 0.0;
-                      final alpha = t > 0.82
-                          ? (1.0 - (t - 0.82) / 0.18).clamp(0.0, 1.0)
-                          : (t / 0.28).clamp(0.0, 1.0);
-                      return Opacity(
-                        opacity: alpha,
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Transform.translate(
-                              offset: Offset(dx, 0),
-                              child: Container(
-                                width: 80,
-                                height: 80,
-                                decoration: BoxDecoration(
-                                  shape: BoxShape.circle,
-                                  color: Colors.white.withValues(alpha: 0.16),
-                                  border: Border.all(
-                                    color: Colors.white.withValues(alpha: 0.38),
-                                  ),
-                                ),
-                                padding: const EdgeInsets.all(6),
-                                child: ClipOval(
-                                  child: Image.asset(
-                                    'assets/konni-mart-logo.jpg',
-                                    fit: BoxFit.cover,
-                                  ),
-                                ),
-                              ),
-                            ),
-                            const SizedBox(height: 22),
-                            child!,
-                          ],
-                        ),
-                      );
-                    },
-                    child: DuoFadeSlideIn(
-                      offsetY: 16,
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            'Chào mừng trở lại,\n$_welcomeName',
-                            textAlign: TextAlign.center,
-                            style: const TextStyle(
-                              fontSize: 28,
-                              height: 1.2,
-                              fontWeight: FontWeight.w700,
-                              letterSpacing: -0.5,
-                              color: Colors.white,
-                            ),
-                          ),
-                          if (_welcomeSub.isNotEmpty) ...[
-                            const SizedBox(height: 12),
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 14,
-                                vertical: 6,
-                              ),
-                              decoration: BoxDecoration(
-                                color: Colors.white.withValues(alpha: 0.16),
-                                borderRadius: BorderRadius.circular(999),
-                              ),
-                              child: Text(
-                                _welcomeSub,
-                                textAlign: TextAlign.center,
-                                style: const TextStyle(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w600,
-                                  color: Colors.white,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-      );
-    }
-
+    final showingWelcome = _welcomeName != null;
     final zaloCfg =
         widget.shop.catalog?.zaloMiniApp ?? const <String, dynamic>{};
     final showZaloQuickBtn =
@@ -395,17 +341,32 @@ class _PhoneAuthSheetState extends State<_PhoneAuthSheet>
             ],
           ),
         ),
-        child: SafeArea(
-          bottom: false,
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 560),
-              child: LayoutBuilder(
-                builder: (context, constraints) {
-                  final compactHero = constraints.maxHeight < 620 ||
-                      MediaQuery.viewInsetsOf(context).bottom > 80;
-                  return CustomScrollView(
-                    slivers: [
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            // Layer 1: Split Wine header + white bottom sheet (morphs down smoothly on login success)
+            IgnorePointer(
+              ignoring: showingWelcome,
+              child: RepaintBoundary(
+                child: FadeTransition(
+                  opacity: showingWelcome
+                      ? _sheetDismissFade
+                      : const AlwaysStoppedAnimation<double>(1.0),
+                  child: SlideTransition(
+                    position: showingWelcome
+                        ? _sheetDismissSlide
+                        : const AlwaysStoppedAnimation<Offset>(Offset.zero),
+                    child: SafeArea(
+                      bottom: false,
+                      child: Center(
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 560),
+                          child: LayoutBuilder(
+                            builder: (context, constraints) {
+                              final compactHero = constraints.maxHeight < 620 ||
+                                  MediaQuery.viewInsetsOf(context).bottom > 80;
+                              return CustomScrollView(
+                                slivers: [
                       SliverToBoxAdapter(
                         child: Stack(
                           children: [
@@ -649,16 +610,20 @@ class _PhoneAuthSheetState extends State<_PhoneAuthSheet>
                                             borderRadius:
                                                 BorderRadius.circular(12),
                                           ),
-                                          child: Row(
+                                          child: Wrap(
+                                            spacing: 8,
+                                            runSpacing: 4,
+                                            crossAxisAlignment:
+                                                WrapCrossAlignment.center,
+                                            alignment:
+                                                WrapAlignment.spaceBetween,
                                             children: [
-                                              Expanded(
-                                                child: Text(
-                                                  'Mã thử nghiệm: $_demoOtp',
-                                                  style: const TextStyle(
-                                                    fontSize: 13,
-                                                    fontWeight: FontWeight.w600,
-                                                    color: _charcoal,
-                                                  ),
+                                              Text(
+                                                'Mã thử nghiệm: $_demoOtp',
+                                                style: const TextStyle(
+                                                  fontSize: 13,
+                                                  fontWeight: FontWeight.w600,
+                                                  color: _charcoal,
                                                 ),
                                               ),
                                               TextButton(
@@ -670,7 +635,8 @@ class _PhoneAuthSheetState extends State<_PhoneAuthSheet>
                                                   foregroundColor: brand,
                                                   padding: const EdgeInsets
                                                       .symmetric(horizontal: 8),
-                                                  minimumSize: Size.zero,
+                                                  minimumSize:
+                                                      const Size(44, 40),
                                                   tapTargetSize:
                                                       MaterialTapTargetSize
                                                           .shrinkWrap,
@@ -813,6 +779,148 @@ class _PhoneAuthSheetState extends State<_PhoneAuthSheet>
               ),
             ),
           ),
+        ),
+      ),
+    ),
+  ),
+),
+
+            // Layer 2: Expanding Wine full-screen Welcome overlay (GPU-composited FadeTransition, zero Opacity saveLayer)
+            if (showingWelcome)
+              Positioned.fill(
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: _popSuccess,
+                  child: SafeArea(
+                      child: Center(
+                        child: SingleChildScrollView(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 28,
+                            vertical: 24,
+                          ),
+                          child: RepaintBoundary(
+                            child: FadeTransition(
+                              opacity: _welcomeExitFade,
+                              child: FadeTransition(
+                                opacity: _welcomeFade,
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    SlideTransition(
+                                      position: _welcomeLogoSlide,
+                                      child: ScaleTransition(
+                                        scale: _welcomeLogoScale,
+                                        child: AnimatedBuilder(
+                                          animation: _welcomeCtrl,
+                                          builder: (_, logo) {
+                                            final t = _welcomeCtrl.value;
+                                            final bob = t > 0.46 && t < 0.80
+                                                ? -6.0 *
+                                                    math.sin(
+                                                      ((t - 0.46) / 0.34) *
+                                                          math.pi,
+                                                    )
+                                                : 0.0;
+                                            final exitDx = t > 0.80
+                                                ? 64.0 *
+                                                    Curves.easeInCubic
+                                                        .transform(
+                                                      ((t - 0.80) / 0.20)
+                                                          .clamp(0.0, 1.0),
+                                                    )
+                                                : 0.0;
+                                            return Transform.translate(
+                                              offset: Offset(exitDx, bob),
+                                              child: logo,
+                                            );
+                                          },
+                                          child: Container(
+                                            width: 82,
+                                            height: 82,
+                                            decoration: BoxDecoration(
+                                              shape: BoxShape.circle,
+                                              color: Colors.white
+                                                  .withValues(alpha: 0.16),
+                                              border: Border.all(
+                                                color: Colors.white
+                                                    .withValues(alpha: 0.38),
+                                              ),
+                                              boxShadow: [
+                                                BoxShadow(
+                                                  color: Colors.black
+                                                      .withValues(alpha: 0.18),
+                                                  blurRadius: 24,
+                                                  offset: const Offset(0, 10),
+                                                ),
+                                              ],
+                                            ),
+                                            padding: const EdgeInsets.all(6),
+                                            child: ClipOval(
+                                              child: Image.asset(
+                                                'assets/konni-mart-logo.jpg',
+                                                fit: BoxFit.cover,
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(height: 22),
+                                    SlideTransition(
+                                      position: _welcomeTextSlide,
+                                      child: Column(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Text(
+                                            'Chào mừng trở lại,\n$_welcomeName',
+                                            textAlign: TextAlign.center,
+                                            style: const TextStyle(
+                                              fontSize: 28,
+                                              height: 1.2,
+                                              fontWeight: FontWeight.w700,
+                                              letterSpacing: -0.5,
+                                              color: Colors.white,
+                                            ),
+                                          ),
+                                          if (_welcomeSub.isNotEmpty) ...[
+                                            const SizedBox(height: 12),
+                                            Container(
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                horizontal: 14,
+                                                vertical: 6,
+                                              ),
+                                              decoration: BoxDecoration(
+                                                color: Colors.white
+                                                    .withValues(alpha: 0.16),
+                                                borderRadius:
+                                                    BorderRadius.circular(999),
+                                              ),
+                                              child: Text(
+                                                _welcomeSub,
+                                                textAlign: TextAlign.center,
+                                                style: const TextStyle(
+                                                  fontSize: 13,
+                                                  fontWeight: FontWeight.w600,
+                                                  color: Colors.white,
+                                                ),
+                                              ),
+                                            ),
+                                          ],
+                                        ],
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                    ),
+                  ),
+                ),
+              ),
+          ],
         ),
       ),
     );

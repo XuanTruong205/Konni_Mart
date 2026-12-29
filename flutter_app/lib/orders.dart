@@ -308,25 +308,32 @@ class _OrderReceiptPageState extends State<OrderReceiptPage> {
                                   ),
                                   if (isOnlinePayment && amount > 0) ...[
                                     const SizedBox(height: 16),
-                                    FilledButton.icon(
-                                      onPressed: () =>
-                                          setState(() => _showDetails = true),
-                                      style: FilledButton.styleFrom(
-                                        backgroundColor: Colors.white,
-                                        foregroundColor: KonniColors.brandHero,
-                                        shape: const StadiumBorder(),
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 18,
-                                          vertical: 11,
+                                    KonniStaggerIn(
+                                      index: 1,
+                                      stepMs: 320,
+                                      baseMs: 340,
+                                      offsetY: 16,
+                                      scaleFrom: 0.97,
+                                      child: FilledButton.icon(
+                                        onPressed: () =>
+                                            setState(() => _showDetails = true),
+                                        style: FilledButton.styleFrom(
+                                          backgroundColor: Colors.white,
+                                          foregroundColor: KonniColors.brandHero,
+                                          shape: const StadiumBorder(),
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 18,
+                                            vertical: 11,
+                                          ),
                                         ),
-                                      ),
-                                      icon: const Icon(
-                                          Icons.qr_code_scanner_rounded,
-                                          size: 18),
-                                      label: const Text(
-                                        'Quét mã thanh toán ngay',
-                                        style: TextStyle(
-                                            fontWeight: FontWeight.w700),
+                                        icon: const Icon(
+                                            Icons.qr_code_scanner_rounded,
+                                            size: 18),
+                                        label: const Text(
+                                          'Quét mã thanh toán ngay',
+                                          style: TextStyle(
+                                              fontWeight: FontWeight.w700),
+                                        ),
                                       ),
                                     ),
                                   ],
@@ -337,78 +344,93 @@ class _OrderReceiptPageState extends State<OrderReceiptPage> {
                             Column(
                               crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
-                                Container(
-                                  padding: const EdgeInsets.all(14),
-                                  decoration: BoxDecoration(
-                                    color: Colors.black.withValues(alpha: 0.18),
-                                    borderRadius: BorderRadius.circular(18),
-                                    border: Border.all(
-                                      color:
-                                          Colors.white.withValues(alpha: 0.16),
+                                KonniStaggerIn(
+                                  key: const ValueKey('receipt-summary-card'),
+                                  index: 1,
+                                  stepMs: 360,
+                                  baseMs: 420,
+                                  offsetY: 36,
+                                  scaleFrom: 0.96,
+                                  child: Container(
+                                    padding: const EdgeInsets.all(14),
+                                    decoration: BoxDecoration(
+                                      color: Colors.black.withValues(alpha: 0.18),
+                                      borderRadius: BorderRadius.circular(18),
+                                      border: Border.all(
+                                        color:
+                                            Colors.white.withValues(alpha: 0.16),
+                                      ),
                                     ),
-                                  ),
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.stretch,
-                                    children: [
-                                      InkWell(
-                                        onTap: () => copyOrderCode(context, id),
-                                        borderRadius: BorderRadius.circular(8),
-                                        child: Wrap(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.stretch,
+                                      children: [
+                                        InkWell(
+                                          onTap: () => copyOrderCode(context, id),
+                                          borderRadius: BorderRadius.circular(8),
+                                          child: Wrap(
+                                            alignment: WrapAlignment.spaceBetween,
+                                            crossAxisAlignment:
+                                                WrapCrossAlignment.center,
+                                            spacing: 8,
+                                            runSpacing: 4,
+                                            children: [
+                                              Text(
+                                                'Mã đơn #$id',
+                                                style: TextStyle(
+                                                  fontSize: 12.5,
+                                                  fontWeight: FontWeight.w600,
+                                                  color: Colors.white
+                                                      .withValues(alpha: 0.85),
+                                                ),
+                                              ),
+                                              Icon(
+                                                Icons.copy_rounded,
+                                                size: 14,
+                                                color: Colors.white
+                                                    .withValues(alpha: 0.78),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                        const SizedBox(height: 8),
+                                        Wrap(
                                           alignment: WrapAlignment.spaceBetween,
                                           crossAxisAlignment:
                                               WrapCrossAlignment.center,
-                                          spacing: 8,
+                                          spacing: 12,
                                           runSpacing: 4,
                                           children: [
                                             Text(
-                                              'Mã đơn #$id',
-                                              style: TextStyle(
-                                                fontSize: 12.5,
+                                              '${lines.length} sản phẩm',
+                                              style: const TextStyle(
+                                                fontSize: 13.5,
                                                 fontWeight: FontWeight.w600,
-                                                color: Colors.white
-                                                    .withValues(alpha: 0.85),
+                                                color: Colors.white,
                                               ),
                                             ),
-                                            Icon(
-                                              Icons.copy_rounded,
-                                              size: 14,
-                                              color: Colors.white
-                                                  .withValues(alpha: 0.78),
+                                            Text(
+                                              vnd(amount),
+                                              style: KonniText.price(
+                                                fontSize: 18,
+                                                color: Colors.white,
+                                              ),
                                             ),
                                           ],
                                         ),
-                                      ),
-                                      const SizedBox(height: 8),
-                                      Wrap(
-                                        alignment: WrapAlignment.spaceBetween,
-                                        crossAxisAlignment:
-                                            WrapCrossAlignment.center,
-                                        spacing: 12,
-                                        runSpacing: 4,
-                                        children: [
-                                          Text(
-                                            '${lines.length} sản phẩm',
-                                            style: const TextStyle(
-                                              fontSize: 13.5,
-                                              fontWeight: FontWeight.w600,
-                                              color: Colors.white,
-                                            ),
-                                          ),
-                                          Text(
-                                            vnd(amount),
-                                            style: KonniText.price(
-                                              fontSize: 18,
-                                              color: Colors.white,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ],
+                                      ],
+                                    ),
                                   ),
                                 ),
                                 const SizedBox(height: 14),
-                                Builder(
+                                KonniStaggerIn(
+                                  key: const ValueKey('receipt-actions-row'),
+                                  index: 1,
+                                  stepMs: 470,
+                                  baseMs: 380,
+                                  offsetY: 22,
+                                  scaleFrom: 0.98,
+                                  child: Builder(
                                   builder: (context) {
                                     final stack = MediaQuery.textScalerOf(
                                                     context)
@@ -483,6 +505,7 @@ class _OrderReceiptPageState extends State<OrderReceiptPage> {
                                       ],
                                     );
                                   },
+                                ),
                                 ),
                               ],
                             ),

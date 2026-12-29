@@ -377,109 +377,12 @@ class _CartPageState extends State<CartPage> {
                           ],
                         ] else ...[
                           if (freeThreshold != null)
-                            Container(
-                              margin: const EdgeInsets.only(bottom: 12),
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 12,
-                                vertical: 9,
-                              ),
-                              decoration: BoxDecoration(
-                                color: freeReached
-                                    ? KonniColors.successSoft
-                                    : KonniColors.surfaceStage,
-                                borderRadius: BorderRadius.circular(14),
-                              ),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: [
-                                  Row(
-                                    children: [
-                                      Icon(
-                                        freeReached
-                                            ? Icons.check_circle_rounded
-                                            : Icons.local_shipping_outlined,
-                                        size: 18,
-                                        color: freeReached
-                                            ? KonniColors.success
-                                            : KonniColors.ink,
-                                      ),
-                                      const SizedBox(width: 8),
-                                      Expanded(
-                                        child: Text.rich(
-                                          TextSpan(
-                                            children: [
-                                              if (freeReached) ...[
-                                                const TextSpan(
-                                                  text: 'Đã đạt ',
-                                                  style: TextStyle(
-                                                    color: KonniColors.success,
-                                                  ),
-                                                ),
-                                                const TextSpan(
-                                                  text: 'Miễn phí vận chuyển',
-                                                  style: TextStyle(
-                                                    fontWeight: FontWeight.w700,
-                                                    color: KonniColors.success,
-                                                  ),
-                                                ),
-                                              ] else if (freeRemaining !=
-                                                      null &&
-                                                  freeRemaining > 0 &&
-                                                  subtotal > 0) ...[
-                                                const TextSpan(
-                                                    text: 'Mua thêm '),
-                                                TextSpan(
-                                                  text: vnd(freeRemaining),
-                                                  style: const TextStyle(
-                                                    fontWeight: FontWeight.w700,
-                                                    color: KonniColors.brand,
-                                                  ),
-                                                ),
-                                                const TextSpan(
-                                                    text:
-                                                        ' để Miễn phí vận chuyển'),
-                                              ] else ...[
-                                                const TextSpan(
-                                                  text: 'Miễn phí vận chuyển',
-                                                  style: TextStyle(
-                                                    fontWeight: FontWeight.w700,
-                                                    color: KonniColors.brand,
-                                                  ),
-                                                ),
-                                                TextSpan(
-                                                  text:
-                                                      ' cho đơn từ ${vnd(freeThreshold)}',
-                                                ),
-                                              ],
-                                            ],
-                                          ),
-                                          style: const TextStyle(
-                                            fontSize: 12,
-                                            height: 1.3,
-                                            color: KonniColors.ink,
-                                          ),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                  const SizedBox(height: 6),
-                                  ClipRRect(
-                                    borderRadius: BorderRadius.circular(99),
-                                    child: LinearProgressIndicator(
-                                      value: freeProgress,
-                                      minHeight: 3.5,
-                                      backgroundColor: freeReached
-                                          ? const Color(0xffc9ecd9)
-                                          : KonniColors.border,
-                                      valueColor: AlwaysStoppedAnimation(
-                                        freeReached
-                                            ? KonniColors.success
-                                            : KonniColors.brand,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
+                            _FreeshipProgressBanner(
+                              freeThreshold: freeThreshold,
+                              freeRemaining: freeRemaining,
+                              freeProgress: freeProgress,
+                              freeReached: freeReached,
+                              subtotal: subtotal,
                             ),
                           if (!accepting || !available) ...[
                             PurchasePanel(
@@ -891,6 +794,202 @@ class _CartPreviewRow extends StatelessWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// Smooth animated freeship progress banner (00:10 reference video) with
+/// spring check pop when crossing the threshold (`false -> true`).
+class _FreeshipProgressBanner extends StatefulWidget {
+  const _FreeshipProgressBanner({
+    required this.freeThreshold,
+    required this.freeRemaining,
+    required this.freeProgress,
+    required this.freeReached,
+    required this.subtotal,
+  });
+
+  final int freeThreshold;
+  final int? freeRemaining;
+  final double freeProgress;
+  final bool freeReached;
+  final int subtotal;
+
+  @override
+  State<_FreeshipProgressBanner> createState() =>
+      _FreeshipProgressBannerState();
+}
+
+class _FreeshipProgressBannerState extends State<_FreeshipProgressBanner>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _checkPopCtrl;
+  late final Animation<double> _checkScale;
+
+  @override
+  void initState() {
+    super.initState();
+    _checkPopCtrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 420),
+      value: widget.freeReached ? 1.0 : 0.0,
+    );
+    _checkScale = TweenSequence<double>([
+      TweenSequenceItem(
+        tween: Tween<double>(begin: 0.65, end: 1.24)
+            .chain(CurveTween(curve: Curves.easeOutCubic)),
+        weight: 52,
+      ),
+      TweenSequenceItem(
+        tween: Tween<double>(begin: 1.24, end: 1.0)
+            .chain(CurveTween(curve: KonniMotion.spring)),
+        weight: 48,
+      ),
+    ]).animate(_checkPopCtrl);
+  }
+
+  @override
+  void didUpdateWidget(covariant _FreeshipProgressBanner oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    if (widget.freeReached && !oldWidget.freeReached) {
+      if (reduceMotion) {
+        _checkPopCtrl.value = 1.0;
+      } else {
+        _checkPopCtrl.forward(from: 0.0);
+      }
+    } else if (!widget.freeReached && oldWidget.freeReached) {
+      _checkPopCtrl.value = 0.0;
+    }
+  }
+
+  @override
+  void dispose() {
+    _checkPopCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    final duration = reduceMotion ? Duration.zero : KonniMotion.normal;
+    final targetFill =
+        widget.freeReached ? KonniColors.success : KonniColors.brand;
+    final targetTrack =
+        widget.freeReached ? const Color(0xffc9ecd9) : KonniColors.border;
+
+    return AnimatedContainer(
+      duration: duration,
+      curve: KonniMotion.curve,
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+      decoration: BoxDecoration(
+        color: widget.freeReached
+            ? KonniColors.successSoft
+            : KonniColors.surfaceStage,
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              AnimatedSwitcher(
+                duration: reduceMotion ? Duration.zero : KonniMotion.fast,
+                switchInCurve: KonniMotion.curve,
+                transitionBuilder: (child, anim) => ScaleTransition(
+                  scale: anim,
+                  child: FadeTransition(opacity: anim, child: child),
+                ),
+                child: widget.freeReached
+                    ? ScaleTransition(
+                        key: const ValueKey('freeship-check'),
+                        scale: reduceMotion
+                            ? const AlwaysStoppedAnimation<double>(1.0)
+                            : _checkScale,
+                        child: const Icon(
+                          Icons.check_circle_rounded,
+                          size: 18,
+                          color: KonniColors.success,
+                        ),
+                      )
+                    : const Icon(
+                        Icons.local_shipping_outlined,
+                        key: ValueKey('freeship-truck'),
+                        size: 18,
+                        color: KonniColors.ink,
+                      ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text.rich(
+                  TextSpan(
+                    children: [
+                      if (widget.freeReached) ...[
+                        const TextSpan(
+                          text: 'Đã đạt ',
+                          style: TextStyle(color: KonniColors.success),
+                        ),
+                        const TextSpan(
+                          text: 'Miễn phí vận chuyển',
+                          style: TextStyle(
+                            fontWeight: FontWeight.w700,
+                            color: KonniColors.success,
+                          ),
+                        ),
+                      ] else if (widget.freeRemaining != null &&
+                          widget.freeRemaining! > 0 &&
+                          widget.subtotal > 0) ...[
+                        const TextSpan(text: 'Mua thêm '),
+                        TextSpan(
+                          text: vnd(widget.freeRemaining!),
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w700,
+                            color: KonniColors.brand,
+                          ),
+                        ),
+                        const TextSpan(text: ' để Miễn phí vận chuyển'),
+                      ] else ...[
+                        const TextSpan(
+                          text: 'Miễn phí vận chuyển',
+                          style: TextStyle(
+                            fontWeight: FontWeight.w700,
+                            color: KonniColors.brand,
+                          ),
+                        ),
+                        TextSpan(
+                          text: ' cho đơn từ ${vnd(widget.freeThreshold)}',
+                        ),
+                      ],
+                    ],
+                  ),
+                  style: const TextStyle(
+                    fontSize: 12,
+                    height: 1.3,
+                    color: KonniColors.ink,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          TweenAnimationBuilder<Color?>(
+            tween: ColorTween(end: targetFill),
+            duration: duration,
+            curve: KonniMotion.curve,
+            builder: (_, fillColor, __) => TweenAnimationBuilder<Color?>(
+              tween: ColorTween(end: targetTrack),
+              duration: duration,
+              curve: KonniMotion.curve,
+              builder: (_, trackColor, __) => DuoXpProgressBar(
+                value: widget.freeProgress,
+                height: 5.5,
+                fillColor: fillColor ?? targetFill,
+                trackColor: trackColor ?? targetTrack,
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
