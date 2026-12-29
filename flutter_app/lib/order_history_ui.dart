@@ -1085,7 +1085,7 @@ class _KonniPulseDotState extends State<_KonniPulseDot>
     super.initState();
     _ctrl = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 1600),
+      duration: const Duration(milliseconds: 4800),
     );
   }
 
@@ -1185,7 +1185,7 @@ class _PulseDotPainter extends CustomPainter {
     );
 
     if (progress > 0.0 && progress < 1.0) {
-      final cycle = (progress * 2.0) % 1.0;
+      final cycle = (progress * 3.0) % 1.0;
       final eased = Curves.easeOutCubic.transform(cycle);
       final ringR = coreR + (maxR - coreR) * (0.35 + 0.65 * eased);
       final alpha = (1.0 - eased) * 0.42;
@@ -1237,7 +1237,8 @@ class OrderTrackingHeroCard extends StatelessWidget {
     final tone = orderTrackingTone(order);
     final stage = orderHorizontalStage(order);
     final headline = orderTrackingHeadline(order);
-    final animDuration = reduce ? Duration.zero : KonniMotion.normal;
+    final animDuration =
+        reduce ? Duration.zero : const Duration(milliseconds: 650);
 
     return Material(
       color: KonniColors.canvas,
@@ -1330,7 +1331,9 @@ class OrderTrackingHeroCard extends StatelessWidget {
                       const SizedBox(width: 6),
                       Flexible(
                         child: AnimatedSwitcher(
-                          duration: reduce ? Duration.zero : KonniMotion.fast,
+                          duration: reduce
+                              ? Duration.zero
+                              : const Duration(milliseconds: 500),
                           switchInCurve: KonniMotion.curve,
                           switchOutCurve: Curves.easeInCubic,
                           child: Text(
@@ -1509,14 +1512,15 @@ class _OrderHorizontalStepper extends StatelessWidget {
                       tween: Tween<double>(begin: 0.0, end: progress),
                       duration: reduce
                           ? Duration.zero
-                          : const Duration(milliseconds: 460),
+                          : const Duration(milliseconds: 1050),
                       curve: Curves.easeOutCubic,
                       builder: (_, value, __) => FractionallySizedBox(
                         widthFactor: value,
                         child: AnimatedContainer(
                           key: const Key('tracking-horizontal-progress-fill'),
-                          duration:
-                              reduce ? Duration.zero : KonniMotion.normal,
+                          duration: reduce
+                              ? Duration.zero
+                              : const Duration(milliseconds: 650),
                           curve: KonniMotion.curve,
                           height: 3,
                           decoration: BoxDecoration(
@@ -1595,7 +1599,9 @@ class _OrderHorizontalStepper extends StatelessWidget {
                     ),
                   ),
                 AnimatedContainer(
-                  duration: reduce ? Duration.zero : KonniMotion.normal,
+                  duration: reduce
+                      ? Duration.zero
+                      : const Duration(milliseconds: 600),
                   curve: KonniMotion.curve,
                   width: 32,
                   height: 32,
@@ -1616,7 +1622,7 @@ class _OrderHorizontalStepper extends StatelessWidget {
                           tween: Tween<double>(begin: 0.55, end: 1.0),
                           duration: reduce
                               ? Duration.zero
-                              : KonniMotion.bounce,
+                              : const Duration(milliseconds: 680),
                           curve: KonniMotion.spring,
                           builder: (_, scale, child) =>
                               Transform.scale(scale: scale, child: child),
@@ -1806,7 +1812,9 @@ class OrderTrackingTimeline extends StatelessWidget {
                   Expanded(
                     child: AnimatedContainer(
                       key: Key('timeline-connector-$index'),
-                      duration: reduce ? Duration.zero : KonniMotion.normal,
+                      duration: reduce
+                          ? Duration.zero
+                          : const Duration(milliseconds: 720),
                       curve: KonniMotion.curve,
                       width: 2,
                       margin: const EdgeInsets.symmetric(vertical: 4),

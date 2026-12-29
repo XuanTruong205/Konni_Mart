@@ -295,8 +295,9 @@ class _OrderReceiptPageState extends State<OrderReceiptPage> {
                                   const SizedBox(height: 8),
                                   const KonniStaggerIn(
                                     index: 1,
-                                    stepMs: 65,
-                                    offsetY: 12,
+                                    stepMs: 140,
+                                    baseMs: 520,
+                                    offsetY: 14,
                                     child: Text(
                                       'Đã gửi đơn',
                                       textAlign: TextAlign.center,
@@ -312,8 +313,9 @@ class _OrderReceiptPageState extends State<OrderReceiptPage> {
                                   const SizedBox(height: 8),
                                   KonniStaggerIn(
                                     index: 2,
-                                    stepMs: 65,
-                                    offsetY: 8,
+                                    stepMs: 140,
+                                    baseMs: 520,
+                                    offsetY: 10,
                                     child: Container(
                                       padding: const EdgeInsets.symmetric(
                                           horizontal: 12, vertical: 5),
@@ -355,8 +357,9 @@ class _OrderReceiptPageState extends State<OrderReceiptPage> {
                                   const SizedBox(height: 8),
                                   KonniStaggerIn(
                                     index: 3,
-                                    stepMs: 65,
-                                    offsetY: 8,
+                                    stepMs: 140,
+                                    baseMs: 520,
+                                    offsetY: 10,
                                     child: Padding(
                                       padding: const EdgeInsets.symmetric(
                                           horizontal: 12),
@@ -379,10 +382,10 @@ class _OrderReceiptPageState extends State<OrderReceiptPage> {
                             KonniStaggerIn(
                               key: const ValueKey('receipt-summary-card'),
                               index: 1,
-                              stepMs: 280,
-                              baseMs: 260,
-                              offsetY: 22,
-                              scaleFrom: 0.97,
+                              stepMs: 580,
+                              baseMs: 560,
+                              offsetY: 26,
+                              scaleFrom: 0.96,
                               child: Container(
                                 decoration: BoxDecoration(
                                   color: Colors.white,
@@ -630,9 +633,9 @@ class _OrderReceiptPageState extends State<OrderReceiptPage> {
                               const SizedBox(height: 12),
                               KonniStaggerIn(
                                 index: 2,
-                                stepMs: 280,
-                                baseMs: 260,
-                                offsetY: 16,
+                                stepMs: 420,
+                                baseMs: 540,
+                                offsetY: 18,
                                 scaleFrom: 0.98,
                                 child: Container(
                                   padding: const EdgeInsets.all(14),
@@ -707,9 +710,9 @@ class _OrderReceiptPageState extends State<OrderReceiptPage> {
                       child: KonniStaggerIn(
                         key: const ValueKey('receipt-actions-row'),
                         index: 1,
-                        stepMs: 360,
-                        baseMs: 280,
-                        offsetY: 16,
+                        stepMs: 700,
+                        baseMs: 520,
+                        offsetY: 20,
                         scaleFrom: 0.99,
                         child: Builder(
                           builder: (context) {
@@ -847,7 +850,7 @@ class _OrderReceiptPageState extends State<OrderReceiptPage> {
                               : 0.45,
                           end: 1.0,
                         ),
-                        duration: const Duration(milliseconds: 500),
+                        duration: const Duration(milliseconds: 850),
                         curve: Curves.elasticOut,
                         builder: (_, s, child) =>
                             Transform.scale(scale: s, child: child),

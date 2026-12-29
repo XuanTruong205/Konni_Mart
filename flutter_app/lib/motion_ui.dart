@@ -265,7 +265,7 @@ class KonniSakuraBurst extends StatefulWidget {
     this.trigger = 0,
     this.autoPlay = false,
     this.subtle = false,
-    this.duration = const Duration(milliseconds: 1200),
+    this.duration = const Duration(milliseconds: 2600),
   });
 
   final Widget child;
@@ -1206,7 +1206,7 @@ class _KonniAnimatedCheckmarkState extends State<KonniAnimatedCheckmark>
     super.initState();
     _ctrl = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 780),
+      duration: const Duration(milliseconds: 1500),
     )..forward();
   }
 
