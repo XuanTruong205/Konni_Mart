@@ -298,7 +298,15 @@ class _AddressSearchSheet extends StatefulWidget {
 }
 
 class _AddressSearchSheetState extends State<_AddressSearchSheet> {
+  final _ctrl = TextEditingController();
   String query = '';
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
     final tokens =
@@ -308,51 +316,169 @@ class _AddressSearchSheetState extends State<_AddressSearchSheet> {
             .every((t) => normalizeAddressWords(str(o['name'])).contains(t)))
         .toList();
     return SizedBox(
-        height: MediaQuery.sizeOf(context).height * .8,
-        child: Padding(
-            padding: EdgeInsets.fromLTRB(
-                16, 16, 16, MediaQuery.viewInsetsOf(context).bottom),
-            child: Column(children: [
-              Row(children: [
+      height: MediaQuery.sizeOf(context).height * .82,
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(
+            16, 10, 16, 12 + MediaQuery.viewInsetsOf(context).bottom),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Center(
+              child: Container(
+                width: 38,
+                height: 4,
+                margin: const EdgeInsets.only(bottom: 10),
+                decoration: BoxDecoration(
+                  color: const Color(0xffd1d5db),
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+            ),
+            Row(
+              children: [
                 Expanded(
-                    child: Text(widget.title,
-                        style: const TextStyle(
-                            fontSize: 18, fontWeight: FontWeight.w700))),
+                  child: Text(
+                    widget.title,
+                    style: const TextStyle(
+                      fontSize: 17,
+                      fontWeight: FontWeight.w700,
+                      color: inkDark,
+                    ),
+                  ),
+                ),
                 IconButton(
-                    tooltip: 'Đóng danh sách',
-                    onPressed: () => Navigator.pop(context),
-                    icon: const Icon(Icons.close))
-              ]),
-              TextField(
-                  autofocus: false,
-                  decoration: InputDecoration(
-                      hintText: 'Tìm kiếm tên, có hoặc không dấu',
-                      prefixIcon: const Icon(Icons.search),
-                      filled: true,
-                      fillColor: const Color(0xfff4f5f7),
-                      border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(12),
-                          borderSide: const BorderSide(color: sakuraBorder))),
-                  onChanged: (v) => setState(() => query = v)),
-              const SizedBox(height: 8),
-              Expanded(
-                  child: options.isEmpty
-                      ? const Center(
-                          child: Text('Không tìm thấy địa chỉ phù hợp'))
-                      : ListView.builder(
-                          itemCount: options.length,
-                          itemBuilder: (c, i) {
-                            final o = options[i];
-                            return ListTile(
-                                contentPadding:
-                                    const EdgeInsets.symmetric(horizontal: 4),
-                                title: Text(str(o['name']),
-                                    style: const TextStyle(fontSize: 14)),
-                                trailing: o['code'] == widget.selected
-                                    ? const Icon(Icons.check, color: brand)
-                                    : null,
-                                onTap: () => Navigator.pop(context, o));
-                          })),
-            ])));
+                  tooltip: 'Đóng danh sách',
+                  constraints:
+                      const BoxConstraints(minWidth: 44, minHeight: 44),
+                  onPressed: () => Navigator.pop(context),
+                  icon: const Icon(Icons.close_rounded, color: inkMuted),
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            TextField(
+              controller: _ctrl,
+              autofocus: false,
+              decoration: InputDecoration(
+                hintText: 'Tìm kiếm tên, có hoặc không dấu',
+                hintStyle: const TextStyle(
+                  fontSize: 13.5,
+                  color: Color(0xff9ca3af),
+                ),
+                prefixIcon: const Icon(Icons.search_rounded,
+                    size: 20, color: inkMuted),
+                suffixIcon: query.isEmpty
+                    ? null
+                    : IconButton(
+                        tooltip: 'Xóa từ khóa',
+                        constraints:
+                            const BoxConstraints(minWidth: 44, minHeight: 44),
+                        onPressed: () {
+                          _ctrl.clear();
+                          setState(() => query = '');
+                        },
+                        icon: const Icon(Icons.close_rounded,
+                            size: 18, color: inkMuted),
+                      ),
+                filled: true,
+                fillColor: const Color(0xfff6f7f8),
+                isDense: true,
+                contentPadding:
+                    const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: const BorderSide(color: Color(0xffe5e7eb)),
+                ),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: const BorderSide(color: Color(0xffe5e7eb)),
+                ),
+                focusedBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: const BorderSide(color: inkDark, width: 1.3),
+                ),
+              ),
+              onChanged: (v) => setState(() => query = v),
+            ),
+            const SizedBox(height: 10),
+            const Divider(height: 1, color: Color(0xffe5e7eb)),
+            Expanded(
+              child: options.isEmpty
+                  ? Center(
+                      child: Padding(
+                        padding: const EdgeInsets.all(24),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Container(
+                              width: 48,
+                              height: 48,
+                              decoration: BoxDecoration(
+                                color: const Color(0xfff3f4f6),
+                                borderRadius: BorderRadius.circular(14),
+                              ),
+                              child: const Icon(Icons.search_off_rounded,
+                                  size: 24, color: inkMuted),
+                            ),
+                            const SizedBox(height: 10),
+                            const Text(
+                              'Không tìm thấy địa chỉ phù hợp',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w700,
+                                color: inkDark,
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            const Text(
+                              'Thử nhập tên ngắn hơn hoặc gõ không dấu.',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                color: inkMuted,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    )
+                  : ListView.separated(
+                      itemCount: options.length,
+                      separatorBuilder: (_, __) =>
+                          const Divider(height: 1, color: Color(0xfff1f5f9)),
+                      itemBuilder: (c, i) {
+                        final o = options[i];
+                        final selected = o['code'] == widget.selected;
+                        return ListTile(
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          tileColor:
+                              selected ? const Color(0xfffff1f2) : null,
+                          contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 10, vertical: 2),
+                          title: Text(
+                            str(o['name']),
+                            style: TextStyle(
+                              fontSize: 14,
+                              fontWeight:
+                                  selected ? FontWeight.w700 : FontWeight.w500,
+                              color: selected ? brand : inkDark,
+                            ),
+                          ),
+                          trailing: selected
+                              ? const Icon(Icons.check_circle_rounded,
+                                  size: 20, color: brand)
+                              : null,
+                          onTap: () => Navigator.pop(context, o),
+                        );
+                      },
+                    ),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 }

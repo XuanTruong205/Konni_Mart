@@ -1048,14 +1048,17 @@ class _MemberProfileSheetState extends State<_MemberProfileSheet> {
                   child: Text(
                     'Thông tin cá nhân',
                     style: TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w800,
+                      fontSize: 17.5,
+                      fontWeight: FontWeight.w700,
                       color: inkDark,
+                      letterSpacing: -0.2,
                     ),
                   ),
                 ),
                 IconButton(
                   tooltip: 'Đóng',
+                  constraints:
+                      const BoxConstraints(minWidth: 44, minHeight: 44),
                   onPressed: () => Navigator.pop(context),
                   icon: const Icon(Icons.close_rounded, color: inkMuted),
                 ),
@@ -1063,28 +1066,29 @@ class _MemberProfileSheetState extends State<_MemberProfileSheet> {
             ),
             const SizedBox(height: 10),
             Container(
-              padding: const EdgeInsets.all(12),
+              padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(
-                color: const Color(0xfff4f5f7),
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: sakuraBorder),
+                color: KonniColors.surfaceStage,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: KonniColors.border),
               ),
               child: Row(
                 children: [
                   Container(
-                    width: 44,
-                    height: 44,
-                    decoration: const BoxDecoration(
-                      color: Color(0xfffef3f2),
+                    width: 46,
+                    height: 46,
+                    decoration: BoxDecoration(
+                      color: KonniColors.ink,
                       shape: BoxShape.circle,
+                      border: Border.all(color: Colors.white, width: 2),
                     ),
                     alignment: Alignment.center,
                     child: Text(
                       initial,
                       style: const TextStyle(
                         fontSize: 18,
-                        fontWeight: FontWeight.w800,
-                        color: brand,
+                        fontWeight: FontWeight.w700,
+                        color: Colors.white,
                       ),
                     ),
                   ),
@@ -1093,53 +1097,52 @@ class _MemberProfileSheetState extends State<_MemberProfileSheet> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Row(
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 4,
+                          crossAxisAlignment: WrapCrossAlignment.center,
                           children: [
-                            if (phone.isNotEmpty)
-                              Text(
-                                phone,
-                                style: const TextStyle(
-                                  fontSize: 14.5,
-                                  fontWeight: FontWeight.w700,
-                                  color: inkDark,
-                                ),
-                              )
-                            else
-                              const Text(
-                                'Tài khoản thành viên',
-                                style: TextStyle(
-                                  fontSize: 14.5,
-                                  fontWeight: FontWeight.w700,
-                                  color: inkDark,
-                                ),
+                            Text(
+                              phone.isNotEmpty ? phone : 'Tài khoản thành viên',
+                              style: const TextStyle(
+                                fontSize: 14.5,
+                                fontWeight: FontWeight.w700,
+                                color: inkDark,
+                                fontFeatures: [FontFeature.tabularFigures()],
                               ),
-                            const SizedBox(width: 8),
+                            ),
                             Container(
                               padding: const EdgeInsets.symmetric(
                                   horizontal: 8, vertical: 3),
                               decoration: BoxDecoration(
-                                color: const Color(0xffe9f7f0),
+                                color: KonniColors.successSoft,
                                 borderRadius: BorderRadius.circular(999),
+                                border: Border.all(
+                                  color: KonniColors.success
+                                      .withValues(alpha: 0.22),
+                                ),
                               ),
                               child: const Text(
                                 'Đã xác thực',
                                 style: TextStyle(
                                   fontSize: 10.5,
                                   fontWeight: FontWeight.w700,
-                                  color: Color(0xff1f8a5b),
+                                  color: KonniColors.success,
                                 ),
                               ),
                             ),
                           ],
                         ),
-                        const SizedBox(height: 3),
+                        const SizedBox(height: 4),
                         Text(
                           pointsText != null
                               ? '$tierLabel · $pointsText'
                               : tierLabel,
                           style: const TextStyle(
-                            fontSize: 12,
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w500,
                             color: inkMuted,
+                            fontFeatures: [FontFeature.tabularFigures()],
                           ),
                         ),
                       ],
@@ -1156,29 +1159,30 @@ class _MemberProfileSheetState extends State<_MemberProfileSheet> {
                 onChanged: (_) => setState(() {}),
                 decoration: InputDecoration(
                   hintText: 'Nhập tên của bạn',
-                  hintStyle:
-                      const TextStyle(fontSize: 14, color: Color(0xff9ca3af)),
+                  hintStyle: const TextStyle(
+                      fontSize: 14, color: KonniColors.inkSubtle),
                   prefixIcon: const Icon(
                     Icons.person_outline_rounded,
                     size: 20,
-                    color: brand,
+                    color: KonniColors.inkMuted,
                   ),
                   filled: true,
-                  fillColor: Colors.white,
+                  fillColor: KonniColors.surfaceStage,
                   isDense: true,
                   contentPadding:
                       const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(12),
-                    borderSide: const BorderSide(color: Color(0xffe5e7eb)),
+                    borderSide: const BorderSide(color: KonniColors.border),
                   ),
                   enabledBorder: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(12),
-                    borderSide: const BorderSide(color: Color(0xffe5e7eb)),
+                    borderSide: const BorderSide(color: KonniColors.border),
                   ),
                   focusedBorder: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(12),
-                    borderSide: const BorderSide(color: brand, width: 1.3),
+                    borderSide:
+                        const BorderSide(color: KonniColors.ink, width: 1.3),
                   ),
                 ),
               ),
@@ -1218,20 +1222,20 @@ class _MemberProfileSheetState extends State<_MemberProfileSheet> {
                     onTap: _busy
                         ? null
                         : () => setState(() => _oosAction = opt.$1),
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: BorderRadius.circular(14),
                     child: AnimatedContainer(
-                      duration: const Duration(milliseconds: 140),
+                      duration: const Duration(milliseconds: 160),
                       padding: const EdgeInsets.symmetric(
-                          horizontal: 12, vertical: 11),
+                          horizontal: 12, vertical: 12),
                       decoration: BoxDecoration(
                         color: _oosAction == opt.$1
-                            ? const Color(0xfff4f5f7)
+                            ? KonniColors.brandSoft
                             : Colors.white,
-                        borderRadius: BorderRadius.circular(12),
+                        borderRadius: BorderRadius.circular(14),
                         border: Border.all(
                           color: _oosAction == opt.$1
-                              ? brand
-                              : const Color(0xffe5e7eb),
+                              ? KonniColors.brand
+                              : KonniColors.border,
                           width: _oosAction == opt.$1 ? 1.4 : 1,
                         ),
                       ),
@@ -1246,8 +1250,8 @@ class _MemberProfileSheetState extends State<_MemberProfileSheet> {
                                   : Icons.radio_button_unchecked,
                               size: 20,
                               color: _oosAction == opt.$1
-                                  ? brand
-                                  : const Color(0xff9ca3af),
+                                  ? KonniColors.brand
+                                  : KonniColors.inkSubtle,
                             ),
                           ),
                           const SizedBox(width: 10),
@@ -1269,7 +1273,7 @@ class _MemberProfileSheetState extends State<_MemberProfileSheet> {
                                 Text(
                                   opt.$3,
                                   style: const TextStyle(
-                                    fontSize: 11.5,
+                                    fontSize: 12,
                                     height: 1.35,
                                     color: inkMuted,
                                   ),
@@ -1287,9 +1291,9 @@ class _MemberProfileSheetState extends State<_MemberProfileSheet> {
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
               decoration: BoxDecoration(
-                color: const Color(0xfff4f5f7),
+                color: KonniColors.surfaceStage,
                 borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: sakuraBorder),
+                border: Border.all(color: KonniColors.border),
               ),
               child: const Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -1299,7 +1303,7 @@ class _MemberProfileSheetState extends State<_MemberProfileSheet> {
                     child: Icon(
                       Icons.verified_user_outlined,
                       size: 16,
-                      color: brand,
+                      color: KonniColors.inkSecondary,
                     ),
                   ),
                   SizedBox(width: 8),
@@ -1307,7 +1311,7 @@ class _MemberProfileSheetState extends State<_MemberProfileSheet> {
                     child: Text(
                       'Riêng Sữa công thức, Size bỉm & TPCN Nhật cửa hàng luôn xác nhận trước, không tự ý đổi.',
                       style: TextStyle(
-                        fontSize: 11.5,
+                        fontSize: 12,
                         height: 1.4,
                         color: inkMuted,
                       ),
@@ -1318,33 +1322,27 @@ class _MemberProfileSheetState extends State<_MemberProfileSheet> {
             ),
             if (_error != null) ...[
               const SizedBox(height: 10),
-              Text(_error!, style: const TextStyle(fontSize: 13, color: brand)),
+              Text(_error!,
+                  style: const TextStyle(
+                      fontSize: 13, color: KonniColors.danger)),
             ],
             const SizedBox(height: 16),
-            DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: const LinearGradient(
-                  colors: [KonniColors.brand, KonniColors.brandPressed],
+            FilledButton(
+              onPressed: _busy ? null : _save,
+              style: FilledButton.styleFrom(
+                backgroundColor: KonniColors.brand,
+                foregroundColor: Colors.white,
+                elevation: 0,
+                minimumSize: const Size(double.infinity, 48),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
                 ),
-                borderRadius: BorderRadius.circular(14),
               ),
-              child: Material(
-                color: Colors.transparent,
-                child: InkWell(
-                  onTap: _busy ? null : _save,
-                  borderRadius: BorderRadius.circular(14),
-                  child: Container(
-                    height: 48,
-                    alignment: Alignment.center,
-                    child: Text(
-                      _busy ? 'Đang lưu…' : 'Lưu thay đổi',
-                      style: const TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w700,
-                        color: Colors.white,
-                      ),
-                    ),
-                  ),
+              child: Text(
+                _busy ? 'Đang lưu…' : 'Lưu thay đổi',
+                style: const TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w700,
                 ),
               ),
             ),
@@ -2935,12 +2933,15 @@ class _AddressEditorPageState extends State<AddressEditorPage> {
   }) =>
       InputDecoration(
         hintText: hintText,
-        hintStyle: const TextStyle(fontSize: 13.5, color: Color(0xff9ca3af)),
-        prefixIcon: Icon(icon, size: 19, color: brand),
+        hintStyle:
+            const TextStyle(fontSize: 13.5, color: KonniColors.inkSubtle),
+        prefixIcon: Icon(icon, size: 19, color: KonniColors.inkMuted),
         suffixIcon: clearCtrl == null || clearCtrl.text.isEmpty
             ? null
             : IconButton(
                 tooltip: 'Xóa',
+                constraints:
+                    const BoxConstraints(minWidth: 44, minHeight: 44),
                 onPressed: _busy
                     ? null
                     : () => setState(() {
@@ -2951,21 +2952,21 @@ class _AddressEditorPageState extends State<AddressEditorPage> {
                     size: 18, color: _subText),
               ),
         filled: true,
-        fillColor: Colors.white,
+        fillColor: KonniColors.surfaceStage,
         isDense: true,
         contentPadding:
             const EdgeInsets.symmetric(horizontal: 12, vertical: 13),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: Color(0xffe5e7eb)),
+          borderSide: const BorderSide(color: KonniColors.border),
         ),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: Color(0xffe5e7eb)),
+          borderSide: const BorderSide(color: KonniColors.border),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: brand, width: 1.3),
+          borderSide: const BorderSide(color: KonniColors.ink, width: 1.3),
         ),
       );
 
@@ -3074,17 +3075,23 @@ class _AddressEditorPageState extends State<AddressEditorPage> {
     final preview =
         composeAdministrativeAddress(_streetCtrl.text, _administrative);
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: KonniColors.surfaceStage,
       appBar: AppBar(
         title: Text(
           widget.existing == null ? 'Thêm địa chỉ mới' : 'Sửa địa chỉ',
-          style: const TextStyle(fontSize: 16.5, fontWeight: FontWeight.w700),
+          style: const TextStyle(
+            fontSize: 16.5,
+            fontWeight: FontWeight.w700,
+            color: KonniColors.ink,
+          ),
         ),
         backgroundColor: Colors.white,
+        foregroundColor: KonniColors.ink,
         surfaceTintColor: Colors.transparent,
+        elevation: 0,
         bottom: const PreferredSize(
           preferredSize: Size.fromHeight(1),
-          child: Divider(height: 1, color: _hairline),
+          child: Divider(height: 1, color: KonniColors.border),
         ),
       ),
       body: ListView(
@@ -3123,7 +3130,7 @@ class _AddressEditorPageState extends State<AddressEditorPage> {
               ),
             ],
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 12),
           _sectionCard(
             title: 'Địa chỉ giao hàng',
             children: [
@@ -3133,9 +3140,9 @@ class _AddressEditorPageState extends State<AddressEditorPage> {
                   padding: const EdgeInsets.all(11),
                   margin: const EdgeInsets.only(bottom: 12),
                   decoration: BoxDecoration(
-                    color: const Color(0xfff4f5f7),
+                    color: KonniColors.surfaceStage,
                     borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: sakuraBorder),
+                    border: Border.all(color: KonniColors.borderStrong),
                   ),
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -3143,7 +3150,7 @@ class _AddressEditorPageState extends State<AddressEditorPage> {
                       const Padding(
                         padding: EdgeInsets.only(top: 1),
                         child: Icon(Icons.info_outline_rounded,
-                            size: 16, color: brand),
+                            size: 16, color: KonniColors.inkSecondary),
                       ),
                       const SizedBox(width: 8),
                       Expanded(
@@ -3191,9 +3198,9 @@ class _AddressEditorPageState extends State<AddressEditorPage> {
                   padding:
                       const EdgeInsets.symmetric(horizontal: 11, vertical: 9),
                   decoration: BoxDecoration(
-                    color: const Color(0xfff4f5f7),
+                    color: KonniColors.surfaceStage,
                     borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: sakuraBorder),
+                    border: Border.all(color: KonniColors.border),
                   ),
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -3201,7 +3208,7 @@ class _AddressEditorPageState extends State<AddressEditorPage> {
                       const Padding(
                         padding: EdgeInsets.only(top: 1),
                         child: Icon(Icons.location_on_outlined,
-                            size: 15, color: brand),
+                            size: 15, color: KonniColors.inkSecondary),
                       ),
                       const SizedBox(width: 6),
                       Expanded(
@@ -3221,7 +3228,7 @@ class _AddressEditorPageState extends State<AddressEditorPage> {
               ],
             ],
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 12),
           _sectionCard(
             title: 'Loại địa chỉ & ghi chú',
             children: [
@@ -3234,17 +3241,17 @@ class _AddressEditorPageState extends State<AddressEditorPage> {
                       label: Text(lbl),
                       selected: _label == lbl,
                       showCheckmark: false,
-                      backgroundColor: Colors.white,
-                      selectedColor: brand,
+                      backgroundColor: KonniColors.surfaceStage,
+                      selectedColor: KonniColors.brandSoft,
                       side: BorderSide(
                         color: _label == lbl
-                            ? brand
-                            : const Color(0xffe5e7eb),
+                            ? KonniColors.brand
+                            : KonniColors.border,
                       ),
                       shape: const StadiumBorder(),
                       labelStyle: TextStyle(
                         fontSize: 12.5,
-                        color: _label == lbl ? Colors.white : _charcoal,
+                        color: _label == lbl ? KonniColors.brand : _charcoal,
                         fontWeight: FontWeight.w600,
                       ),
                       onSelected:
@@ -3272,14 +3279,14 @@ class _AddressEditorPageState extends State<AddressEditorPage> {
                 children: [
                   for (final q in _quickNotes)
                     ActionChip(
-                      backgroundColor: const Color(0xfff4f5f7),
-                      side: const BorderSide(color: sakuraBorder),
+                      backgroundColor: KonniColors.surfaceMuted,
+                      side: const BorderSide(color: KonniColors.border),
                       label: Text(
                         q,
                         style: const TextStyle(
                           fontSize: 11.5,
                           fontWeight: FontWeight.w600,
-                          color: brand,
+                          color: KonniColors.inkSecondary,
                         ),
                       ),
                       onPressed: _busy
@@ -3288,10 +3295,10 @@ class _AddressEditorPageState extends State<AddressEditorPage> {
                     ),
                 ],
               ),
-              const Divider(height: 20, color: _hairline),
+              const Divider(height: 20, color: KonniColors.border),
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
-                activeColor: brand,
+                activeColor: KonniColors.brand,
                 value: _isDefault,
                 onChanged: _busy ? null : (v) => setState(() => _isDefault = v),
                 title: const Text(
@@ -3306,15 +3313,16 @@ class _AddressEditorPageState extends State<AddressEditorPage> {
             ],
           ),
           if (widget.existing != null) ...[
-            const SizedBox(height: 14),
+            const SizedBox(height: 12),
             OutlinedButton.icon(
               onPressed: _busy ? null : _confirmDelete,
               style: OutlinedButton.styleFrom(
-                foregroundColor: brand,
-                side: const BorderSide(color: Color(0xffe5e7eb)),
+                foregroundColor: KonniColors.danger,
+                backgroundColor: Colors.white,
+                side: const BorderSide(color: KonniColors.dangerBorder),
                 minimumSize: const Size(double.infinity, 46),
                 shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14)),
+                    borderRadius: BorderRadius.circular(12)),
               ),
               icon: const Icon(Icons.delete_outline, size: 18),
               label: const Text('Xóa địa chỉ này',
@@ -3326,7 +3334,7 @@ class _AddressEditorPageState extends State<AddressEditorPage> {
       bottomNavigationBar: Container(
         decoration: const BoxDecoration(
           color: Colors.white,
-          border: Border(top: BorderSide(color: _hairline)),
+          border: Border(top: BorderSide(color: KonniColors.border)),
         ),
         child: SafeArea(
           child: Padding(
@@ -3342,9 +3350,9 @@ class _AddressEditorPageState extends State<AddressEditorPage> {
                     padding: const EdgeInsets.symmetric(
                         horizontal: 12, vertical: 9),
                     decoration: BoxDecoration(
-                      color: const Color(0xfffef3f2),
+                      color: KonniColors.dangerSoft,
                       borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: const Color(0xffe5e7eb)),
+                      border: Border.all(color: KonniColors.dangerBorder),
                     ),
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -3352,7 +3360,7 @@ class _AddressEditorPageState extends State<AddressEditorPage> {
                         const Padding(
                           padding: EdgeInsets.only(top: 1),
                           child: Icon(Icons.error_outline_rounded,
-                              size: 17, color: brand),
+                              size: 17, color: KonniColors.danger),
                         ),
                         const SizedBox(width: 8),
                         Expanded(
@@ -3361,7 +3369,7 @@ class _AddressEditorPageState extends State<AddressEditorPage> {
                             style: const TextStyle(
                               fontSize: 12.5,
                               fontWeight: FontWeight.w600,
-                              color: brandDeep,
+                              color: KonniColors.danger,
                             ),
                           ),
                         ),
@@ -3369,31 +3377,23 @@ class _AddressEditorPageState extends State<AddressEditorPage> {
                     ),
                   ),
                 ],
-                DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: const LinearGradient(
-                      colors: [KonniColors.brand, KonniColors.brandPressed],
+                FilledButton(
+                  key: const Key('addr-save-btn'),
+                  onPressed: _busy ? null : _save,
+                  style: FilledButton.styleFrom(
+                    backgroundColor: KonniColors.brand,
+                    foregroundColor: Colors.white,
+                    elevation: 0,
+                    minimumSize: const Size(double.infinity, 48),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
                     ),
-                    borderRadius: BorderRadius.circular(14),
                   ),
-                  child: Material(
-                    color: Colors.transparent,
-                    child: InkWell(
-                      key: const Key('addr-save-btn'),
-                      onTap: _busy ? null : _save,
-                      borderRadius: BorderRadius.circular(14),
-                      child: Container(
-                        height: 48,
-                        alignment: Alignment.center,
-                        child: Text(
-                          _busy ? 'Đang lưu…' : 'Lưu địa chỉ',
-                          style: const TextStyle(
-                            fontSize: 15,
-                            fontWeight: FontWeight.w700,
-                            color: Colors.white,
-                          ),
-                        ),
-                      ),
+                  child: Text(
+                    _busy ? 'Đang lưu…' : 'Lưu địa chỉ',
+                    style: const TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
                     ),
                   ),
                 ),
@@ -3406,41 +3406,29 @@ class _AddressEditorPageState extends State<AddressEditorPage> {
   }
 
   Widget _sectionCard({required String title, required List<Widget> children}) {
-    return Container(
-      decoration: BoxDecoration(
+    return Material(
+      color: Colors.white,
+      shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
-        boxShadow: const [
-          BoxShadow(
-            color: Color(0x08d92d20),
-            blurRadius: 10,
-            offset: Offset(0, 3),
-          ),
-        ],
+        side: const BorderSide(color: KonniColors.border),
       ),
-      child: Material(
-        color: Colors.white,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
-          side: const BorderSide(color: Color(0xffe5e7eb)),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                title,
-                style: const TextStyle(
-                  fontSize: 13.5,
-                  fontWeight: FontWeight.w800,
-                  color: _charcoal,
-                ),
+      clipBehavior: Clip.antiAlias,
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              title,
+              style: const TextStyle(
+                fontSize: 13.5,
+                fontWeight: FontWeight.w700,
+                color: _charcoal,
               ),
-              const SizedBox(height: 12),
-              ...children,
-            ],
-          ),
+            ),
+            const SizedBox(height: 12),
+            ...children,
+          ],
         ),
       ),
     );

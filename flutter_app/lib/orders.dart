@@ -1605,7 +1605,7 @@ class _OrdersPageState extends State<OrdersPage> {
       ),
       builder: (c) => SafeArea(
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 10, 20, 20),
+          padding: const EdgeInsets.fromLTRB(18, 10, 18, 18),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1615,39 +1615,76 @@ class _OrdersPageState extends State<OrdersPage> {
                   width: 38,
                   height: 4,
                   decoration: BoxDecoration(
-                    color: const Color(0xffe5e7eb),
+                    color: KonniColors.borderStrong,
                     borderRadius: BorderRadius.circular(2),
                   ),
                 ),
               ),
-              const SizedBox(height: 14),
-              const Text(
-                'Lọc theo trạng thái đơn',
-                style: TextStyle(
-                  fontSize: 17,
-                  fontWeight: FontWeight.w800,
-                  color: Color(0xff111827),
-                ),
-              ),
               const SizedBox(height: 12),
+              Row(
+                children: [
+                  const Expanded(
+                    child: Text(
+                      'Lọc theo trạng thái đơn',
+                      style: TextStyle(
+                        fontSize: 17,
+                        fontWeight: FontWeight.w700,
+                        color: KonniColors.ink,
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Đóng',
+                    constraints:
+                        const BoxConstraints(minWidth: 44, minHeight: 44),
+                    onPressed: () => Navigator.pop(c),
+                    icon: const Icon(Icons.close_rounded,
+                        color: KonniColors.inkMuted),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              const Divider(height: 1, color: KonniColors.border),
+              const SizedBox(height: 6),
               for (final option in OrderGroup.values)
                 ListTile(
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 6),
-                  leading: Icon(
-                    orderGroupIcon(option),
-                    color: filter == option ? brand : const Color(0xff6b7280),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  tileColor: filter == option ? KonniColors.brandSoft : null,
+                  contentPadding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
+                  leading: Container(
+                    width: 34,
+                    height: 34,
+                    decoration: BoxDecoration(
+                      color: filter == option
+                          ? Colors.white
+                          : KonniColors.surfaceMuted,
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Icon(
+                      orderGroupIcon(option),
+                      size: 18,
+                      color: filter == option
+                          ? KonniColors.brand
+                          : KonniColors.inkSecondary,
+                    ),
                   ),
                   title: Text(
                     option.label,
                     style: TextStyle(
+                      fontSize: 14,
                       fontWeight:
                           filter == option ? FontWeight.w700 : FontWeight.w500,
-                      color:
-                          filter == option ? brand : const Color(0xff111827),
+                      color: filter == option
+                          ? KonniColors.brand
+                          : KonniColors.ink,
                     ),
                   ),
                   trailing: filter == option
-                      ? const Icon(Icons.check_circle, color: brand)
+                      ? const Icon(Icons.check_circle_rounded,
+                          size: 20, color: KonniColors.brand)
                       : null,
                   onTap: () => Navigator.pop(c, option),
                 ),
@@ -1666,7 +1703,7 @@ class _OrdersPageState extends State<OrdersPage> {
 
   @override
   Widget build(BuildContext context) => ColoredBox(
-      color: Colors.white,
+      color: KonniColors.surfaceStage,
       child: FutureBuilder<List<Json>>(
           future: orders,
           builder: (context, snapshot) {
@@ -1680,193 +1717,203 @@ class _OrdersPageState extends State<OrdersPage> {
                 .where((o) => filter.matches(o) && _matchesOrderQuery(o))
                 .toList();
             final failed = snapshot.hasError && !loading;
+            final hasFilter = filter != OrderGroup.all;
             return Column(children: [
-              OrderHistoryHeader(shop: widget.shop),
-              SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-                  child: Row(children: [
-                    for (final option in OrderGroup.values)
-                      Padding(
-                        padding: const EdgeInsets.only(right: 8),
-                        child: Material(
-                          color: Colors.transparent,
-                          child: InkWell(
-                            borderRadius: BorderRadius.circular(14),
-                            onTap: () => setState(() {
-                              filter = option;
-                              _visibleCount = 20;
-                            }),
-                            child: AnimatedContainer(
-                              duration: const Duration(milliseconds: 160),
-                              constraints: const BoxConstraints(minWidth: 74),
-                              padding: const EdgeInsets.symmetric(
-                                  horizontal: 10, vertical: 10),
-                              decoration: BoxDecoration(
-                                gradient: filter == option
-                                    ? const LinearGradient(
-                                        colors: [
-                                          KonniColors.brand,
-                                          KonniColors.brandPressed,
-                                        ],
-                                        begin: Alignment.topLeft,
-                                        end: Alignment.bottomRight,
-                                      )
-                                    : null,
-                                color: filter == option ? null : Colors.white,
-                                borderRadius: BorderRadius.circular(14),
-                                border: Border.all(
-                                  color: filter == option
-                                      ? Colors.transparent
-                                      : const Color(0xfffef3f2),
-                                ),
-                                boxShadow: filter == option
-                                    ? const [
-                                        BoxShadow(
-                                          color: Color(0x26c8102e),
-                                          blurRadius: 10,
-                                          offset: Offset(0, 4),
+              Material(
+                color: Colors.white,
+                child: Column(
+                  children: [
+                    OrderHistoryHeader(shop: widget.shop),
+                    SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                        child: Row(children: [
+                          for (final option in OrderGroup.values)
+                            Padding(
+                              padding: const EdgeInsets.only(right: 8),
+                              child: Material(
+                                color: Colors.transparent,
+                                child: InkWell(
+                                  borderRadius: BorderRadius.circular(14),
+                                  onTap: () => setState(() {
+                                    filter = option;
+                                    _visibleCount = 20;
+                                  }),
+                                  child: AnimatedContainer(
+                                    duration: const Duration(milliseconds: 180),
+                                    constraints: const BoxConstraints(
+                                        minWidth: 74, minHeight: 48),
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 11, vertical: 9),
+                                    decoration: BoxDecoration(
+                                      color: filter == option
+                                          ? KonniColors.brand
+                                          : KonniColors.surfaceStage,
+                                      borderRadius: BorderRadius.circular(14),
+                                      border: Border.all(
+                                        color: filter == option
+                                            ? KonniColors.brand
+                                            : KonniColors.border,
+                                      ),
+                                    ),
+                                    child: Column(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Icon(
+                                          orderGroupIcon(option),
+                                          size: 19,
+                                          color: filter == option
+                                              ? Colors.white
+                                              : KonniColors.inkSecondary,
                                         ),
-                                      ]
-                                    : const [
-                                        BoxShadow(
-                                          color: Color(0x0a111827),
-                                          blurRadius: 6,
-                                          offset: Offset(0, 2),
+                                        const SizedBox(height: 4),
+                                        Text(
+                                          option.label,
+                                          style: TextStyle(
+                                            fontSize: 11.5,
+                                            fontWeight: filter == option
+                                                ? FontWeight.w700
+                                                : FontWeight.w600,
+                                            color: filter == option
+                                                ? Colors.white
+                                                : KonniColors.ink,
+                                          ),
                                         ),
                                       ],
-                              ),
-                              child: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Icon(
-                                    orderGroupIcon(option),
-                                    size: 20,
-                                    color: filter == option
-                                        ? Colors.white
-                                        : const Color(0xff111827),
-                                  ),
-                                  const SizedBox(height: 5),
-                                  Text(
-                                    option.label,
-                                    style: TextStyle(
-                                      fontSize: 11.5,
-                                      fontWeight: filter == option
-                                          ? FontWeight.w700
-                                          : FontWeight.w600,
-                                      color: filter == option
-                                          ? Colors.white
-                                          : const Color(0xff111827),
                                     ),
                                   ),
-                                ],
+                                ),
                               ),
                             ),
-                          ),
-                        ),
-                      ),
-                  ])),
-              Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(16),
-                            boxShadow: const [
-                              BoxShadow(
-                                color: Color(0x0a111827),
-                                blurRadius: 10,
-                                offset: Offset(0, 3),
-                              ),
-                            ],
-                          ),
-                          child: TextField(
-                              controller: search,
-                              onChanged: (v) {
-                                _searchTimer?.cancel();
-                                _searchTimer = Timer(
-                                    const Duration(milliseconds: 180), () {
-                                  if (mounted)
-                                    setState(() {
-                                      query = v.trim().toUpperCase();
-                                      _visibleCount = 20;
+                        ])),
+                    Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: TextField(
+                                  controller: search,
+                                  onChanged: (v) {
+                                    _searchTimer?.cancel();
+                                    _searchTimer = Timer(
+                                        const Duration(milliseconds: 180), () {
+                                      if (mounted)
+                                        setState(() {
+                                          query = v.trim().toUpperCase();
+                                          _visibleCount = 20;
+                                        });
                                     });
-                                });
-                              },
-                              decoration: InputDecoration(
-                                  hintText: 'Tìm mã đơn hàng, sản phẩm...',
-                                  hintStyle: const TextStyle(
-                                      fontSize: 13, color: Color(0xff6b7280)),
-                                  prefixIconConstraints: const BoxConstraints(
-                                      minWidth: 40, minHeight: 34),
-                                  prefixIcon: const Icon(Icons.search_rounded,
-                                      size: 20, color: Color(0xff111827)),
-                                  suffixIcon: search.text.isEmpty
-                                      ? null
-                                      : IconButton(
-                                          tooltip: 'Xóa tìm kiếm',
-                                          onPressed: _clear,
-                                          icon: const Icon(Icons.close,
-                                              size: 18)),
-                                  filled: true,
-                                  fillColor: Colors.white,
-                                  isDense: true,
-                                  contentPadding: const EdgeInsets.symmetric(
-                                      vertical: 13, horizontal: 14),
-                                  enabledBorder: OutlineInputBorder(
-                                      borderRadius: BorderRadius.circular(16),
-                                      borderSide: const BorderSide(
-                                          color: Color(0xfffef3f2))),
-                                  focusedBorder: OutlineInputBorder(
-                                      borderRadius: BorderRadius.circular(16),
-                                      borderSide: const BorderSide(
-                                          color: brand, width: 1.2)),
-                                  border: OutlineInputBorder(
-                                      borderRadius:
-                                          BorderRadius.circular(16)))),
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Tooltip(
-                        message: 'Lọc trạng thái đơn hàng',
-                        child: Material(
-                          color: Colors.transparent,
-                          child: InkWell(
-                            onTap: _openStatusFilterSheet,
-                            borderRadius: BorderRadius.circular(14),
-                            child: Container(
-                              width: 46,
-                              height: 46,
-                              decoration: BoxDecoration(
-                                color: KonniColors.brand,
-                                borderRadius: BorderRadius.circular(14),
-                                boxShadow: const [
-                                  BoxShadow(
-                                    color: Color(0x26c8102e),
-                                    blurRadius: 10,
-                                    offset: Offset(0, 4),
+                                  },
+                                  decoration: InputDecoration(
+                                      hintText: 'Tìm mã đơn hàng, sản phẩm...',
+                                      hintStyle: const TextStyle(
+                                          fontSize: 13.5,
+                                          color: KonniColors.inkSubtle),
+                                      prefixIconConstraints:
+                                          const BoxConstraints(
+                                              minWidth: 42, minHeight: 36),
+                                      prefixIcon: const Icon(
+                                          Icons.search_rounded,
+                                          size: 20,
+                                          color: KonniColors.inkMuted),
+                                      suffixIcon: search.text.isEmpty
+                                          ? null
+                                          : IconButton(
+                                              tooltip: 'Xóa tìm kiếm',
+                                              constraints:
+                                                  const BoxConstraints(
+                                                      minWidth: 44,
+                                                      minHeight: 44),
+                                              onPressed: _clear,
+                                              icon: const Icon(
+                                                  Icons.close_rounded,
+                                                  size: 18,
+                                                  color: KonniColors.inkMuted)),
+                                      filled: true,
+                                      fillColor: KonniColors.surfaceStage,
+                                      isDense: true,
+                                      contentPadding:
+                                          const EdgeInsets.symmetric(
+                                              vertical: 13, horizontal: 14),
+                                      enabledBorder: OutlineInputBorder(
+                                          borderRadius:
+                                              BorderRadius.circular(12),
+                                          borderSide: const BorderSide(
+                                              color: KonniColors.border)),
+                                      focusedBorder: OutlineInputBorder(
+                                          borderRadius:
+                                              BorderRadius.circular(12),
+                                          borderSide: const BorderSide(
+                                              color: KonniColors.ink,
+                                              width: 1.3)),
+                                      border: OutlineInputBorder(
+                                          borderRadius:
+                                              BorderRadius.circular(12)))),
+                            ),
+                            const SizedBox(width: 8),
+                            Tooltip(
+                              message: 'Lọc trạng thái đơn hàng',
+                              child: Material(
+                                color: Colors.transparent,
+                                child: InkWell(
+                                  onTap: _openStatusFilterSheet,
+                                  borderRadius: BorderRadius.circular(12),
+                                  child: Stack(
+                                    clipBehavior: Clip.none,
+                                    children: [
+                                      Container(
+                                        width: 46,
+                                        height: 46,
+                                        decoration: BoxDecoration(
+                                          color: hasFilter
+                                              ? KonniColors.brand
+                                              : KonniColors.surfaceStage,
+                                          borderRadius:
+                                              BorderRadius.circular(12),
+                                          border: Border.all(
+                                            color: hasFilter
+                                                ? KonniColors.brand
+                                                : KonniColors.border,
+                                          ),
+                                        ),
+                                        child: Icon(
+                                          Icons.tune_rounded,
+                                          color: hasFilter
+                                              ? Colors.white
+                                              : KonniColors.ink,
+                                          size: 20,
+                                        ),
+                                      ),
+                                      if (hasFilter)
+                                        Positioned(
+                                          top: 7,
+                                          right: 7,
+                                          child: Container(
+                                            width: 7,
+                                            height: 7,
+                                            decoration: const BoxDecoration(
+                                              color: Colors.white,
+                                              shape: BoxShape.circle,
+                                            ),
+                                          ),
+                                        ),
+                                    ],
                                   ),
-                                ],
-                              ),
-                              child: const Icon(
-                                Icons.filter_alt_outlined,
-                                color: Colors.white,
-                                size: 22,
+                                ),
                               ),
                             ),
-                          ),
-                        ),
-                      ),
-                    ],
-                  )),
+                          ],
+                        )),
+                    const Divider(height: 1, color: KonniColors.border),
+                  ],
+                ),
+              ),
               Expanded(
                   child: RefreshIndicator(
                       onRefresh: _reload,
                       child: ListView(
                           physics: const AlwaysScrollableScrollPhysics(),
-                          padding: const EdgeInsets.fromLTRB(16, 0, 16, 98),
+                          padding: const EdgeInsets.fromLTRB(16, 12, 16, 98),
                           children: [
                             PendingOrderCard(shop: widget.shop),
                             if (loading)
@@ -3141,6 +3188,175 @@ class _OrderDetailPageState extends State<OrderDetailPage>
 }
 
 /// Dynamic 1-tap VietQR payment card (auto-filled amount & transfer note).
+typedef _VietQrResolved = ({
+  bool configured,
+  String bankBin,
+  String bankName,
+  String accountNo,
+  String accountName,
+  String transferContent,
+  String qrUrl,
+});
+
+_VietQrResolved _resolveVietQrConfig(
+  Json order,
+  Shop shop,
+  String orderId,
+  int amount,
+) {
+  final qrCfg = object(order['vietqr'] ?? order['bankTransfer']);
+  final catalogQr = shop.catalog?.vietqr ?? const <String, dynamic>{};
+  final cmsQr = object(shop.catalog?.cms['vietqr']);
+  String pick(String key) {
+    for (final src in [qrCfg, catalogQr, cmsQr]) {
+      final v = str(src[key]).trim();
+      if (v.isNotEmpty) return v;
+    }
+    return '';
+  }
+
+  final bankBin = pick('bankBin');
+  final bankName = pick('bankName');
+  final accountNo = pick('accountNo');
+  final accountName = pick('accountName');
+  final prefix = pick('transferPrefix').isNotEmpty
+      ? pick('transferPrefix')
+      : 'KONNI';
+  final paymentCode = str(order['paymentCode']).trim();
+  final transferContent = pick('transferContent').isNotEmpty
+      ? pick('transferContent')
+      : paymentCode.isNotEmpty
+          ? paymentCode
+          : '$prefix${orderId.replaceAll(RegExp(r'[^A-Za-z0-9]'), '').toUpperCase()}';
+  final configured = bankBin.isNotEmpty && accountNo.isNotEmpty;
+  final rawUrl = pick('qrUrl');
+  final qrUrl = !configured
+      ? rawUrl
+      : rawUrl.isNotEmpty
+          ? rawUrl
+          : 'https://qr.sepay.vn/img'
+              '?acc=${Uri.encodeQueryComponent(accountNo)}'
+              '&bank=${Uri.encodeQueryComponent(bankBin)}'
+              '&amount=$amount'
+              '&des=${Uri.encodeQueryComponent(transferContent)}'
+              '&template=compact';
+
+  return (
+    configured: configured || rawUrl.isNotEmpty,
+    bankBin: bankBin,
+    bankName: bankName,
+    accountNo: accountNo,
+    accountName: accountName,
+    transferContent: transferContent,
+    qrUrl: qrUrl,
+  );
+}
+
+class _VietQrUnconfiguredCard extends StatelessWidget {
+  const _VietQrUnconfiguredCard({
+    required this.supportPhone,
+    this.transferContent = '',
+  });
+
+  final String supportPhone;
+  final String transferContent;
+
+  @override
+  Widget build(BuildContext context) {
+    final cleanPhone = supportPhone.replaceAll(RegExp(r'\s+'), '');
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: KonniColors.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 38,
+                height: 38,
+                decoration: BoxDecoration(
+                  color: KonniColors.surfaceMuted,
+                  borderRadius: BorderRadius.circular(11),
+                ),
+                child: const Icon(
+                  Icons.account_balance_outlined,
+                  size: 20,
+                  color: KonniColors.inkSecondary,
+                ),
+              ),
+              const SizedBox(width: 10),
+              const Expanded(
+                child: Text(
+                  'Chưa cấu hình tài khoản ngân hàng tự động',
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                    color: KonniColors.ink,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Text(
+            'Vui lòng liên hệ Zalo / Hotline $supportPhone để cửa hàng gửi số tài khoản chính xác cho đơn hàng này, hoặc chọn Thanh toán sau.',
+            style: const TextStyle(
+              fontSize: 13,
+              height: 1.45,
+              color: KonniColors.inkSecondary,
+            ),
+          ),
+          if (transferContent.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              decoration: BoxDecoration(
+                color: KonniColors.surfaceStage,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: KonniColors.border),
+              ),
+              child: Text(
+                'Nội dung tham chiếu: $transferContent',
+                style: const TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w600,
+                  color: KonniColors.ink,
+                ),
+              ),
+            ),
+          ],
+          const SizedBox(height: 12),
+          OutlinedButton.icon(
+            onPressed: () {
+              Clipboard.setData(ClipboardData(text: cleanPhone));
+              showAppToast(
+                context,
+                message: 'Đã sao chép Zalo / Hotline $cleanPhone',
+                icon: Icons.copy_rounded,
+              );
+            },
+            style: OutlinedButton.styleFrom(
+              foregroundColor: KonniColors.ink,
+              side: const BorderSide(color: KonniColors.borderStrong),
+              minimumSize: const Size(0, 44),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+            ),
+            icon: const Icon(Icons.copy_rounded, size: 16),
+            label: Text('Sao chép Zalo / Hotline $supportPhone'),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _VietQrPaymentCard extends StatelessWidget {
   const _VietQrPaymentCard({
     required this.orderId,
@@ -3158,43 +3374,26 @@ class _VietQrPaymentCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final qrCfg = object(order['vietqr'] ?? order['bankTransfer']);
-    final catalogQr = shop.catalog?.vietqr ?? const <String, dynamic>{};
-    final cmsQr = object(shop.catalog?.cms['vietqr']);
-    final bankBin =
-        str(qrCfg['bankBin'] ?? catalogQr['bankBin'] ?? cmsQr['bankBin'])
-                .isNotEmpty
-            ? str(qrCfg['bankBin'] ?? catalogQr['bankBin'] ?? cmsQr['bankBin'])
-            : '970436'; // Vietcombank default BIN
-    final accountNo =
-        str(qrCfg['accountNo'] ?? catalogQr['accountNo'] ?? cmsQr['accountNo'])
-                .isNotEmpty
-            ? str(qrCfg['accountNo'] ??
-                catalogQr['accountNo'] ??
-                cmsQr['accountNo'])
-            : '0906500104';
-    final accountName = str(qrCfg['accountName'] ??
-                catalogQr['accountName'] ??
-                cmsQr['accountName'])
-            .isNotEmpty
-        ? str(qrCfg['accountName'] ??
-            catalogQr['accountName'] ??
-            cmsQr['accountName'])
-        : 'KONNI MART';
-    final prefix = str(catalogQr['transferPrefix']).isNotEmpty
-        ? str(catalogQr['transferPrefix'])
-        : 'KONNI';
-    final addInfo = str(qrCfg['transferContent']).isNotEmpty
-        ? str(qrCfg['transferContent'])
-        : '$prefix${orderId.replaceAll(RegExp(r'[^A-Za-z0-9]'), '').toUpperCase()}';
-    final qrUrl = str(qrCfg['qrUrl']).isNotEmpty
-        ? str(qrCfg['qrUrl'])
-        : 'https://qr.sepay.vn/img'
-            '?acc=${Uri.encodeQueryComponent(accountNo)}'
-            '&bank=${Uri.encodeQueryComponent(bankBin)}'
-            '&amount=$amount'
-            '&des=${Uri.encodeQueryComponent(addInfo)}'
-            '&template=compact';
+    final qr = _resolveVietQrConfig(order, shop, orderId, amount);
+    final supportPhone = shop.catalog?.supportPhone ?? '0906 50 01 04';
+
+    if (!qr.configured) {
+      return Material(
+        color: Colors.white,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+          child: _VietQrUnconfiguredCard(
+            supportPhone: supportPhone,
+            transferContent: qr.transferContent,
+          ),
+        ),
+      );
+    }
+
+    final addInfo = qr.transferContent;
+    final qrUrl = qr.qrUrl;
+    final accountName = qr.accountName;
+    final accountNo = qr.accountNo;
 
     return Material(
       color: Colors.white,
@@ -3203,9 +3402,9 @@ class _VietQrPaymentCard extends StatelessWidget {
         child: Container(
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
-            color: const Color(0xfff4f5f7),
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: const Color(0xffe5e7eb)),
+            color: KonniColors.surfaceSubtle,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: KonniColors.border),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -3879,9 +4078,19 @@ class OrderPaymentPage extends StatefulWidget {
 class _OrderPaymentPageState extends State<OrderPaymentPage> {
   Timer? _pollTimer;
   Timer? _countdownTimer;
-  late Duration _remaining = const Duration(minutes: 15);
+  late Duration _remaining = _initialRemaining(widget.order);
   bool _checking = false;
   late Json _order = widget.order;
+
+  static const _defaultWindow = Duration(minutes: 15);
+
+  static Duration _initialRemaining(Json order) {
+    final exp = DateTime.tryParse(str(order['expiresAt']));
+    if (exp == null) return _defaultWindow;
+    final diff = exp.difference(DateTime.now());
+    if (diff.isNegative) return Duration.zero;
+    return diff > const Duration(hours: 2) ? _defaultWindow : diff;
+  }
 
   String get _id => orderId(_order);
   String get _method => str(_order['paymentMethod']).toLowerCase();
@@ -3969,37 +4178,25 @@ class _OrderPaymentPageState extends State<OrderPaymentPage> {
 
   @override
   Widget build(BuildContext context) {
-    final catalogQr = widget.shop.catalog?.vietqr ?? const <String, dynamic>{};
-    final bankBin = str(catalogQr['bankBin']).isNotEmpty
-        ? str(catalogQr['bankBin'])
-        : '970422';
-    final bankName = str(catalogQr['bankName']).isNotEmpty
-        ? str(catalogQr['bankName'])
-        : 'MBBank (Quân Đội)';
-    final accountNo = str(catalogQr['accountNo']).isNotEmpty
-        ? str(catalogQr['accountNo'])
-        : '0099999999678';
-    final accountName = str(catalogQr['accountName']).isNotEmpty
-        ? str(catalogQr['accountName'])
-        : 'KONNI MART';
-    final prefix = str(catalogQr['transferPrefix']).isNotEmpty
-        ? str(catalogQr['transferPrefix'])
-        : 'KONNI';
-    final transferContent = str(_order['paymentCode']).isNotEmpty
-        ? str(_order['paymentCode'])
-        : '$prefix${_id.replaceAll(RegExp(r'[^A-Za-z0-9]'), '').toUpperCase()}';
-    final qrUrl = 'https://qr.sepay.vn/img'
-        '?acc=${Uri.encodeQueryComponent(accountNo)}'
-        '&bank=${Uri.encodeQueryComponent(bankBin)}'
-        '&amount=$_amount'
-        '&des=${Uri.encodeQueryComponent(transferContent)}'
-        '&template=compact';
+    final qr = _resolveVietQrConfig(_order, widget.shop, _id, _amount);
+    final supportPhone = widget.shop.catalog?.supportPhone ?? '0906 50 01 04';
+    final progressRatio =
+        (_remaining.inSeconds / _defaultWindow.inSeconds).clamp(0.0, 1.0);
+    final copyAllText = [
+      if (qr.bankName.isNotEmpty) 'Ngân hàng: ${qr.bankName}',
+      if (qr.accountNo.isNotEmpty) 'Số TK: ${qr.accountNo}',
+      if (qr.accountName.isNotEmpty) 'Chủ TK: ${qr.accountName}',
+      'Số tiền: $_amount',
+      'Nội dung CK: ${qr.transferContent}',
+    ].join('\n');
 
     return Scaffold(
-      backgroundColor: const Color(0xfff4f5f7),
+      backgroundColor: KonniColors.surfaceStage,
       appBar: AppBar(
         backgroundColor: Colors.white,
+        foregroundColor: KonniColors.ink,
         surfaceTintColor: Colors.transparent,
+        elevation: 0,
         title: Text(
           _isZaloPay
               ? 'Thanh toán Ví ZaloPay'
@@ -4007,187 +4204,345 @@ class _OrderPaymentPageState extends State<OrderPaymentPage> {
                   ? 'Thanh toán Ví MoMo'
                   : 'Thanh toán chuyển khoản',
           style: const TextStyle(
-              fontSize: 16.5,
-              fontWeight: FontWeight.w700,
-              color: Color(0xff111827)),
+            fontSize: 16.5,
+            fontWeight: FontWeight.w700,
+            color: KonniColors.ink,
+          ),
         ),
         bottom: const PreferredSize(
           preferredSize: Size.fromHeight(1),
-          child: Divider(height: 1, color: Color(0xffe5e7eb)),
+          child: Divider(height: 1, color: KonniColors.border),
         ),
       ),
       body: Center(
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 640),
-          child: ListView(
-            padding: const EdgeInsets.only(bottom: 28),
+          constraints: const BoxConstraints(maxWidth: 580),
+          child: Column(
             children: [
-              // Top countdown bar like Shopee
+              // Clean countdown + live polling status strip
               Container(
-                color: const Color(0xffffffff),
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                child: Row(
+                color: Colors.white,
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    const Icon(Icons.timer_outlined, size: 18, color: brand),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        'Vui lòng thanh toán trong $_countdownText để giữ hàng',
-                        style: const TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
-                          color: Color(0xff111827),
+                    Row(
+                      children: [
+                        const Icon(Icons.timer_outlined,
+                            size: 18, color: KonniColors.brand),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            _remaining.inSeconds > 0
+                                ? 'Thời gian giữ hàng còn lại'
+                                : 'Đã hết thời gian giữ hàng tạm thời',
+                            style: const TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                              color: KonniColors.ink,
+                            ),
+                          ),
                         ),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 9, vertical: 3),
+                          decoration: BoxDecoration(
+                            color: _remaining.inSeconds > 0
+                                ? KonniColors.brandSoft
+                                : KonniColors.surfaceMuted,
+                            borderRadius: BorderRadius.circular(999),
+                            border: Border.all(
+                              color: _remaining.inSeconds > 0
+                                  ? KonniColors.brandBorder
+                                  : KonniColors.border,
+                            ),
+                          ),
+                          child: Text(
+                            _countdownText,
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w700,
+                              color: _remaining.inSeconds > 0
+                                  ? KonniColors.brand
+                                  : KonniColors.inkMuted,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(999),
+                      child: LinearProgressIndicator(
+                        value: progressRatio,
+                        minHeight: 3,
+                        backgroundColor: KonniColors.surfaceMuted,
+                        valueColor: const AlwaysStoppedAnimation<Color>(
+                            KonniColors.brand),
                       ),
                     ),
-                    Text(
-                      _countdownText,
-                      style: const TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w800,
-                        color: brand,
-                      ),
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        Container(
+                          width: 6,
+                          height: 6,
+                          decoration: const BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: KonniColors.success,
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(
+                            'Đơn #$_id · Tự động kiểm tra giao dịch mỗi 4 giây',
+                            style: const TextStyle(
+                              fontSize: 11.5,
+                              color: KonniColors.inkMuted,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ],
                 ),
               ),
-              const SizedBox(height: 8),
-              if (_isZaloPay)
-                _ZaloPayPaymentCard(
-                  orderId: _id,
-                  amount: _amount,
-                  shop: widget.shop,
-                  onCheckPaid: () => _checkStatus(silent: false),
-                )
-              else if (_isMoMo)
-                _MoMoPaymentCard(
-                  orderId: _id,
-                  amount: _amount,
-                  shop: widget.shop,
-                  onCheckPaid: () => _checkStatus(silent: false),
-                )
-              else
-                Material(
+              const Divider(height: 1, color: KonniColors.border),
+              Expanded(
+                child: ListView(
+                  padding: const EdgeInsets.fromLTRB(16, 14, 16, 20),
+                  children: [
+                    if (_isZaloPay)
+                      _ZaloPayPaymentCard(
+                        orderId: _id,
+                        amount: _amount,
+                        shop: widget.shop,
+                        onCheckPaid: () => _checkStatus(silent: false),
+                      )
+                    else if (_isMoMo)
+                      _MoMoPaymentCard(
+                        orderId: _id,
+                        amount: _amount,
+                        shop: widget.shop,
+                        onCheckPaid: () => _checkStatus(silent: false),
+                      )
+                    else if (!qr.configured)
+                      _VietQrUnconfiguredCard(
+                        supportPhone: supportPhone,
+                        transferContent: qr.transferContent,
+                      )
+                    else
+                      Container(
+                        padding: const EdgeInsets.fromLTRB(16, 18, 16, 16),
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(20),
+                          border: Border.all(color: KonniColors.border),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            const Text(
+                              'Quét mã QR bằng ứng dụng ngân hàng',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                fontSize: 15.5,
+                                fontWeight: FontWeight.w700,
+                                color: KonniColors.ink,
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            const Text(
+                              'Tự động điền số tiền và nội dung chuyển khoản.',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                color: KonniColors.inkMuted,
+                              ),
+                            ),
+                            const SizedBox(height: 14),
+                            Center(
+                              child: Container(
+                                width: 224,
+                                height: 224,
+                                padding: const EdgeInsets.all(10),
+                                decoration: BoxDecoration(
+                                  color: Colors.white,
+                                  borderRadius: BorderRadius.circular(16),
+                                  border:
+                                      Border.all(color: KonniColors.border),
+                                ),
+                                child: ProductImage(
+                                    src: qr.qrUrl, fit: BoxFit.contain),
+                              ),
+                            ),
+                            const SizedBox(height: 14),
+                            OutlinedButton.icon(
+                              onPressed: () {
+                                Clipboard.setData(
+                                    ClipboardData(text: copyAllText));
+                                showAppToast(
+                                  context,
+                                  message:
+                                      'Đã sao chép toàn bộ thông tin chuyển khoản',
+                                  icon: Icons.copy_rounded,
+                                );
+                              },
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: KonniColors.ink,
+                                side: const BorderSide(
+                                    color: KonniColors.borderStrong),
+                                minimumSize: const Size(0, 44),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                              ),
+                              icon: const Icon(Icons.copy_all_rounded, size: 17),
+                              label: const Text(
+                                'Sao chép tất cả thông tin CK',
+                                style: TextStyle(
+                                    fontSize: 13, fontWeight: FontWeight.w600),
+                              ),
+                            ),
+                            const SizedBox(height: 14),
+                            const Divider(height: 1, color: KonniColors.border),
+                            const SizedBox(height: 10),
+                            _copyRow('Số tiền cần thanh toán', vnd(_amount),
+                                '$_amount',
+                                highlight: true),
+                            if (qr.bankName.isNotEmpty) ...[
+                              const Divider(
+                                  height: 12, color: KonniColors.border),
+                              _copyRow('Ngân hàng', qr.bankName, qr.bankName),
+                            ],
+                            if (qr.accountNo.isNotEmpty) ...[
+                              const Divider(
+                                  height: 12, color: KonniColors.border),
+                              _copyRow(
+                                  'Số tài khoản', qr.accountNo, qr.accountNo),
+                            ],
+                            if (qr.accountName.isNotEmpty) ...[
+                              const Divider(
+                                  height: 12, color: KonniColors.border),
+                              _copyRow('Chủ tài khoản', qr.accountName,
+                                  qr.accountName),
+                            ],
+                            const Divider(
+                                height: 12, color: KonniColors.border),
+                            _copyRow('Nội dung chuyển khoản',
+                                qr.transferContent, qr.transferContent,
+                                highlight: true),
+                            const SizedBox(height: 12),
+                            Container(
+                              padding: const EdgeInsets.all(11),
+                              decoration: BoxDecoration(
+                                color: KonniColors.surfaceStage,
+                                borderRadius: BorderRadius.circular(12),
+                                border:
+                                    Border.all(color: KonniColors.border),
+                              ),
+                              child: const Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Padding(
+                                    padding: EdgeInsets.only(top: 1),
+                                    child: Icon(Icons.info_outline_rounded,
+                                        size: 16,
+                                        color: KonniColors.inkSecondary),
+                                  ),
+                                  SizedBox(width: 8),
+                                  Expanded(
+                                    child: Text(
+                                      'Giữ nguyên nội dung chuyển khoản để hệ thống tự động xác nhận đơn hàng ngay khi tiền về.',
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        height: 1.4,
+                                        color: KonniColors.inkSecondary,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              // Fixed V2 thumb-zone CTA dock
+              Container(
+                width: double.infinity,
+                decoration: const BoxDecoration(
                   color: Colors.white,
+                  border: Border(top: BorderSide(color: KonniColors.border)),
+                ),
+                child: SafeArea(
+                  top: false,
                   child: Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 18, 16, 18),
+                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
                     child: Column(
+                      mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        const Text(
-                          'Quét mã QR bằng ứng dụng ngân hàng',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            fontSize: 15,
-                            fontWeight: FontWeight.w700,
-                            color: Color(0xff111827),
-                          ),
-                        ),
-                        const SizedBox(height: 4),
-                        const Text(
-                          'Tự động điền số tiền & nội dung · Tự xác nhận sau 5–15 giây',
-                          textAlign: TextAlign.center,
-                          style:
-                              TextStyle(fontSize: 12, color: Color(0xff6b7280)),
-                        ),
-                        const SizedBox(height: 14),
-                        Center(
-                          child: Container(
-                            width: 236,
-                            height: 236,
-                            padding: const EdgeInsets.all(10),
-                            decoration: BoxDecoration(
-                              color: Colors.white,
-                              borderRadius: BorderRadius.circular(14),
-                              border:
-                                  Border.all(color: const Color(0xffe5e7eb)),
+                        FilledButton(
+                          onPressed: _checking
+                              ? null
+                              : () => _checkStatus(silent: false),
+                          style: FilledButton.styleFrom(
+                            backgroundColor: KonniColors.brand,
+                            foregroundColor: Colors.white,
+                            minimumSize: const Size(double.infinity, 48),
+                            elevation: 0,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
                             ),
-                            child:
-                                ProductImage(src: qrUrl, fit: BoxFit.contain),
+                          ),
+                          child: Text(
+                            _checking
+                                ? 'Đang kiểm tra giao dịch…'
+                                : 'Tôi đã thanh toán — Kiểm tra ngay',
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(
+                              fontSize: 14.5,
+                              fontWeight: FontWeight.w700,
+                            ),
                           ),
                         ),
-                        const SizedBox(height: 16),
-                        _copyRow('Số tiền cần thanh toán', vnd(_amount),
-                            '$_amount',
-                            highlight: true),
-                        const Divider(height: 16, color: Color(0xffe5e7eb)),
-                        _copyRow('Ngân hàng', bankName, bankName),
-                        const Divider(height: 16, color: Color(0xffe5e7eb)),
-                        _copyRow('Số tài khoản', accountNo, accountNo),
-                        const Divider(height: 16, color: Color(0xffe5e7eb)),
-                        _copyRow('Chủ tài khoản', accountName, accountName),
-                        const Divider(height: 16, color: Color(0xffe5e7eb)),
-                        _copyRow('Nội dung chuyển khoản', transferContent,
-                            transferContent,
-                            highlight: true),
-                        const SizedBox(height: 10),
-                        Container(
-                          padding: const EdgeInsets.all(10),
-                          decoration: BoxDecoration(
-                            color: const Color(0xfffff8eb),
-                            borderRadius: BorderRadius.circular(8),
-                            border:
-                                Border.all(color: const Color(0xfffde68a)),
+                        const SizedBox(height: 8),
+                        OutlinedButton(
+                          onPressed: () {
+                            Navigator.of(context).pushReplacement<void, void>(
+                              MaterialPageRoute(
+                                builder: (_) => OrderDetailPage(
+                                  shop: widget.shop,
+                                  id: _id,
+                                  initial: _order,
+                                ),
+                              ),
+                            );
+                          },
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: KonniColors.ink,
+                            side: const BorderSide(
+                                color: KonniColors.borderStrong),
+                            minimumSize: const Size(double.infinity, 46),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
                           ),
                           child: const Text(
-                            'Lưu ý: Giữ nguyên nội dung chuyển khoản để SePay tự động xác nhận đơn hàng ngay lập tức.',
-                            style: TextStyle(
-                                fontSize: 12, color: Color(0xff92400e)),
+                            'Thanh toán sau (Xem đơn hàng)',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(fontWeight: FontWeight.w600),
                           ),
                         ),
                       ],
                     ),
                   ),
-                ),
-              const SizedBox(height: 12),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    FilledButton(
-                      onPressed:
-                          _checking ? null : () => _checkStatus(silent: false),
-                      style: FilledButton.styleFrom(
-                        backgroundColor: brand,
-                        foregroundColor: Colors.white,
-                        minimumSize: const Size(double.infinity, 48),
-                        elevation: 0,
-                        shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(10)),
-                      ),
-                      child: Text(
-                        _checking
-                            ? 'Đang kiểm tra giao dịch...'
-                            : 'Tôi đã thanh toán — Kiểm tra ngay',
-                        style: const TextStyle(
-                            fontSize: 14.5, fontWeight: FontWeight.w700),
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    OutlinedButton(
-                      onPressed: () {
-                        Navigator.of(context).pushReplacement<void, void>(
-                          MaterialPageRoute(
-                            builder: (_) => OrderDetailPage(
-                              shop: widget.shop,
-                              id: _id,
-                              initial: _order,
-                            ),
-                          ),
-                        );
-                      },
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: const Color(0xff111827),
-                        side: const BorderSide(color: Color(0xffe5e7eb)),
-                        minimumSize: const Size(double.infinity, 44),
-                        shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(10)),
-                      ),
-                      child: const Text('Thanh toán sau (Xem đơn hàng)'),
-                    ),
-                  ],
                 ),
               ),
             ],
@@ -4205,16 +4560,21 @@ class _OrderPaymentPageState extends State<OrderPaymentPage> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(label,
-                  style: const TextStyle(
-                      fontSize: 12, color: Color(0xff6b7280))),
+              Text(
+                label,
+                style: const TextStyle(
+                  fontSize: 12,
+                  color: KonniColors.inkMuted,
+                ),
+              ),
               const SizedBox(height: 2),
               Text(
                 value,
                 style: TextStyle(
                   fontSize: highlight ? 15.5 : 14,
-                  fontWeight: highlight ? FontWeight.w800 : FontWeight.w600,
-                  color: highlight ? brand : const Color(0xff111827),
+                  fontWeight: highlight ? FontWeight.w700 : FontWeight.w600,
+                  color: highlight ? KonniColors.brand : KonniColors.ink,
+                  fontFeatures: const [FontFeature.tabularFigures()],
                 ),
               ),
             ],
@@ -4230,12 +4590,14 @@ class _OrderPaymentPageState extends State<OrderPaymentPage> {
             );
           },
           style: TextButton.styleFrom(
-            foregroundColor: brand,
+            foregroundColor: KonniColors.ink,
             padding: const EdgeInsets.symmetric(horizontal: 10),
-            minimumSize: const Size(0, 32),
+            minimumSize: const Size(44, 44),
           ),
-          child: const Text('Sao chép',
-              style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700)),
+          child: const Text(
+            'Sao chép',
+            style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+          ),
         ),
       ],
     );
@@ -4304,19 +4666,30 @@ class _OrderSupportSheetState extends State<_OrderSupportSheet> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                const SizedBox(height: 10),
+                Center(
+                  child: Container(
+                    width: 38,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: KonniColors.borderStrong,
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                ),
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(18, 14, 10, 10),
+                  padding: const EdgeInsets.fromLTRB(18, 12, 10, 10),
                   child: Row(
                     children: [
                       Container(
-                        width: 38,
-                        height: 38,
-                        decoration: const BoxDecoration(
-                          color: Color(0xfffef3f2),
-                          shape: BoxShape.circle,
+                        width: 40,
+                        height: 40,
+                        decoration: BoxDecoration(
+                          color: KonniColors.surfaceMuted,
+                          borderRadius: BorderRadius.circular(12),
                         ),
                         child: const Icon(Icons.support_agent_rounded,
-                            size: 20, color: brand),
+                            size: 20, color: KonniColors.ink),
                       ),
                       const SizedBox(width: 10),
                       Expanded(
@@ -4328,26 +4701,29 @@ class _OrderSupportSheetState extends State<_OrderSupportSheet> {
                               style: TextStyle(
                                 fontSize: 16.5,
                                 fontWeight: FontWeight.w700,
-                                color: Color(0xff111827),
+                                color: KonniColors.ink,
                               ),
                             ),
                             Text(
                               'Đơn hàng ${widget.orderId}',
                               style: const TextStyle(
-                                  fontSize: 12, color: Color(0xff6b7280)),
+                                  fontSize: 12, color: KonniColors.inkMuted),
                             ),
                           ],
                         ),
                       ),
                       IconButton(
                         tooltip: 'Đóng',
+                        constraints:
+                            const BoxConstraints(minWidth: 44, minHeight: 44),
                         onPressed: () => Navigator.pop(context),
-                        icon: const Icon(Icons.close_rounded, size: 20),
+                        icon: const Icon(Icons.close_rounded,
+                            size: 20, color: KonniColors.inkMuted),
                       ),
                     ],
                   ),
                 ),
-                const Divider(height: 1, color: Color(0xffe5e7eb)),
+                const Divider(height: 1, color: KonniColors.border),
                 Flexible(
                   child: SingleChildScrollView(
                     padding: const EdgeInsets.fromLTRB(18, 14, 18, 14),
@@ -4359,7 +4735,7 @@ class _OrderSupportSheetState extends State<_OrderSupportSheet> {
                           style: TextStyle(
                             fontSize: 13,
                             fontWeight: FontWeight.w700,
-                            color: Color(0xff111827),
+                            color: KonniColors.ink,
                           ),
                         ),
                         const SizedBox(height: 8),
@@ -4372,12 +4748,13 @@ class _OrderSupportSheetState extends State<_OrderSupportSheet> {
                                 label: Text(cat.$2),
                                 selected: _category == cat.$1,
                                 showCheckmark: false,
-                                selectedColor: const Color(0xfffef3f2),
-                                backgroundColor: const Color(0xfff4f5f7),
+                                selectedColor: KonniColors.brandSoft,
+                                backgroundColor: KonniColors.surfaceStage,
+                                shape: const StadiumBorder(),
                                 side: BorderSide(
                                   color: _category == cat.$1
-                                      ? brand
-                                      : const Color(0xffe5e7eb),
+                                      ? KonniColors.brand
+                                      : KonniColors.border,
                                 ),
                                 labelStyle: TextStyle(
                                   fontSize: 12.5,
@@ -4385,8 +4762,8 @@ class _OrderSupportSheetState extends State<_OrderSupportSheet> {
                                       ? FontWeight.w700
                                       : FontWeight.w500,
                                   color: _category == cat.$1
-                                      ? brand
-                                      : const Color(0xff111827),
+                                      ? KonniColors.brand
+                                      : KonniColors.ink,
                                 ),
                                 onSelected: (_) =>
                                     setState(() => _category = cat.$1),
@@ -4399,7 +4776,7 @@ class _OrderSupportSheetState extends State<_OrderSupportSheet> {
                           style: TextStyle(
                             fontSize: 12.5,
                             fontWeight: FontWeight.w600,
-                            color: Color(0xff6b7280),
+                            color: KonniColors.inkMuted,
                           ),
                         ),
                         const SizedBox(height: 6),
@@ -4410,10 +4787,13 @@ class _OrderSupportSheetState extends State<_OrderSupportSheet> {
                             for (final prompt in _quickPrompts)
                               ActionChip(
                                 label: Text(prompt,
-                                    style: const TextStyle(fontSize: 12)),
+                                    style: const TextStyle(
+                                        fontSize: 12, color: KonniColors.ink)),
                                 backgroundColor: Colors.white,
+                                shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(10)),
                                 side:
-                                    const BorderSide(color: Color(0xffe5e7eb)),
+                                    const BorderSide(color: KonniColors.border),
                                 onPressed: () {
                                   _ctrl.text = prompt;
                                   _ctrl.selection = TextSelection.fromPosition(
@@ -4436,37 +4816,37 @@ class _OrderSupportSheetState extends State<_OrderSupportSheet> {
                                 'Mô tả chi tiết để Konni Mart hỗ trợ nhanh nhất (tối thiểu 5 ký tự)...',
                             alignLabelWithHint: true,
                             filled: true,
-                            fillColor: const Color(0xfff4f5f7),
+                            fillColor: KonniColors.surfaceStage,
                             border: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(12),
                               borderSide:
-                                  const BorderSide(color: Color(0xffe5e7eb)),
+                                  const BorderSide(color: KonniColors.border),
                             ),
                             enabledBorder: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(12),
                               borderSide:
-                                  const BorderSide(color: Color(0xffe5e7eb)),
+                                  const BorderSide(color: KonniColors.border),
                             ),
                             focusedBorder: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(12),
-                              borderSide:
-                                  const BorderSide(color: brand, width: 1.3),
+                              borderSide: const BorderSide(
+                                  color: KonniColors.ink, width: 1.3),
                             ),
                           ),
                         ),
                         const SizedBox(height: 10),
                         Container(
                           padding: const EdgeInsets.symmetric(
-                              horizontal: 12, vertical: 9),
+                              horizontal: 12, vertical: 8),
                           decoration: BoxDecoration(
-                            color: const Color(0xfff4f5f7),
-                            borderRadius: BorderRadius.circular(10),
-                            border: Border.all(color: const Color(0xffe5e7eb)),
+                            color: KonniColors.surfaceStage,
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(color: KonniColors.border),
                           ),
                           child: Row(
                             children: [
                               const Icon(Icons.phone_in_talk_outlined,
-                                  size: 17, color: Color(0xff6b7280)),
+                                  size: 17, color: KonniColors.inkSecondary),
                               const SizedBox(width: 8),
                               Expanded(
                                 child: Text(
@@ -4474,7 +4854,7 @@ class _OrderSupportSheetState extends State<_OrderSupportSheet> {
                                   style: const TextStyle(
                                     fontSize: 12.5,
                                     fontWeight: FontWeight.w600,
-                                    color: Color(0xff4b5563),
+                                    color: KonniColors.inkSecondary,
                                   ),
                                 ),
                               ),
@@ -4490,12 +4870,10 @@ class _OrderSupportSheetState extends State<_OrderSupportSheet> {
                                   );
                                 },
                                 style: TextButton.styleFrom(
-                                  foregroundColor: brand,
+                                  foregroundColor: KonniColors.ink,
                                   padding:
-                                      const EdgeInsets.symmetric(horizontal: 8),
-                                  minimumSize: Size.zero,
-                                  tapTargetSize:
-                                      MaterialTapTargetSize.shrinkWrap,
+                                      const EdgeInsets.symmetric(horizontal: 10),
+                                  minimumSize: const Size(44, 44),
                                 ),
                                 child: const Text('Sao chép',
                                     style: TextStyle(
@@ -4509,7 +4887,7 @@ class _OrderSupportSheetState extends State<_OrderSupportSheet> {
                     ),
                   ),
                 ),
-                const Divider(height: 1, color: Color(0xffe5e7eb)),
+                const Divider(height: 1, color: KonniColors.border),
                 Padding(
                   padding: const EdgeInsets.fromLTRB(18, 12, 18, 16),
                   child: Row(
@@ -4517,11 +4895,12 @@ class _OrderSupportSheetState extends State<_OrderSupportSheet> {
                       OutlinedButton(
                         onPressed: () => Navigator.pop(context),
                         style: OutlinedButton.styleFrom(
-                          foregroundColor: const Color(0xff111827),
-                          side: const BorderSide(color: Color(0xffe5e7eb)),
-                          minimumSize: const Size(100, 46),
+                          foregroundColor: KonniColors.ink,
+                          side: const BorderSide(
+                              color: KonniColors.borderStrong),
+                          minimumSize: const Size(96, 46),
                           shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(10)),
+                              borderRadius: BorderRadius.circular(12)),
                         ),
                         child: const Text('Quay lại'),
                       ),
@@ -4538,11 +4917,11 @@ class _OrderSupportSheetState extends State<_OrderSupportSheet> {
                                   }),
                           style: FilledButton.styleFrom(
                             elevation: 0,
-                            backgroundColor: brand,
+                            backgroundColor: KonniColors.brand,
                             foregroundColor: Colors.white,
                             minimumSize: const Size(0, 46),
                             shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(10)),
+                                borderRadius: BorderRadius.circular(12)),
                           ),
                           child: const Text(
                             'Gửi yêu cầu',
@@ -4615,19 +4994,31 @@ class _OrderReasonSheetState extends State<_OrderReasonSheet> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                const SizedBox(height: 10),
+                Center(
+                  child: Container(
+                    width: 38,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: KonniColors.borderStrong,
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                ),
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(18, 14, 10, 10),
+                  padding: const EdgeInsets.fromLTRB(18, 12, 10, 10),
                   child: Row(
                     children: [
                       Container(
-                        width: 38,
-                        height: 38,
-                        decoration: const BoxDecoration(
-                          color: Color(0xfffef3f2),
-                          shape: BoxShape.circle,
+                        width: 40,
+                        height: 40,
+                        decoration: BoxDecoration(
+                          color: KonniColors.dangerSoft,
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: KonniColors.dangerBorder),
                         ),
                         child: const Icon(Icons.cancel_outlined,
-                            size: 20, color: brand),
+                            size: 20, color: KonniColors.danger),
                       ),
                       const SizedBox(width: 10),
                       Expanded(
@@ -4639,26 +5030,29 @@ class _OrderReasonSheetState extends State<_OrderReasonSheet> {
                               style: const TextStyle(
                                 fontSize: 16.5,
                                 fontWeight: FontWeight.w700,
-                                color: Color(0xff111827),
+                                color: KonniColors.ink,
                               ),
                             ),
                             Text(
                               'Đơn hàng ${widget.orderId}',
                               style: const TextStyle(
-                                  fontSize: 12, color: Color(0xff6b7280)),
+                                  fontSize: 12, color: KonniColors.inkMuted),
                             ),
                           ],
                         ),
                       ),
                       IconButton(
                         tooltip: 'Đóng',
+                        constraints:
+                            const BoxConstraints(minWidth: 44, minHeight: 44),
                         onPressed: () => Navigator.pop(context),
-                        icon: const Icon(Icons.close_rounded, size: 20),
+                        icon: const Icon(Icons.close_rounded,
+                            size: 20, color: KonniColors.inkMuted),
                       ),
                     ],
                   ),
                 ),
-                const Divider(height: 1, color: Color(0xffe5e7eb)),
+                const Divider(height: 1, color: KonniColors.border),
                 Flexible(
                   child: SingleChildScrollView(
                     padding: const EdgeInsets.fromLTRB(18, 14, 18, 14),
@@ -4672,10 +5066,13 @@ class _OrderReasonSheetState extends State<_OrderReasonSheet> {
                             for (final reason in _quickReasons)
                               ActionChip(
                                 label: Text(reason,
-                                    style: const TextStyle(fontSize: 12)),
-                                backgroundColor: Colors.white,
+                                    style: const TextStyle(
+                                        fontSize: 12, color: KonniColors.ink)),
+                                backgroundColor: KonniColors.surfaceStage,
+                                shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(10)),
                                 side:
-                                    const BorderSide(color: Color(0xffe5e7eb)),
+                                    const BorderSide(color: KonniColors.border),
                                 onPressed: () {
                                   _ctrl.text = reason;
                                   _ctrl.selection = TextSelection.fromPosition(
@@ -4697,21 +5094,21 @@ class _OrderReasonSheetState extends State<_OrderReasonSheet> {
                             hintText: 'Nhập nội dung chi tiết...',
                             alignLabelWithHint: true,
                             filled: true,
-                            fillColor: const Color(0xfff4f5f7),
+                            fillColor: KonniColors.surfaceStage,
                             border: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(12),
                               borderSide:
-                                  const BorderSide(color: Color(0xffe5e7eb)),
+                                  const BorderSide(color: KonniColors.border),
                             ),
                             enabledBorder: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(12),
                               borderSide:
-                                  const BorderSide(color: Color(0xffe5e7eb)),
+                                  const BorderSide(color: KonniColors.border),
                             ),
                             focusedBorder: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(12),
-                              borderSide:
-                                  const BorderSide(color: brand, width: 1.3),
+                              borderSide: const BorderSide(
+                                  color: KonniColors.ink, width: 1.3),
                             ),
                           ),
                         ),
@@ -4719,7 +5116,7 @@ class _OrderReasonSheetState extends State<_OrderReasonSheet> {
                     ),
                   ),
                 ),
-                const Divider(height: 1, color: Color(0xffe5e7eb)),
+                const Divider(height: 1, color: KonniColors.border),
                 Padding(
                   padding: const EdgeInsets.fromLTRB(18, 12, 18, 16),
                   child: Row(
@@ -4727,11 +5124,12 @@ class _OrderReasonSheetState extends State<_OrderReasonSheet> {
                       OutlinedButton(
                         onPressed: () => Navigator.pop(context),
                         style: OutlinedButton.styleFrom(
-                          foregroundColor: const Color(0xff111827),
-                          side: const BorderSide(color: Color(0xffe5e7eb)),
-                          minimumSize: const Size(100, 46),
+                          foregroundColor: KonniColors.ink,
+                          side: const BorderSide(
+                              color: KonniColors.borderStrong),
+                          minimumSize: const Size(96, 46),
                           shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(10)),
+                              borderRadius: BorderRadius.circular(12)),
                         ),
                         child: const Text('Quay lại'),
                       ),
@@ -4743,11 +5141,11 @@ class _OrderReasonSheetState extends State<_OrderReasonSheet> {
                               : () => Navigator.pop(context, trimmed),
                           style: FilledButton.styleFrom(
                             elevation: 0,
-                            backgroundColor: brand,
+                            backgroundColor: KonniColors.brand,
                             foregroundColor: Colors.white,
                             minimumSize: const Size(0, 46),
                             shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(10)),
+                                borderRadius: BorderRadius.circular(12)),
                           ),
                           child: const Text(
                             'Gửi yêu cầu',

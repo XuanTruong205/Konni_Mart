@@ -9,12 +9,6 @@ import 'motion_ui.dart';
 import 'purchase_ui.dart';
 import 'shop.dart';
 
-const _charcoal = Color(0xff111827);
-const _subText = Color(0xff6b7280);
-const _hairline = Color(0xffe5e7eb);
-const _fieldFill = Color(0xfff4f5f7);
-const _fieldBorder = Color(0xffe5e7eb);
-
 /// Clean Japanese Minimalist tier progress section (Thành viên → Bạc → Vàng → Kim Cương Konni).
 class MemberTierProgressSection extends StatelessWidget {
   const MemberTierProgressSection({
@@ -745,7 +739,7 @@ class _MemberBarcodePainter extends CustomPainter {
       oldDelegate.code != code;
 }
 
-/// Full Referral page ("Giới thiệu bạn bè nhận quà").
+/// Full Referral page ("Giới thiệu bạn bè nhận quà") — V2 design.
 class ReferralPage extends StatefulWidget {
   const ReferralPage({super.key, required this.shop});
   final Shop shop;
@@ -768,7 +762,7 @@ class _ReferralPageState extends State<ReferralPage> {
   Future<void> _applyCode() async {
     final code = _codeCtrl.text.trim().toUpperCase();
     if (code.length < 4) {
-      setState(() => _error = 'Nhập mã giới thiệu hợp lệ.');
+      setState(() => _error = 'Nhập mã giới thiệu hợp lệ (tối thiểu 4 ký tự).');
       return;
     }
     setState(() {
@@ -795,26 +789,54 @@ class _ReferralPageState extends State<ReferralPage> {
     }
   }
 
+  void _copyCode(String myCode) {
+    if (myCode.isEmpty) return;
+    Clipboard.setData(ClipboardData(text: myCode));
+    showAppToast(
+      context,
+      message: 'Đã sao chép mã $myCode',
+      icon: Icons.copy_rounded,
+    );
+  }
+
+  void _shareZalo(String myCode, int refereePts) {
+    if (myCode.isEmpty) return;
+    final shareText =
+        'Mời bạn mua hàng nội địa Nhật & Mẹ Bé tại Konni Mart! Nhập mã giới thiệu $myCode khi đăng nhập để cả hai cùng nhận quà ${vnd(refereePts * 1000)} nhé!';
+    Clipboard.setData(ClipboardData(text: shareText));
+    showAppToast(
+      context,
+      message: 'Đã sao chép lời mời Zalo kèm mã $myCode!',
+      icon: Icons.share_outlined,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: KonniColors.surfaceStage,
       appBar: AppBar(
         backgroundColor: Colors.white,
+        foregroundColor: KonniColors.ink,
         surfaceTintColor: Colors.transparent,
+        elevation: 0,
         bottom: const PreferredSize(
           preferredSize: Size.fromHeight(1),
-          child: Divider(height: 1, color: _hairline),
+          child: Divider(height: 1, color: KonniColors.border),
         ),
         title: const Text(
           'Giới thiệu bạn bè',
           style: TextStyle(
-              fontSize: 17, fontWeight: FontWeight.w700, color: _charcoal),
+            fontSize: 16.5,
+            fontWeight: FontWeight.w700,
+            color: KonniColors.ink,
+          ),
         ),
       ),
       body: ListenableBuilder(
         listenable: widget.shop,
         builder: (context, _) {
+          final signedIn = widget.shop.isMemberSignedIn;
           final ref = object(widget.shop.memberGamification?['referral']);
           final myCode = str(ref['code']).isNotEmpty
               ? str(ref['code'])
@@ -829,255 +851,542 @@ class _ReferralPageState extends State<ReferralPage> {
           final totalEarned = integer(ref['totalEarnedPoints']);
           final alreadyClaimed = ref['alreadyClaimed'] == true;
           final recent = rows(ref['recentReferrals']);
+          final compactBtns = MediaQuery.textScalerOf(context).scale(14) > 19 ||
+              MediaQuery.sizeOf(context).width < 340;
 
           return ListView(
-            padding: const EdgeInsets.only(bottom: 28),
+            padding: const EdgeInsets.only(bottom: 32),
             children: [
-              Material(
-                color: Colors.white,
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
+              // Bright sakura gift hero
+              Container(
+                decoration: const BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [Color(0xfffff2f4), Colors.white],
+                  ),
+                  border: Border(
+                    bottom: BorderSide(color: KonniColors.border),
+                  ),
+                ),
+                padding: const EdgeInsets.fromLTRB(18, 20, 18, 20),
+                child: KonniStaggerIn(
+                  index: 0,
+                  stepMs: 60,
+                  baseMs: 320,
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      const Text(
-                        'Mời bạn cùng mua hàng Nhật chính hãng',
-                        style: TextStyle(
-                          fontSize: 17,
-                          fontWeight: FontWeight.w800,
-                          color: _charcoal,
-                        ),
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Container(
+                            width: 48,
+                            height: 48,
+                            decoration: BoxDecoration(
+                              color: KonniColors.brandSoft,
+                              borderRadius: BorderRadius.circular(14),
+                              border: Border.all(
+                                  color: KonniColors.brandBorder),
+                            ),
+                            child: const Icon(
+                              Icons.card_giftcard_rounded,
+                              size: 24,
+                              color: KonniColors.brand,
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const Text(
+                                  'Mời bạn cùng mua hàng Nhật chính hãng',
+                                  style: TextStyle(
+                                    fontSize: 18,
+                                    fontWeight: FontWeight.w700,
+                                    color: KonniColors.ink,
+                                    height: 1.25,
+                                    letterSpacing: -0.25,
+                                  ),
+                                ),
+                                const SizedBox(height: 6),
+                                Text(
+                                  'Bạn nhận +$referrerPts điểm (${vnd(referrerPts * 1000)}) và bạn mới nhận ngay +$refereePts điểm (${vnd(refereePts * 1000)}).',
+                                  style: const TextStyle(
+                                    fontSize: 13.5,
+                                    height: 1.45,
+                                    color: KonniColors.inkSecondary,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
                       ),
-                      const SizedBox(height: 6),
-                      Text(
-                        'Chia sẻ mã giới thiệu qua Zalo: bạn nhận +$referrerPts điểm (${vnd(referrerPts * 1000)}) và bạn mới nhận ngay +$refereePts điểm (${vnd(refereePts * 1000)})!',
-                        style: const TextStyle(
-                          fontSize: 13.5,
-                          height: 1.45,
-                          color: _subText,
-                        ),
-                      ),
-                      const SizedBox(height: 14),
+                      const SizedBox(height: 18),
+                      // 3-step visual flow (equal columns, zero truncation)
                       Container(
                         padding: const EdgeInsets.symmetric(
-                            horizontal: 14, vertical: 12),
+                            horizontal: 10, vertical: 13),
                         decoration: BoxDecoration(
-                          color: const Color(0xffffffff),
-                          borderRadius: BorderRadius.circular(10),
-                          border: Border.all(color: const Color(0xffe5e7eb)),
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(color: KonniColors.border),
                         ),
-                        child: Row(
+                        child: const Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  const Text(
-                                    'Mã giới thiệu của bạn',
-                                    style: TextStyle(
-                                        fontSize: 11.5, color: _subText),
+                              child: _ReferralStepCol(
+                                step: '1',
+                                label: 'Chia sẻ mã',
+                                isFirst: true,
+                                isLast: false,
+                              ),
+                            ),
+                            Expanded(
+                              child: _ReferralStepCol(
+                                step: '2',
+                                label: 'Bạn nhập mã',
+                                isFirst: false,
+                                isLast: false,
+                              ),
+                            ),
+                            Expanded(
+                              child: _ReferralStepCol(
+                                step: '3',
+                                label: 'Cả hai nhận điểm',
+                                isFirst: false,
+                                isLast: true,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    // Ticket-style referral code card
+                    if (!signedIn)
+                      Container(
+                        padding: const EdgeInsets.all(16),
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(20),
+                          border: Border.all(color: KonniColors.border),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            const Text(
+                              'Đăng nhập để nhận mã giới thiệu riêng',
+                              style: TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w700,
+                                color: KonniColors.ink,
+                              ),
+                            ),
+                            const SizedBox(height: 5),
+                            const Text(
+                              'Dùng số điện thoại thành viên để mở khóa mã mời bạn bè và cộng điểm tự động.',
+                              style: TextStyle(
+                                fontSize: 13,
+                                height: 1.45,
+                                color: KonniColors.inkMuted,
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+                            FilledButton(
+                              onPressed: () =>
+                                  showPhoneAuthSheet(context, widget.shop),
+                              style: FilledButton.styleFrom(
+                                backgroundColor: KonniColors.brand,
+                                foregroundColor: Colors.white,
+                                elevation: 0,
+                                minimumSize: const Size(0, 48),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                              ),
+                              child: const Text(
+                                'Đăng nhập / Tạo mã giới thiệu',
+                                style: TextStyle(fontWeight: FontWeight.w700),
+                              ),
+                            ),
+                          ],
+                        ),
+                      )
+                    else
+                      KonniStaggerIn(
+                        key: const ValueKey('referral-code-card'),
+                        index: 1,
+                        stepMs: 60,
+                        baseMs: 320,
+                        child: Container(
+                          padding: const EdgeInsets.all(16),
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(20),
+                            border: Border.all(color: KonniColors.border),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              const Text(
+                                'Mã giới thiệu của bạn',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                  color: KonniColors.inkMuted,
+                                ),
+                              ),
+                              const SizedBox(height: 8),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 14, vertical: 12),
+                                decoration: BoxDecoration(
+                                  color: KonniColors.surfaceSubtle,
+                                  borderRadius: BorderRadius.circular(14),
+                                  border: Border.all(
+                                      color: KonniColors.borderStrong),
+                                ),
+                                child: Text(
+                                  myCode.isNotEmpty ? myCode : 'Đang cập nhật',
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(
+                                    fontSize: myCode.isNotEmpty ? 22 : 15,
+                                    letterSpacing: myCode.isNotEmpty ? 2.0 : 0,
+                                    fontWeight: FontWeight.w700,
+                                    color: myCode.isNotEmpty
+                                        ? KonniColors.ink
+                                        : KonniColors.inkMuted,
+                                    fontFeatures: const [
+                                      FontFeature.tabularFigures(),
+                                    ],
                                   ),
-                                  const SizedBox(height: 2),
-                                  Text(
-                                    myCode.isNotEmpty ? myCode : '—',
-                                    style: const TextStyle(
-                                      fontSize: 20,
-                                      letterSpacing: 1.4,
-                                      fontWeight: FontWeight.w800,
-                                      color: brand,
+                                ),
+                              ),
+                              const SizedBox(height: 12),
+                              if (compactBtns) ...[
+                                FilledButton.icon(
+                                  onPressed: myCode.isEmpty
+                                      ? null
+                                      : () => _shareZalo(myCode, refereePts),
+                                  icon: const Icon(Icons.share_outlined,
+                                      size: 17),
+                                  label: const Text('Chia sẻ Zalo'),
+                                  style: FilledButton.styleFrom(
+                                    backgroundColor: KonniColors.brand,
+                                    foregroundColor: Colors.white,
+                                    elevation: 0,
+                                    minimumSize: const Size(0, 46),
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(12),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(height: 8),
+                                OutlinedButton.icon(
+                                  onPressed: myCode.isEmpty
+                                      ? null
+                                      : () => _copyCode(myCode),
+                                  icon: const Icon(Icons.copy_rounded, size: 16),
+                                  label: const Text('Sao chép mã'),
+                                  style: OutlinedButton.styleFrom(
+                                    foregroundColor: KonniColors.ink,
+                                    side: const BorderSide(
+                                        color: KonniColors.borderStrong),
+                                    minimumSize: const Size(0, 44),
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(12),
+                                    ),
+                                  ),
+                                ),
+                              ] else
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: OutlinedButton.icon(
+                                        onPressed: myCode.isEmpty
+                                            ? null
+                                            : () => _copyCode(myCode),
+                                        icon: const Icon(Icons.copy_rounded,
+                                            size: 16),
+                                        label: const Text('Sao chép mã'),
+                                        style: OutlinedButton.styleFrom(
+                                          foregroundColor: KonniColors.ink,
+                                          side: const BorderSide(
+                                              color: KonniColors.borderStrong),
+                                          minimumSize: const Size(0, 46),
+                                          shape: RoundedRectangleBorder(
+                                            borderRadius:
+                                                BorderRadius.circular(12),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 10),
+                                    Expanded(
+                                      child: FilledButton.icon(
+                                        onPressed: myCode.isEmpty
+                                            ? null
+                                            : () => _shareZalo(
+                                                myCode, refereePts),
+                                        icon: const Icon(Icons.share_outlined,
+                                            size: 17),
+                                        label: const Text('Chia sẻ Zalo'),
+                                        style: FilledButton.styleFrom(
+                                          backgroundColor: KonniColors.brand,
+                                          foregroundColor: Colors.white,
+                                          elevation: 0,
+                                          minimumSize: const Size(0, 46),
+                                          shape: RoundedRectangleBorder(
+                                            borderRadius:
+                                                BorderRadius.circular(12),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                            ],
+                          ),
+                        ),
+                      ),
+
+                    const SizedBox(height: 12),
+
+                    // 2 balanced stat cards
+                    Row(
+                      children: [
+                        Expanded(
+                          child: _statBox(
+                            Icons.people_outline_rounded,
+                            'Bạn đã mời',
+                            '$totalReferred người',
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: _statBox(
+                            Icons.stars_rounded,
+                            'Điểm đã nhận',
+                            '+$totalEarned điểm',
+                          ),
+                        ),
+                      ],
+                    ),
+
+                    const SizedBox(height: 12),
+
+                    // Enter referral code card
+                    Container(
+                      padding: const EdgeInsets.all(16),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(20),
+                        border: Border.all(color: KonniColors.border),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          const Text(
+                            'Nhập mã giới thiệu từ bạn bè',
+                            style: TextStyle(
+                              fontSize: 14.5,
+                              fontWeight: FontWeight.w700,
+                              color: KonniColors.ink,
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          if (alreadyClaimed)
+                            Container(
+                              padding: const EdgeInsets.all(12),
+                              decoration: BoxDecoration(
+                                color: KonniColors.successSoft,
+                                borderRadius: BorderRadius.circular(12),
+                                border: Border.all(
+                                  color: KonniColors.success
+                                      .withValues(alpha: 0.25),
+                                ),
+                              ),
+                              child: const Row(
+                                children: [
+                                  Icon(
+                                    Icons.check_circle_rounded,
+                                    size: 18,
+                                    color: KonniColors.success,
+                                  ),
+                                  SizedBox(width: 8),
+                                  Expanded(
+                                    child: Text(
+                                      'Bạn đã nhận thưởng giới thiệu thành công.',
+                                      style: TextStyle(
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w600,
+                                        color: KonniColors.success,
+                                      ),
                                     ),
                                   ),
                                 ],
                               ),
-                            ),
-                            FilledButton.icon(
-                              onPressed: myCode.isEmpty
-                                  ? null
-                                  : () {
-                                      final shareText =
-                                          'Mời bạn mua hàng nội địa Nhật & Mẹ Bé tại Konni Mart! Nhập mã giới thiệu $myCode khi đăng nhập để cả hai cùng nhận quà ${vnd(refereePts * 1000)} nhé!';
-                                      Clipboard.setData(
-                                          ClipboardData(text: shareText));
-                                      showAppToast(
-                                        context,
-                                        message:
-                                            'Đã sao chép lời mời Zalo kèm mã $myCode!',
-                                        icon: Icons.share_outlined,
-                                      );
-                                    },
-                              icon: const Icon(Icons.share_outlined, size: 16),
-                              label: const Text('Chia sẻ Zalo'),
-                              style: FilledButton.styleFrom(
-                                backgroundColor: brand,
-                                foregroundColor: Colors.white,
-                                elevation: 0,
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(10),
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: _statBox(
-                                'Bạn đã mời', '$totalReferred người'),
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: _statBox(
-                                'Điểm đã nhận', '+$totalEarned điểm'),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(height: 8),
-              Material(
-                color: Colors.white,
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      const Text(
-                        'Nhập mã giới thiệu từ bạn bè',
-                        style: TextStyle(
-                          fontSize: 14.5,
-                          fontWeight: FontWeight.w700,
-                          color: _charcoal,
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      if (alreadyClaimed)
-                        Container(
-                          padding: const EdgeInsets.all(12),
-                          decoration: BoxDecoration(
-                            color: const Color(0xffeef9f3),
-                            borderRadius: BorderRadius.circular(10),
-                            border:
-                                Border.all(color: const Color(0xffb8e6cd)),
-                          ),
-                          child: const Row(
-                            children: [
-                              Icon(Icons.check_circle_rounded,
-                                  size: 18, color: Color(0xff16794f)),
-                              SizedBox(width: 8),
-                              Expanded(
-                                child: Text(
-                                  'Bạn đã nhận thưởng giới thiệu thành công.',
-                                  style: TextStyle(
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w600,
-                                    color: Color(0xff16794f),
+                            )
+                          else ...[
+                            if (compactBtns) ...[
+                              _buildCodeInput(),
+                              const SizedBox(height: 8),
+                              FilledButton(
+                                onPressed: _busy ? null : _applyCode,
+                                style: FilledButton.styleFrom(
+                                  backgroundColor: KonniColors.brand,
+                                  foregroundColor: Colors.white,
+                                  elevation: 0,
+                                  minimumSize: const Size(0, 46),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(12),
                                   ),
+                                ),
+                                child: Text(_busy ? 'Đang gửi…' : 'Nhận quà'),
+                              ),
+                            ] else
+                              Row(
+                                children: [
+                                  Expanded(child: _buildCodeInput()),
+                                  const SizedBox(width: 8),
+                                  FilledButton(
+                                    onPressed: _busy ? null : _applyCode,
+                                    style: FilledButton.styleFrom(
+                                      backgroundColor: KonniColors.brand,
+                                      foregroundColor: Colors.white,
+                                      elevation: 0,
+                                      minimumSize: const Size(96, 48),
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(12),
+                                      ),
+                                    ),
+                                    child: Text(_busy ? '…' : 'Nhận quà'),
+                                  ),
+                                ],
+                              ),
+                            if (_error != null) ...[
+                              const SizedBox(height: 8),
+                              Text(
+                                _error!,
+                                style: const TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w500,
+                                  color: KonniColors.danger,
                                 ),
                               ),
                             ],
-                          ),
-                        )
-                      else ...[
-                        Row(
-                          children: [
-                            Expanded(
-                              child: TextField(
-                                controller: _codeCtrl,
-                                textCapitalization:
-                                    TextCapitalization.characters,
-                                decoration: InputDecoration(
-                                  hintText: 'Nhập mã VD: KONNI8A2F1',
-                                  filled: true,
-                                  fillColor: _fieldFill,
-                                  isDense: true,
-                                  contentPadding: const EdgeInsets.symmetric(
-                                      horizontal: 12, vertical: 12),
-                                  border: OutlineInputBorder(
-                                    borderRadius: BorderRadius.circular(10),
-                                    borderSide:
-                                        const BorderSide(color: _fieldBorder),
-                                  ),
-                                  enabledBorder: OutlineInputBorder(
-                                    borderRadius: BorderRadius.circular(10),
-                                    borderSide:
-                                        const BorderSide(color: _fieldBorder),
-                                  ),
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            FilledButton(
-                              onPressed: _busy ? null : _applyCode,
-                              style: FilledButton.styleFrom(
-                                backgroundColor: brand,
-                                foregroundColor: Colors.white,
-                                elevation: 0,
-                                minimumSize: const Size(88, 44),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(10),
-                                ),
-                              ),
-                              child: Text(_busy ? '...' : 'Nhận quà'),
-                            ),
                           ],
-                        ),
-                        if (_error != null) ...[
-                          const SizedBox(height: 6),
-                          Text(_error!,
-                              style: const TextStyle(
-                                  fontSize: 12.5, color: brand)),
                         ],
-                      ],
-                    ],
-                  ),
+                      ),
+                    ),
+
+                    const SizedBox(height: 12),
+
+                    // Always-visible history section with composed empty state
+                    Container(
+                      padding: const EdgeInsets.all(16),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(20),
+                        border: Border.all(color: KonniColors.border),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              const Flexible(
+                                child: Text(
+                                  'Lịch sử mời bạn thành công',
+                                  style: TextStyle(
+                                    fontSize: 14.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: KonniColors.ink,
+                                  ),
+                                ),
+                              ),
+                              if (recent.isNotEmpty)
+                                Text(
+                                  '${recent.length} lượt',
+                                  style: const TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                    color: KonniColors.inkMuted,
+                                    fontFeatures: [
+                                      FontFeature.tabularFigures(),
+                                    ],
+                                  ),
+                                ),
+                            ],
+                          ),
+                          const SizedBox(height: 10),
+                          if (recent.isEmpty)
+                            Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 12),
+                              child: Column(
+                                children: [
+                                  Container(
+                                    width: 44,
+                                    height: 44,
+                                    decoration: BoxDecoration(
+                                      color: KonniColors.surfaceMuted,
+                                      borderRadius: BorderRadius.circular(12),
+                                    ),
+                                    child: const Icon(
+                                      Icons.group_add_outlined,
+                                      size: 22,
+                                      color: KonniColors.inkMuted,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 8),
+                                  const Text(
+                                    'Chưa có lượt mời thành công',
+                                    textAlign: TextAlign.center,
+                                    style: TextStyle(
+                                      fontSize: 13.5,
+                                      fontWeight: FontWeight.w700,
+                                      color: KonniColors.ink,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  const Text(
+                                    'Gửi mã giới thiệu qua Zalo cho bạn bè để cả hai cùng nhận điểm thưởng.',
+                                    textAlign: TextAlign.center,
+                                    style: TextStyle(
+                                      fontSize: 12.5,
+                                      height: 1.45,
+                                      color: KonniColors.inkMuted,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            )
+                          else
+                            for (var i = 0; i < recent.length; i++) ...[
+                              if (i > 0)
+                                const Divider(
+                                    height: 16, color: KonniColors.border),
+                              _referralHistoryRow(recent[i]),
+                            ],
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
               ),
-              if (recent.isNotEmpty) ...[
-                const SizedBox(height: 8),
-                Material(
-                  color: Colors.white,
-                  child: Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text(
-                          'Lịch sử mời bạn thành công',
-                          style: TextStyle(
-                            fontSize: 14.5,
-                            fontWeight: FontWeight.w700,
-                            color: _charcoal,
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        for (final row in recent)
-                          ListTile(
-                            contentPadding: EdgeInsets.zero,
-                            dense: true,
-                            leading: const Icon(Icons.person_add_alt_1_outlined,
-                                size: 18, color: brand),
-                            title: Text(str(row['refereeName']),
-                                style: const TextStyle(
-                                    fontSize: 13.5,
-                                    fontWeight: FontWeight.w600)),
-                            trailing: Text(
-                              '+${integer(row['pointsAwarded'])} điểm',
-                              style: const TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w700,
-                                color: Color(0xff16794f),
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                ),
-              ],
             ],
           );
         },
@@ -1085,25 +1394,244 @@ class _ReferralPageState extends State<ReferralPage> {
     );
   }
 
-  Widget _statBox(String label, String value) => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-        decoration: BoxDecoration(
-          color: _fieldFill,
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: _hairline),
+  Widget _buildCodeInput() => TextField(
+        controller: _codeCtrl,
+        textCapitalization: TextCapitalization.characters,
+        onChanged: (_) => setState(() => _error = null),
+        decoration: InputDecoration(
+          hintText: 'VD: KONNI8A2F1',
+          hintStyle:
+              const TextStyle(fontSize: 13.5, color: KonniColors.inkSubtle),
+          filled: true,
+          fillColor: KonniColors.surfaceStage,
+          isDense: true,
+          contentPadding:
+              const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+          suffixIcon: _codeCtrl.text.isEmpty
+              ? null
+              : IconButton(
+                  tooltip: 'Xóa mã',
+                  constraints:
+                      const BoxConstraints(minWidth: 44, minHeight: 44),
+                  onPressed: () => setState(() {
+                    _codeCtrl.clear();
+                    _error = null;
+                  }),
+                  icon: const Icon(Icons.close_rounded,
+                      size: 18, color: KonniColors.inkMuted),
+                ),
+          border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(12),
+            borderSide: const BorderSide(color: KonniColors.border),
+          ),
+          enabledBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(12),
+            borderSide: const BorderSide(color: KonniColors.border),
+          ),
+          focusedBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(12),
+            borderSide: const BorderSide(color: KonniColors.ink, width: 1.3),
+          ),
         ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(label,
-                style: const TextStyle(fontSize: 11.5, color: _subText)),
-            const SizedBox(height: 2),
-            Text(value,
+      );
+
+  Widget _referralHistoryRow(Json row) {
+    final name = str(row['refereeName']).trim().isNotEmpty
+        ? str(row['refereeName']).trim()
+        : 'Bạn mới Konni Mart';
+    final initial = name.substring(0, 1).toUpperCase();
+    final pts = integer(row['pointsAwarded']);
+    final created = DateTime.tryParse(str(row['createdAt'] ?? row['joinedAt']));
+    final dateText = created == null
+        ? ''
+        : () {
+            final vn = created.toUtc().add(const Duration(hours: 7));
+            return '${vn.day.toString().padLeft(2, '0')}/${vn.month.toString().padLeft(2, '0')}/${vn.year}';
+          }();
+
+    return Row(
+      children: [
+        Container(
+          width: 36,
+          height: 36,
+          decoration: BoxDecoration(
+            color: KonniColors.surfaceMuted,
+            shape: BoxShape.circle,
+            border: Border.all(color: KonniColors.border),
+          ),
+          alignment: Alignment.center,
+          child: Text(
+            initial,
+            style: const TextStyle(
+              fontSize: 13.5,
+              fontWeight: FontWeight.w700,
+              color: KonniColors.ink,
+            ),
+          ),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                name,
                 style: const TextStyle(
-                    fontSize: 14.5,
-                    fontWeight: FontWeight.w700,
-                    color: _charcoal)),
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w600,
+                  color: KonniColors.ink,
+                ),
+              ),
+              if (dateText.isNotEmpty)
+                Text(
+                  dateText,
+                  style: const TextStyle(
+                    fontSize: 11.5,
+                    color: KonniColors.inkMuted,
+                    fontFeatures: [FontFeature.tabularFigures()],
+                  ),
+                ),
+            ],
+          ),
+        ),
+        const SizedBox(width: 8),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+          decoration: BoxDecoration(
+            color: KonniColors.successSoft,
+            borderRadius: BorderRadius.circular(999),
+          ),
+          child: Text(
+            '+$pts điểm',
+            style: const TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+              color: KonniColors.success,
+              fontFeatures: [FontFeature.tabularFigures()],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _statBox(IconData icon, String label, String value) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: KonniColors.border),
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 34,
+              height: 34,
+              decoration: BoxDecoration(
+                color: KonniColors.surfaceMuted,
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Icon(icon, size: 18, color: KonniColors.inkSecondary),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    label,
+                    style: const TextStyle(
+                      fontSize: 11.5,
+                      color: KonniColors.inkMuted,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    value,
+                    style: const TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700,
+                      color: KonniColors.ink,
+                      fontFeatures: [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ],
+              ),
+            ),
           ],
         ),
       );
+}
+
+class _ReferralStepCol extends StatelessWidget {
+  const _ReferralStepCol({
+    required this.step,
+    required this.label,
+    required this.isFirst,
+    required this.isLast,
+  });
+
+  final String step;
+  final String label;
+  final bool isFirst;
+  final bool isLast;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Container(
+                height: 1.5,
+                color: isFirst ? Colors.transparent : KonniColors.borderStrong,
+              ),
+            ),
+            Container(
+              width: 24,
+              height: 24,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: KonniColors.surfaceMuted,
+                border: Border.all(color: KonniColors.borderStrong),
+              ),
+              alignment: Alignment.center,
+              child: Text(
+                step,
+                style: const TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w700,
+                  color: KonniColors.ink,
+                ),
+              ),
+            ),
+            Expanded(
+              child: Container(
+                height: 1.5,
+                color: isLast ? Colors.transparent : KonniColors.borderStrong,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 2),
+          child: Text(
+            label,
+            maxLines: 2,
+            textAlign: TextAlign.center,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              fontSize: 11.5,
+              height: 1.25,
+              fontWeight: FontWeight.w600,
+              color: KonniColors.inkSecondary,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
 }
