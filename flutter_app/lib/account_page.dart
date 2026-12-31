@@ -194,14 +194,6 @@ class _AccountPageState extends State<AccountPage> {
             : 30;
         final refRewardLabel = '+${refPts}K / lượt';
         final supportPhone = shop.catalog?.supportPhone ?? '0906 50 01 04';
-        final storeName = shop.catalog?.storeName.isNotEmpty == true
-            ? shop.catalog!.storeName
-            : 'Konni Mart';
-        final storeAddress = str(shop.catalog?.cms['address']).isNotEmpty
-            ? str(shop.catalog?.cms['address'])
-            : (shop.catalog?.storeAddress.isNotEmpty == true
-                ? shop.catalog!.storeAddress
-                : 'Hệ thống siêu thị Konni Mart');
         final hasTierProgress = signedIn && loyalty['enabled'] == true;
         final gamificationSettings =
             object(shop.memberGamification?['settings']);
@@ -543,33 +535,6 @@ class _AccountPageState extends State<AccountPage> {
                         ),
                       ),
                     ],
-                    Padding(
-                      key: const ValueKey('account-store-footer'),
-                      padding: const EdgeInsets.fromLTRB(20, 22, 20, 4),
-                      child: Column(
-                        children: [
-                          Text(
-                            storeName,
-                            textAlign: TextAlign.center,
-                            style: const TextStyle(
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.w600,
-                              color: KonniColors.inkSecondary,
-                            ),
-                          ),
-                          const SizedBox(height: 3),
-                          Text(
-                            storeAddress,
-                            textAlign: TextAlign.center,
-                            style: const TextStyle(
-                              fontSize: 11.5,
-                              height: 1.4,
-                              color: KonniColors.inkMuted,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
                   ],
                 ),
               ),
