@@ -293,7 +293,12 @@ void main() {
                 onBrowse: (
                     {String categoryId = '', bool offers = false}) {}))));
     await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(find.text('Konni lựa chọn'), 150);
+    final homeScroll = find
+        .byWidgetPredicate(
+            (w) => w is Scrollable && w.axisDirection == AxisDirection.down)
+        .first;
+    await tester.scrollUntilVisible(find.text('Về Konni Mart'), 150,
+        scrollable: homeScroll);
     expect(tester.takeException(), isNull);
   });
   testWidgets(

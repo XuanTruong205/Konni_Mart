@@ -1,3 +1,4 @@
+import {addressMatchesZone} from './zone-validation.mjs';
 import { DomainError } from './stock-ledger.mjs';
 
 const vnZone = 'Asia/Ho_Chi_Minh';
@@ -90,16 +91,17 @@ export function mountDelivery(router, pool, wrap, resolveSession) {
 
   router.post('/delivery/verify-address', wrap(async (req, res) => {
     const session = await resolveSession(pool, req, false);
-    const zone = await selectedZone(pool, req.body?.areaId);
+    const zone = await selectedZone(pool, req.body?.areaId,req.body?.branchId);
     const address = String(req.body?.address ?? '').trim();
     if (address.length < 10 || address.length > 300) {
       throw new DomainError('INVALID_RECIPIENT', 'Bổ sung số nhà, đường và phường của địa chỉ giao.', 400);
     }
     const normalized = normalizeAddress(address);
-    const ward = zone.name.split(',')[0];
-    if (![ward, ...zone.ward_keywords].some((part) => containsAddressPart(normalized, part))) {
+    if (!addressMatchesZone(address,zone)) {
       return res.json({ status: 'out_of_zone', message: 'Địa chỉ chưa khớp khu vực đã chọn. Hãy kiểm tra phường hoặc chọn lại khu vực.' });
     }
+    const {rows:neighborZones}=await pool.query('SELECT id,name,district_name,ward_keywords FROM public.delivery_zones WHERE branch_id=$1 AND active=true',[zone.branch_id]);
+    if(neighborZones.some(other=>other.id!==zone.id&&addressMatchesZone(address,other)))throw new DomainError('DELIVERY_ZONE_AMBIGUOUS','Địa chỉ khớp nhiều vùng. Bổ sung tên phường/xã cụ thể hoặc liên hệ cửa hàng.',409);
     const { rows: [verification] } = await pool.query(
       `INSERT INTO public.address_verifications (customer_session_id, raw_address, normalized_address,
          confidence, delivery_zone_id, branch_id, expires_at)
@@ -127,10 +129,10 @@ export async function validateDelivery(db, { input, sessionId, branchId, address
   const { rows: [verification] } = await db.query(
     `SELECT id, normalized_address, expires_at FROM public.address_verifications
      WHERE id=$1 AND customer_session_id=$2 AND delivery_zone_id=$3 AND branch_id=$4
-       AND confidence='exact' AND expires_at>now()`,
+       AND confidence='exact' AND expires_at>clock_timestamp()`,
     [input.verificationId, sessionId, zone.id, branchId]
   );
-  if (!verification || (address != null && verification.normalized_address !== normalizeAddress(address))) {
+  if (!verification || !addressMatchesZone(verification.normalized_address,zone) || (address != null && verification.normalized_address !== normalizeAddress(address))) {
     throw new DomainError('ADDRESS_VERIFICATION_EXPIRED', 'Địa chỉ đã thay đổi hoặc hết hạn xác minh. Hãy kiểm tra lại.', 409);
   }
   const date = String(input.slotId ?? '').split(':')[0];

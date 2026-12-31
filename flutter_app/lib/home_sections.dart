@@ -5,12 +5,14 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'about_shop_page.dart';
 import 'api.dart';
 import 'catalog.dart';
 import 'motion_ui.dart';
 import 'purchase_ui.dart';
 import 'quick_add_sheet.dart';
 import 'shop.dart';
+import 'zalo_bridge.dart';
 
 class HomeBannerCarousel extends StatefulWidget {
   const HomeBannerCarousel({
@@ -122,7 +124,7 @@ class _HomeBannerCarouselState extends State<HomeBannerCarousel>
     final baseHeight = scale > 1.35
         ? 248.0
         : width >= 620
-            ? 236.0
+            ? (width.clamp(620.0, 960.0) / 2.9).clamp(236.0, 310.0)
             : 186.0;
 
     double currentPageValue() {
@@ -143,9 +145,9 @@ class _HomeBannerCarouselState extends State<HomeBannerCarousel>
                   constraints.maxWidth.isFinite && constraints.maxWidth > 0
                       ? constraints.maxWidth
                       : width;
-              // Background image overscales 1.14x (0.07 slack per side), so clamping
-              // horizontal parallax to 0.065x guarantees zero exposed edge gaps.
-              final maxBgParallax = slideWidth * 0.065;
+              // Background image overscales 1.08x (0.04 slack per side), so clamping
+              // horizontal parallax to 0.036x preserves sharpness and avoids edge gaps.
+              final maxBgParallax = slideWidth * 0.036;
               const maxFgParallax = 16.0;
               final compactDots = slides.length > 5;
               final dotHeight = compactDots ? 5.0 : 5.5;
@@ -294,7 +296,7 @@ class _HomeBannerCarouselState extends State<HomeBannerCarousel>
                                           0,
                                         ),
                                         child: Transform.scale(
-                                          scale: 1.14,
+                                          scale: 1.08,
                                           child: child,
                                         ),
                                       );
@@ -723,7 +725,9 @@ class FlashSaleSection extends StatelessWidget {
             ? 182.0
             : 162.0;
     final imageHeight = scale > 1.35 ? 144.0 : 138.0;
-    final cardHeight = imageHeight + 92.0 * scale.clamp(1.0, 2.0);
+    final showSold = products.any((p) => p.soldCount > 0);
+    final cardHeight = imageHeight +
+        (showSold ? 110.0 : 92.0) * scale.clamp(1.0, 2.0);
 
     return Padding(
       padding: const EdgeInsets.only(top: 6, bottom: 4),
@@ -1025,6 +1029,20 @@ class _FlashSaleCard extends StatelessWidget {
               ),
           ],
         ),
+        if (product.soldCount > 0) ...[
+          const SizedBox(height: 3),
+          Text(
+            'Đã bán ${formatCompactSoldCount(product.soldCount)}',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w500,
+              color: KonniColors.inkMuted,
+              fontFeatures: [FontFeature.tabularFigures()],
+            ),
+          ),
+        ],
       ],
       ),
     );
@@ -1055,12 +1073,14 @@ class HorizontalProductShelf extends StatelessWidget {
     final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
     final showMeta =
         products.any((p) => p.brand.isNotEmpty || p.ratingCount > 0);
+    final showSold = products.any((p) => p.soldCount > 0);
     final cardWidth = MediaQuery.sizeOf(context).width >= 620 ? 186.0 : 164.0;
     final imageHeight = cardWidth / 1.04;
     final textScaleFactor = scale.clamp(1.0, 2.0);
     final cardHeight = imageHeight +
         96.0 * textScaleFactor +
-        (showMeta ? 22.0 * textScaleFactor : 0.0);
+        (showMeta ? 22.0 * textScaleFactor : 0.0) +
+        (showSold ? 19.0 * textScaleFactor : 0.0);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1345,7 +1365,9 @@ class _HomeCravingSectionState extends State<HomeCravingSection> {
     final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
     final viewWidth = MediaQuery.sizeOf(context).width;
     final cardWidth = viewWidth >= 620 ? 182.0 : 162.0;
-    final cardHeight = cardWidth / 1.04 + 98.0 * scale.clamp(1.0, 2.0);
+    final showSold = filtered.any((p) => p.soldCount > 0);
+    final cardHeight = cardWidth / 1.04 +
+        (showSold ? 118.0 : 98.0) * scale.clamp(1.0, 2.0);
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
     final chipHeight = 38 * scale.clamp(1.0, 1.45);
     final bucketIds = buckets.map((b) => b.id).toSet();
@@ -1733,6 +1755,414 @@ class OrderAgainStrip extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// Prominent blush-tinted Zalo OA follow banner matching Konni Mart brand tokens.
+class ZaloOaFollowBanner extends StatefulWidget {
+  const ZaloOaFollowBanner({super.key, required this.shop, required this.cms});
+
+  final Shop shop;
+  final Json cms;
+
+  @override
+  State<ZaloOaFollowBanner> createState() => _ZaloOaFollowBannerState();
+}
+
+class _ZaloOaFollowBannerState extends State<ZaloOaFollowBanner> {
+  bool _submitting = false;
+
+  Future<void> _onFollowTap() async {
+    if (_submitting) return;
+    final shop = widget.shop;
+    final oaId = str(shop.catalog?.zaloMiniApp['oaId']).trim();
+    final supportPhone = shop.catalog?.supportPhone.trim() ?? '';
+    final cleanPhone =
+        (supportPhone.isNotEmpty ? supportPhone : '0906 50 01 04')
+            .replaceAll(RegExp(r'\s+'), '');
+
+    setState(() => _submitting = true);
+    try {
+      if (oaId.isNotEmpty && isZaloMiniAppRuntime()) {
+        final followRes = await followZaloOfficialAccount(oaId);
+        if (followRes.ok) {
+          if (shop.isMemberSignedIn) {
+            final res = await shop.markZaloOaFollowed();
+            final pts = integer(res['pointsAwarded']);
+            if (mounted) {
+              showAppToast(
+                context,
+                message: pts > 0
+                    ? 'Đã quan tâm Zalo OA! +$pts điểm thưởng đã vào tài khoản.'
+                    : 'Cảm ơn bạn đã quan tâm Zalo OA Konni Mart!',
+                icon: Icons.check_circle_rounded,
+              );
+            }
+          } else if (mounted) {
+            showAppToast(
+              context,
+              message:
+                  'Đã quan tâm Zalo OA! Đăng nhập thành viên để nhận điểm thưởng.',
+              icon: Icons.info_outline_rounded,
+            );
+          }
+          return;
+        }
+      }
+      await Clipboard.setData(ClipboardData(text: cleanPhone));
+      if (oaId.isNotEmpty) {
+        openExternalUrl('https://zalo.me/$oaId');
+      }
+      if (mounted) {
+        showAppToast(
+          context,
+          message: oaId.isNotEmpty
+              ? 'Đang mở Zalo OA Konni Mart (đã sao chép Zalo $cleanPhone)'
+              : 'Đã sao chép Zalo OA $cleanPhone — tìm Konni Mart trên Zalo',
+          icon: Icons.chat_outlined,
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _submitting = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final cfg = object(widget.cms['zaloOaBanner']);
+    if (cfg['visible'] == false) return const SizedBox.shrink();
+
+    final followed = widget.shop.memberCustomer?['zaloFollowedOa'] == true;
+    final hideAfterFollow = cfg['hideAfterFollow'] == true;
+    if (followed && hideAfterFollow) return const SizedBox.shrink();
+
+    final headline = str(cfg['headline']).trim().isNotEmpty
+        ? str(cfg['headline']).trim()
+        : 'Quan tâm OA để nhận các chương trình đặc quyền ưu đãi';
+    final oaName = str(cfg['oaName']).trim().isNotEmpty
+        ? str(cfg['oaName']).trim()
+        : (str(widget.shop.catalog?.zaloMiniApp['oaName']).trim().isNotEmpty
+            ? str(widget.shop.catalog?.zaloMiniApp['oaName']).trim()
+            : 'Konni Mart Cam Ranh');
+    final avatarUrl = productImageUrl(str(cfg['oaAvatarUrl']).trim(), null);
+    final ctaLabel = str(cfg['ctaLabel']).trim().isNotEmpty
+        ? str(cfg['ctaLabel']).trim()
+        : 'Quan tâm';
+    final rawReward = cfg['rewardPoints'];
+    final rewardPoints = rawReward == null ? 20 : integer(rawReward);
+
+    return Container(
+      key: const Key('home-zalo-oa-banner'),
+      decoration: BoxDecoration(
+        color: const Color(0xfffff5f6),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: const Color(0xfff2d0d6)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 11, 14, 10),
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 4,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Text(
+                  headline,
+                  style: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w500,
+                    color: KonniColors.ink,
+                    height: 1.35,
+                  ),
+                ),
+                if (!followed && rewardPoints > 0)
+                  Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(999),
+                      border: Border.all(color: const Color(0xfff2d0d6)),
+                    ),
+                    child: Text(
+                      '+$rewardPoints điểm',
+                      style: const TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        color: KonniColors.brand,
+                        fontFeatures: [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          const Divider(height: 1, thickness: 1, color: Color(0xfff2dfe3)),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 10, 12, 10),
+            child: LayoutBuilder(builder: (context, constraints) {
+              final textScale = MediaQuery.textScalerOf(context).scale(14) / 14;
+              final stacked = constraints.maxWidth < 300 || textScale > 1.35;
+
+              final avatar = SizedBox(
+                width: 44,
+                height: 44,
+                child: Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    ClipOval(
+                      child: Container(
+                        width: 42,
+                        height: 42,
+                        color: KonniColors.brand,
+                        alignment: Alignment.center,
+                        child: avatarUrl.isNotEmpty
+                            ? ProductImage(src: avatarUrl, fit: BoxFit.cover)
+                            : const Text(
+                                'KM',
+                                style: TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                      ),
+                    ),
+                    Positioned(
+                      right: 0,
+                      bottom: 0,
+                      child: Container(
+                        width: 17,
+                        height: 17,
+                        decoration: BoxDecoration(
+                          color: const Color(0xfff59e0b),
+                          shape: BoxShape.circle,
+                          border: Border.all(color: Colors.white, width: 1.5),
+                        ),
+                        child: const Icon(
+                          Icons.check_rounded,
+                          size: 11,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              );
+
+              final nameWidget = Text(
+                oaName,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w700,
+                  color: KonniColors.ink,
+                  height: 1.25,
+                ),
+              );
+
+              final ctaWidget = followed
+                  ? Container(
+                      constraints: const BoxConstraints(minHeight: 44),
+                      padding: const EdgeInsets.symmetric(horizontal: 14),
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(999),
+                        border: Border.all(color: const Color(0xffb8e6cd)),
+                      ),
+                      child: const Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.check_circle_rounded,
+                              size: 15, color: Color(0xff16794f)),
+                          SizedBox(width: 4),
+                          Flexible(
+                            child: Text(
+                              'Đã quan tâm',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w700,
+                                color: Color(0xff16794f),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    )
+                  : FilledButton(
+                      key: const Key('home-zalo-oa-cta'),
+                      onPressed: _submitting ? null : _onFollowTap,
+                      style: FilledButton.styleFrom(
+                        backgroundColor: KonniColors.brand,
+                        foregroundColor: Colors.white,
+                        elevation: 0,
+                        minimumSize: const Size(0, 44),
+                        padding: const EdgeInsets.symmetric(horizontal: 18),
+                        shape: const StadiumBorder(),
+                        textStyle: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      child: Text(
+                        _submitting ? 'Đang mở...' : ctaLabel,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    );
+
+              if (stacked) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        avatar,
+                        const SizedBox(width: 10),
+                        Expanded(child: nameWidget),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    ctaWidget,
+                  ],
+                );
+              }
+
+              return Row(
+                children: [
+                  avatar,
+                  const SizedBox(width: 10),
+                  Expanded(child: nameWidget),
+                  const SizedBox(width: 10),
+                  ctaWidget,
+                ],
+              );
+            }),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Compact Home card introducing the store; taps open [AboutShopPage].
+class HomeAboutShopCard extends StatelessWidget {
+  const HomeAboutShopCard({super.key, required this.shop, required this.cms});
+
+  final Shop shop;
+  final Json cms;
+
+  @override
+  Widget build(BuildContext context) {
+    final info = object(cms['storeInfo']);
+    final title = str(info['aboutTitle']).trim().isNotEmpty
+        ? str(info['aboutTitle']).trim()
+        : 'Về Konni Mart';
+    final intro = str(info['introText']).trim().isNotEmpty
+        ? str(info['introText']).trim()
+        : 'Hệ thống Siêu thị Nhật Bản — Hàng nội địa Nhật chính hãng cho mẹ, bé & gia đình.';
+    final hours = str(info['openingHours']).trim().isNotEmpty
+        ? str(info['openingHours']).trim()
+        : '08:00 – 21:30 hàng ngày';
+    final address = str(info['address']).trim().isNotEmpty
+        ? str(info['address']).trim()
+        : (shop.catalog?.storeAddress.trim() ?? '');
+    final cover = productImageUrl(str(info['coverImageUrl']).trim(), null);
+
+    return Material(
+      color: Colors.white,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: const BorderSide(color: KonniColors.border),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        key: const Key('home-about-shop-card'),
+        onTap: () => Navigator.of(context).push<void>(
+          MaterialPageRoute(builder: (_) => AboutShopPage(shop: shop)),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              ClipRRect(
+                borderRadius: BorderRadius.circular(10),
+                child: SizedBox(
+                  width: 68,
+                  height: 68,
+                  child: cover.isNotEmpty
+                      ? ProductImage(src: cover, fit: BoxFit.cover)
+                      : Container(
+                          color: const Color(0xfffff5f6),
+                          alignment: Alignment.center,
+                          child: const Icon(
+                            Icons.storefront_rounded,
+                            size: 28,
+                            color: KonniColors.brand,
+                          ),
+                        ),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w700,
+                              color: KonniColors.ink,
+                            ),
+                          ),
+                        ),
+                        const Icon(Icons.chevron_right_rounded,
+                            size: 20, color: KonniColors.inkMuted),
+                      ],
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      intro,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        color: KonniColors.inkMuted,
+                        height: 1.38,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      address.isNotEmpty ? '$hours · $address' : hours,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w600,
+                        color: KonniColors.brand,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

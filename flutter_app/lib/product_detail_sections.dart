@@ -798,22 +798,19 @@ class ProductDescriptionCard extends StatelessWidget {
     required this.expanded,
     required this.onToggleExpand,
     required this.storageText,
-    this.expiryText = '',
   });
 
   final Product item;
   final bool expanded;
   final VoidCallback onToggleExpand;
   final String storageText;
-  final String expiryText;
 
   @override
   Widget build(BuildContext context) {
     final hasAttributes = item.unit.isNotEmpty ||
         item.origin.isNotEmpty ||
         item.brand.isNotEmpty ||
-        storageText.isNotEmpty ||
-        expiryText.isNotEmpty;
+        storageText.isNotEmpty;
     if (item.description.isEmpty && !hasAttributes) {
       return const SizedBox.shrink();
     }
@@ -878,8 +875,6 @@ class ProductDescriptionCard extends StatelessWidget {
             DetailAttributeRow('Nguồn gốc', item.origin),
           if (item.brand.isNotEmpty)
             DetailAttributeRow('Thương hiệu', item.brand),
-          if (expiryText.isNotEmpty)
-            DetailAttributeRow('Hạn sử dụng', expiryText),
           if (storageText.isNotEmpty)
             DetailAttributeRow('Bảo quản', storageText),
         ],
@@ -888,7 +883,7 @@ class ProductDescriptionCard extends StatelessWidget {
   }
 }
 
-enum _ReviewFilter { all, withPhotos, freshDate }
+enum _ReviewFilter { all, withPhotos }
 
 class ProductReviewsCard extends StatefulWidget {
   const ProductReviewsCard({
@@ -917,17 +912,6 @@ class _ProductReviewsCardState extends State<ProductReviewsCard> {
         .where((u) => u.isNotEmpty)
         .take(4)
         .toList();
-  }
-
-  bool _isFreshDate(Json review) {
-    if (review['fresh_date_verified'] == true ||
-        review['freshDateVerified'] == true) {
-      return true;
-    }
-    final comment = str(review['comment']).toLowerCase();
-    return RegExp(
-      r'date\s*mới|hạn\s*(sử\s*dụng|dùng)\s*(mới|xa|dài)|hsd\s*(mới|xa)',
-    ).hasMatch(comment);
   }
 
   void _openPhotoViewer(BuildContext context, List<String> images, int initial) {
@@ -1077,13 +1061,9 @@ class _ProductReviewsCardState extends State<ProductReviewsCard> {
 
           final withPhotosCount =
               entries.where((r) => _extractImages(r).isNotEmpty).length;
-          final freshDateCount = entries.where(_isFreshDate).length;
           final filtered = entries.where((r) {
             if (_filter == _ReviewFilter.withPhotos) {
               return _extractImages(r).isNotEmpty;
-            }
-            if (_filter == _ReviewFilter.freshDate) {
-              return _isFreshDate(r);
             }
             return true;
           }).toList();
@@ -1098,8 +1078,6 @@ class _ProductReviewsCardState extends State<ProductReviewsCard> {
                   _filterChip(_ReviewFilter.all, 'Tất cả (${entries.length})'),
                   _filterChip(_ReviewFilter.withPhotos,
                       'Có hình ảnh ($withPhotosCount)'),
-                  _filterChip(_ReviewFilter.freshDate,
-                      'Hạn sử dụng mới ($freshDateCount)'),
                 ],
               ),
               const SizedBox(height: 12),
@@ -1138,7 +1116,6 @@ class _ProductReviewsCardState extends State<ProductReviewsCard> {
         str(review['staffReply'] ?? review['staff_reply']).trim();
     final variantLabel =
         str(review['variantLabel'] ?? review['variant_label']).trim();
-    final freshDate = _isFreshDate(review);
     final reviewImages = _extractImages(review);
 
     return Column(
@@ -1207,38 +1184,12 @@ class _ProductReviewsCardState extends State<ProductReviewsCard> {
               ),
           ],
         ),
-        if (freshDate || variantLabel.isNotEmpty) ...[
+        if (variantLabel.isNotEmpty) ...[
           const SizedBox(height: 6),
           Wrap(
             spacing: 6,
             runSpacing: 4,
             children: [
-              if (freshDate)
-                Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                  decoration: BoxDecoration(
-                    color: const Color(0xffeef9f3),
-                    borderRadius: BorderRadius.circular(5),
-                    border: Border.all(color: const Color(0xffb8e6cd)),
-                  ),
-                  child: const Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(Icons.verified_outlined,
-                          size: 12, color: Color(0xff16794f)),
-                      SizedBox(width: 3),
-                      Text(
-                        'Date mới',
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
-                          color: Color(0xff16794f),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
               if (variantLabel.isNotEmpty)
                 Container(
                   padding:

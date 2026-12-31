@@ -139,8 +139,10 @@ class _OrderReceiptPageState extends State<OrderReceiptPage> {
     final isBankTransfer = paymentMethod == 'bank_transfer' ||
         paymentMethod == 'vietqr' ||
         paymentMethod == 'vietqr_sepay';
-    final isOnlinePayment =
-        isBankTransfer || paymentMethod == 'momo' || paymentMethod == 'zalopay';
+    final isOnlinePayment = isBankTransfer ||
+        paymentMethod == 'credit_card' ||
+        paymentMethod == 'momo' ||
+        paymentMethod == 'zalopay';
     final supportPhone = shop.catalog?.supportPhone ?? '0906 50 01 04';
     const bgBand = Color(0xfff4f5f7);
     const hairline = Color(0xffe5e7eb);
@@ -149,6 +151,7 @@ class _OrderReceiptPageState extends State<OrderReceiptPage> {
 
     final paymentLabel = switch (paymentMethod) {
       'bank_transfer' || 'vietqr' || 'vietqr_sepay' => 'VietQR',
+      'credit_card' => 'Thẻ tín dụng',
       'momo' => 'MoMo',
       'zalopay' => 'ZaloPay',
       'cash' => 'Tiền mặt',
@@ -1036,6 +1039,7 @@ class _OrderReceiptPageState extends State<OrderReceiptPage> {
                     ],
                     _OrderAmount(
                       isBankTransfer ||
+                              paymentMethod == 'credit_card' ||
                               paymentMethod == 'momo' ||
                               paymentMethod == 'zalopay'
                           ? 'Thanh toán trực tuyến dự kiến'
@@ -1052,6 +1056,14 @@ class _OrderReceiptPageState extends State<OrderReceiptPage> {
                   orderId: id,
                   amount: amount,
                   order: order,
+                  shop: shop,
+                ),
+              ],
+              if (paymentMethod == 'credit_card' && amount > 0) ...[
+                const SizedBox(height: 8),
+                _CreditCardPaymentCard(
+                  orderId: id,
+                  amount: amount,
                   shop: shop,
                 ),
               ],
@@ -1151,11 +1163,14 @@ class _OrderReceiptPageState extends State<OrderReceiptPage> {
                           if (oaId.isNotEmpty && isZaloMiniAppRuntime()) {
                             final res = await followZaloOfficialAccount(oaId);
                             if (res.ok) {
-                              await shop.markZaloOaFollowed();
+                              final followRes = await shop.markZaloOaFollowed();
+                              final pts = integer(followRes['pointsAwarded']);
                               if (context.mounted) {
                                 showAppToast(
                                   context,
-                                  message: 'Đã quan tâm Zalo OA Konni Mart!',
+                                  message: pts > 0
+                                      ? 'Đã quan tâm Zalo OA! +$pts điểm thưởng đã vào tài khoản.'
+                                      : 'Đã quan tâm Zalo OA Konni Mart!',
                                   icon: Icons.check_circle_rounded,
                                 );
                               }
@@ -2995,6 +3010,30 @@ class _OrderDetailPageState extends State<OrderDetailPage>
           onCheckPaid: _reload,
         ),
       ],
+      if (paymentMethod == 'credit_card' &&
+          paymentStatus != 'paid' &&
+          status != 'cancelled' &&
+          payableAmount > 0) ...[
+        const SizedBox(height: 12),
+        _CreditCardPaymentCard(
+          orderId: widget.id,
+          amount: payableAmount,
+          shop: widget.shop,
+          onCheckPaid: _reload,
+        ),
+      ],
+      if (paymentMethod == 'credit_card' &&
+          paymentStatus != 'paid' &&
+          status != 'cancelled' &&
+          payableAmount > 0) ...[
+        const SizedBox(height: 12),
+        _CreditCardPaymentCard(
+          orderId: widget.id,
+          amount: payableAmount,
+          shop: widget.shop,
+          onCheckPaid: _reload,
+        ),
+      ],
       if (paymentMethod == 'zalopay' &&
           paymentStatus != 'paid' &&
           status != 'cancelled' &&
@@ -4059,6 +4098,211 @@ class _ZaloPayPaymentCardState extends State<_ZaloPayPaymentCard> {
   }
 }
 
+/// Credit/Debit card payment card (Visa, Mastercard, JCB) with gateway or POS fallback.
+class _CreditCardPaymentCard extends StatefulWidget {
+  const _CreditCardPaymentCard({
+    required this.orderId,
+    required this.amount,
+    required this.shop,
+    this.onCheckPaid,
+  });
+
+  final String orderId;
+  final int amount;
+  final Shop shop;
+  final Future<void> Function()? onCheckPaid;
+
+  @override
+  State<_CreditCardPaymentCard> createState() => _CreditCardPaymentCardState();
+}
+
+class _CreditCardPaymentCardState extends State<_CreditCardPaymentCard> {
+  Json? _session;
+  bool _loading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_initSession());
+  }
+
+  Future<void> _initSession() async {
+    setState(() => _loading = true);
+    try {
+      final res = await widget.shop.api.createCreditCardSession(widget.orderId);
+      if (mounted) {
+        setState(() {
+          _session = res;
+          _loading = false;
+        });
+      }
+    } catch (_) {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final mode = str(_session?['mode']);
+    final orderUrl = str(_session?['orderUrl']);
+    final transferContent = str(_session?['transferContent']).isNotEmpty
+        ? str(_session?['transferContent'])
+        : 'KONNI ${widget.orderId}';
+    final note = str(_session?['note']).isNotEmpty
+        ? str(_session?['note'])
+        : 'Hỗ trợ Visa, Mastercard, JCB. Cửa hàng sẽ liên hệ xác nhận quẹt thẻ POS hoặc gửi link thanh toán bảo mật.';
+
+    return Material(
+      color: Colors.white,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: const BorderSide(color: KonniColors.border),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Container(
+                  width: 36,
+                  height: 36,
+                  decoration: BoxDecoration(
+                    color: KonniColors.brandSoft,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: const Icon(Icons.credit_card_rounded,
+                      size: 20, color: KonniColors.brand),
+                ),
+                const SizedBox(width: 10),
+                const Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Thẻ tín dụng / Ghi nợ',
+                        style: TextStyle(
+                          fontSize: 14.5,
+                          fontWeight: FontWeight.w700,
+                          color: KonniColors.ink,
+                        ),
+                      ),
+                      Text(
+                        'Visa · Mastercard · JCB',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: KonniColors.inkMuted,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            if (_loading)
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 12),
+                child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
+              )
+            else ...[
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: KonniColors.surfaceStage,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    const Text(
+                      'Số tiền thanh toán',
+                      style: TextStyle(fontSize: 12.5, color: KonniColors.inkMuted),
+                    ),
+                    Text(
+                      vnd(widget.amount),
+                      style: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w800,
+                        color: KonniColors.ink,
+                        fontFeatures: [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 10),
+              Text(
+                note,
+                style: const TextStyle(
+                  fontSize: 12.5,
+                  color: KonniColors.inkSecondary,
+                  height: 1.45,
+                ),
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: () {
+                        Clipboard.setData(ClipboardData(text: transferContent));
+                        showAppToast(
+                          context,
+                          message: 'Đã sao chép mã đơn $transferContent',
+                          icon: Icons.copy_rounded,
+                        );
+                      },
+                      style: OutlinedButton.styleFrom(
+                        minimumSize: const Size(0, 44),
+                      ),
+                      icon: const Icon(Icons.copy_rounded, size: 16),
+                      label: const Text('Copy mã đơn'),
+                    ),
+                  ),
+                  if (mode == 'card_gateway' && orderUrl.isNotEmpty) ...[
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: FilledButton.icon(
+                        onPressed: () => openExternalUrl(orderUrl),
+                        style: FilledButton.styleFrom(
+                          minimumSize: const Size(0, 44),
+                          backgroundColor: KonniColors.brand,
+                        ),
+                        icon: const Icon(Icons.lock_outline_rounded, size: 16),
+                        label: const Text('Thanh toán thẻ'),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+              if (widget.onCheckPaid != null) ...[
+                const SizedBox(height: 6),
+                TextButton.icon(
+                  onPressed: () async {
+                    await widget.onCheckPaid!();
+                    if (context.mounted) {
+                      showAppToast(
+                        context,
+                        message:
+                            'Đã kiểm tra trạng thái thanh toán đơn ${widget.orderId}',
+                        icon: Icons.refresh_rounded,
+                      );
+                    }
+                  },
+                  icon: const Icon(Icons.refresh_rounded, size: 16),
+                  label: const Text('Kiểm tra trạng thái thanh toán'),
+                ),
+              ],
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 /// Shopee-style dedicated full-screen payment page for SePay VietQR, MoMo & ZaloPay.
 /// Auto-polls order payment status every 4 seconds and transitions to OrderReceiptPage on paid.
 class OrderPaymentPage extends StatefulWidget {
@@ -4096,6 +4340,7 @@ class _OrderPaymentPageState extends State<OrderPaymentPage> {
   String get _method => str(_order['paymentMethod']).toLowerCase();
   bool get _isMoMo => _method == 'momo';
   bool get _isZaloPay => _method == 'zalopay';
+  bool get _isCreditCard => _method == 'credit_card';
   int get _amount {
     final agreed = object(object(_order['amounts'])['agreed'])['payableVnd'];
     return agreed is num ? agreed.toInt() : orderAmount(_order);
@@ -4315,7 +4560,14 @@ class _OrderPaymentPageState extends State<OrderPaymentPage> {
                 child: ListView(
                   padding: const EdgeInsets.fromLTRB(16, 14, 16, 20),
                   children: [
-                    if (_isZaloPay)
+                    if (_isCreditCard)
+                      _CreditCardPaymentCard(
+                        orderId: _id,
+                        amount: _amount,
+                        shop: widget.shop,
+                        onCheckPaid: () => _checkStatus(silent: false),
+                      )
+                    else if (_isZaloPay)
                       _ZaloPayPaymentCard(
                         orderId: _id,
                         amount: _amount,
@@ -4630,7 +4882,7 @@ class _OrderSupportSheetState extends State<_OrderSupportSheet> {
   static const _quickPrompts = <String>[
     'Nhờ cửa hàng kiểm tra tiến độ giao đơn này.',
     'Tôi muốn cập nhật SĐT / địa chỉ nhận.',
-    'Cần tư vấn hạn sử dụng / cách dùng.',
+    'Cần tư vấn nguồn gốc / cách dùng sản phẩm.',
   ];
 
   final _ctrl = TextEditingController();
@@ -5183,14 +5435,13 @@ class _ReviewProductDialog extends StatefulWidget {
 
 class _ReviewProductDialogState extends State<_ReviewProductDialog> {
   static const _quickTags = [
-    'Hạn sử dụng mới xa',
     'Đóng gói cẩn thận',
     'Hàng Nhật chuẩn chính hãng',
     'Giao hàng nhanh',
+    'Tư vấn nhiệt tình',
   ];
 
   int _rating = 5;
-  bool _freshDateSelected = false;
   bool _pickingImage = false;
   String? _imageNotice;
   final Set<String> _selectedTags = {};
@@ -5322,9 +5573,6 @@ class _ReviewProductDialogState extends State<_ReviewProductDialog> {
                           _commentController.text =
                               current.isEmpty ? tag : '$current, $tag';
                         }
-                        if (tag.contains('Hạn sử dụng mới')) {
-                          _freshDateSelected = true;
-                        }
                       } else {
                         _selectedTags.remove(tag);
                       }
@@ -5426,17 +5674,6 @@ class _ReviewProductDialogState extends State<_ReviewProductDialog> {
                 ],
               ),
             ],
-            CheckboxListTile(
-              dense: true,
-              contentPadding: EdgeInsets.zero,
-              controlAffinity: ListTileControlAffinity.leading,
-              value: _freshDateSelected,
-              onChanged: (v) => setState(() => _freshDateSelected = v == true),
-              title: const Text(
-                'Xác nhận hàng giao có Date mới xa',
-                style: TextStyle(fontSize: 12.5),
-              ),
-            ),
           ],
         ),
       ),
@@ -5454,7 +5691,6 @@ class _ReviewProductDialogState extends State<_ReviewProductDialog> {
                     'comment': text,
                     if (widget.variantLabel.isNotEmpty)
                       'variantLabel': widget.variantLabel,
-                    if (_freshDateSelected) 'freshDateVerified': true,
                     if (_imageUrls.isNotEmpty) 'imageUrls': List<String>.from(_imageUrls),
                   }),
           child: const Text('Gửi đánh giá'),

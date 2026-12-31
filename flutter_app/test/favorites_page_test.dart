@@ -315,6 +315,11 @@ void main() {
     await tester.tap(find.byKey(const Key('favorites-filter-inStock')));
     await tester.pumpAndSettle();
     expect(find.text('Sữa Meiji số 0 nội địa Nhật 800g'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Bỉm Merries dán size S 82 miếng'),
+      160,
+      scrollable: find.byType(Scrollable).first,
+    );
     expect(find.text('Bỉm Merries dán size S 82 miếng'), findsOneWidget);
     expect(find.text('Nước rửa bình Arau Baby túi refill 450ml'), findsNothing);
     expect(find.text('Bột ăn dặm Wakodo vị bí đỏ'), findsNothing);
@@ -508,6 +513,11 @@ void main() {
 
     expect(find.text('Chưa tải được danh sách sản phẩm'), findsNothing);
     expect(find.text('Sữa Meiji số 0 nội địa Nhật 800g'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Bỉm Merries dán size S 82 miếng'),
+      160,
+      scrollable: find.byType(Scrollable).first,
+    );
     expect(find.text('Bỉm Merries dán size S 82 miếng'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });

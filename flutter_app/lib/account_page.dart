@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'about_shop_page.dart';
 import 'api.dart';
 import 'catalog.dart' show FavoritesPage;
 import 'chat_page.dart' show openShopChat;
@@ -412,6 +413,17 @@ class _AccountPageState extends State<AccountPage> {
                         title: 'Hỗ trợ & Thông tin',
                         children: [
                           _rowTile(
+                            key: const Key('account-about-shop-tile'),
+                            icon: Icons.storefront_outlined,
+                            title: 'Giới thiệu về Konni Mart',
+                            onTap: () => Navigator.push<void>(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) => AboutShopPage(shop: shop),
+                              ),
+                            ),
+                          ),
+                          _rowTile(
                             icon: Icons.search_rounded,
                             title: 'Tra cứu đơn hàng',
                             onTap: () => _lookup(context),
@@ -465,12 +477,17 @@ class _AccountPageState extends State<AccountPage> {
                                 final res =
                                     await followZaloOfficialAccount(oaId);
                                 if (res.ok) {
-                                  await shop.markZaloOaFollowed();
+                                  final followRes =
+                                      await shop.markZaloOaFollowed();
+                                  final pts =
+                                      integer(followRes['pointsAwarded']);
                                   if (context.mounted) {
                                     ScaffoldMessenger.of(context).showSnackBar(
-                                      const SnackBar(
+                                      SnackBar(
                                         content: Text(
-                                          'Cảm ơn bạn đã quan tâm Zalo OA Konni Mart!',
+                                          pts > 0
+                                              ? 'Đã quan tâm Zalo OA! +$pts điểm thưởng đã vào tài khoản.'
+                                              : 'Cảm ơn bạn đã quan tâm Zalo OA Konni Mart!',
                                         ),
                                       ),
                                     );

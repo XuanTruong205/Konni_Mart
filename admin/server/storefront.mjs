@@ -1,3 +1,4 @@
+import {addressMatchesZone,normalizeZoneText} from './zone-validation.mjs';
 import {purchaseEligibility,productUnit} from './catalog-profile.mjs';
 import { randomBytes, createHash } from 'node:crypto';
 import { Router } from 'express';
@@ -67,7 +68,7 @@ async function resolveBuyerSession(db, req, autoCreate = false) {
   return { ...rows[0], rawToken };
 }
 
-async function computeQuoteData(db, { branchId, items, promoCode, fulfillmentMethod = 'delivery', deliveryArea = '', delivery = null, lockStock = false }) {
+async function computeQuoteData(db, { branchId, items, promoCode, fulfillmentMethod = 'delivery', deliveryArea = '', delivery = null, lockStock = false, deliveryAddress, bindAddress=deliveryAddress!==undefined }) {
   if (!Array.isArray(items) || items.length === 0 || items.length > 50) {
     throw new DomainError('EMPTY_CART', 'Giỏ hàng trống hoặc vượt số dòng cho phép.', 400);
   }
@@ -81,6 +82,7 @@ async function computeQuoteData(db, { branchId, items, promoCode, fulfillmentMet
       throw new DomainError('INVALID_CART_ITEM', 'Kiểm tra lại số lượng sản phẩm trong giỏ.', 400);
     }
     const prev = merged.get(productId);
+    if((prev?.quantity??0)+qty>99)throw new DomainError('INVALID_CART_ITEM','Mỗi SKU tối đa 99 sản phẩm.',400);
     merged.set(productId, {
       productId,
       quantity: (prev?.quantity || 0) + qty,
@@ -159,7 +161,8 @@ async function computeQuoteData(db, { branchId, items, promoCode, fulfillmentMet
        WHERE code = $1 AND active = true
          AND (starts_at IS NULL OR starts_at <= now())
          AND (expires_at IS NULL OR expires_at > now())
-         AND (applicable_branch_ids IS NULL OR $2 = ANY(applicable_branch_ids))`,
+         AND (applicable_branch_ids IS NULL OR $2 = ANY(applicable_branch_ids))
+         ${lockStock?'FOR UPDATE':''}`,
       [code, branchId]
     );
     const promo = promoRows[0];
@@ -188,10 +191,17 @@ async function computeQuoteData(db, { branchId, items, promoCode, fulfillmentMet
   }
 
   // Delivery always uses an explicitly selected active zone of this branch.
-  const { rows: [zone] } = await db.query(
-    'SELECT * FROM public.delivery_zones WHERE branch_id = $1 AND active = true AND name = $2 LIMIT 1',
-    [branchId, deliveryArea]
+  const { rows: zones } = await db.query(
+    delivery?'SELECT * FROM public.delivery_zones WHERE branch_id = $1 AND active = true AND id = $2':
+      'SELECT * FROM public.delivery_zones WHERE branch_id = $1 AND active = true AND name = $2',
+    [branchId, delivery?.areaId??deliveryArea]
   );
+  if(zones.length>1)throw new DomainError('DELIVERY_ZONE_AMBIGUOUS','Tên vùng giao không duy nhất. Chọn lại vùng hoặc liên hệ cửa hàng.',409);
+  const zone=zones[0];
+  if(fulfillmentMethod==='delivery'&&!delivery&&deliveryAddress!==undefined){
+    if(typeof deliveryAddress!=='string'||deliveryAddress.trim().length<10||deliveryAddress.trim().length>300)throw new DomainError('INVALID_RECIPIENT','Bổ sung địa chỉ đầy đủ để kiểm tra vùng giao.',400);
+    if(zone&&!addressMatchesZone(deliveryAddress,zone))throw new DomainError('ADDRESS_OUT_OF_ZONE','Địa chỉ chưa khớp phường/xã của vùng giao đã chọn.',409);
+  }
   const { zoneId, freeshipQualified, shipping } = shippingQuote(zone, {
     subtotal, fulfillmentMethod, freeShipping: freeshipFromPromo,
     surcharge: delivery?.surchargeVnd ?? 0,
@@ -203,6 +213,7 @@ async function computeQuoteData(db, { branchId, items, promoCode, fulfillmentMet
       branchId,
       fulfillmentMethod,
       zoneId,
+      ...(bindAddress&&!delivery&&{address:normalizeZoneText(deliveryAddress)}),
       delivery: delivery == null ? null : [delivery.slotId, delivery.verificationId, delivery.startsAt, delivery.endsAt],
       lines: quoteLines.map((l) => [l.productId, l.quantity, l.price, l.isMustHave, l.unit, l.profile.metadataVersion]),
       code,
@@ -532,6 +543,7 @@ export function storefrontRouter(pool) {
         fulfillmentMethod,
         deliveryArea: delivery?.areaName ?? req.body?.deliveryArea ?? '',
         delivery,
+        deliveryAddress:req.body?.deliveryAddress,
       });
 
       quote.fingerprint = sha256(JSON.stringify([session.id, quote.fingerprint]));
@@ -695,6 +707,7 @@ export function storefrontRouter(pool) {
         const delivery = fulfillmentMethod === 'delivery' && (scheduledDeliveryEnabled() || req.body?.delivery)
           ? await validateDelivery(db, { input: req.body?.delivery, sessionId: session.id, branchId: branch.id, address })
           : null;
+        if(req.body?.deliveryAddress!==undefined&&normalizeZoneText(req.body.deliveryAddress)!==normalizeZoneText(address))throw new DomainError('ADDRESS_VERIFICATION_EXPIRED','Địa chỉ nhận hàng đã thay đổi. Hãy tính lại phí.',409);
         const quote = await computeQuoteData(db, {
           branchId: branch.id,
           items: req.body?.items || [],
@@ -703,6 +716,8 @@ export function storefrontRouter(pool) {
           deliveryArea: delivery?.areaName ?? req.body?.deliveryArea ?? '',
           delivery,
           lockStock: true,
+          deliveryAddress:address,
+          bindAddress:req.body?.deliveryAddress!==undefined,
         });
 
         if (!expectedFp) {
@@ -718,7 +733,7 @@ export function storefrontRouter(pool) {
 
         const savedQuote = await db.query(
           `SELECT 1 FROM public.checkout_quotes
-           WHERE fingerprint = $1 AND buyer_session_id = $2 AND expires_at > now()`,
+           WHERE fingerprint = $1 AND buyer_session_id = $2 AND expires_at > clock_timestamp()`,
           [expectedFp, session.id]
         );
         if (!savedQuote.rowCount) {
@@ -742,8 +757,12 @@ export function storefrontRouter(pool) {
             `UPDATE public.promotions
              SET used_count = used_count + 1, updated_at = now()
              WHERE code = $1 AND active = true AND (max_total_uses IS NULL OR used_count < max_total_uses)
+               AND (starts_at IS NULL OR starts_at<=clock_timestamp()) AND (expires_at IS NULL OR expires_at>clock_timestamp())
+               AND (applicable_branch_ids IS NULL OR $2=ANY(applicable_branch_ids)) AND min_subtotal_vnd<=$3
+               AND (CASE WHEN promo_type='percent' THEN CASE WHEN max_discount_vnd>0 THEN LEAST(floor($3::numeric*percent_off/100),max_discount_vnd) ELSE floor($3::numeric*percent_off/100) END
+                 WHEN promo_type='fixed' THEN LEAST(fixed_amount_vnd,$3) WHEN promo_type='freeship' THEN 0 ELSE -1 END)=$4
              RETURNING code`,
-            [quote.coupon]
+            [quote.coupon,branch.id,quote.subtotal,quote.discount]
           );
           if (promoUpd.rowCount === 0) {
             throw new DomainError('PROMO_EXHAUSTED', `Mã ưu đãi ${quote.coupon} vừa hết lượt.`, 409);

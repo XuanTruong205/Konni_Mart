@@ -209,7 +209,7 @@ class ProductImage extends StatelessWidget {
         color: sakuraLight,
         child:
             Center(child: Icon(Icons.shopping_basket_outlined, color: brand)));
-    if (src.length <= 480000 &&
+    if (src.length <= 1000000 &&
         RegExp(r'^data:image/(png|jpe?g|webp|gif);base64,[A-Za-z0-9+/=]+$')
             .hasMatch(src)) {
       try {
@@ -226,7 +226,7 @@ class ProductImage extends StatelessWidget {
             width: double.infinity,
             height: double.infinity,
             gaplessPlayback: true,
-            filterQuality: FilterQuality.low,
+            filterQuality: FilterQuality.medium,
             errorBuilder: (_, error, stack) => placeholder);
       } on FormatException {
         return placeholder;
@@ -240,7 +240,7 @@ class ProductImage extends StatelessWidget {
         width: double.infinity,
         height: double.infinity,
         gaplessPlayback: true,
-        filterQuality: FilterQuality.low,
+        filterQuality: FilterQuality.medium,
         frameBuilder: (context, child, frame, wasSynchronouslyLoaded) {
           if (wasSynchronouslyLoaded || MediaQuery.disableAnimationsOf(context)) {
             return child;
@@ -675,6 +675,20 @@ class _ProductTileState extends State<ProductTile> {
                       ],
                     ),
                   ),
+                  if (product.soldCount > 0) ...[
+                    const SizedBox(height: 3),
+                    Text(
+                      'Đã bán ${formatCompactSoldCount(product.soldCount)}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: subStyle.copyWith(
+                        fontSize: 11,
+                        color: KonniColors.inkMuted,
+                        fontWeight: FontWeight.w500,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ],
                 ],
               ),
             ),

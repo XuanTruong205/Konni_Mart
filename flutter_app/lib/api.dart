@@ -414,6 +414,14 @@ class StoreApi {
         body: const {},
         buyer: true,
       ));
+
+  Future<Json> createCreditCardSession(String orderId) async =>
+      object(await request(
+        '/orders/${Uri.encodeComponent(orderId)}/credit-card-create',
+        method: 'POST',
+        body: const {},
+        buyer: true,
+      ));
 }
 
 class ProductSearchPage {
@@ -738,4 +746,15 @@ int orderAmount(Json order) {
   final agreed = object(amounts['agreed']);
   return integer(
       fulfilled['payableVnd'] ?? order['total'] ?? agreed['payableVnd']);
+}
+
+String formatCompactSoldCount(int count) {
+  if (count <= 0) return '';
+  if (count < 1000) return '$count';
+  if (count < 1000000) {
+    final k = count / 1000;
+    final decimals = (count % 1000) < 100 ? 0 : 1;
+    return '${k.toStringAsFixed(decimals).replaceAll('.', ',')}k';
+  }
+  return '${(count / 1000000).toStringAsFixed(1).replaceAll('.', ',')}tr';
 }

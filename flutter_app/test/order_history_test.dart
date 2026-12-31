@@ -309,7 +309,7 @@ void main() {
     await t.pumpWidget(const SizedBox());
   });
   testWidgets(
-      'review dialog supports star buttons, quick tags, and freshDateVerified payload',
+      'review dialog supports star buttons and quick tags without HSD prompt',
       (t) async {
     final server = HistoryServer()
       ..current = sample(state: 'completed', fulfillment: 'delivered')
@@ -318,15 +318,16 @@ void main() {
     await showPage(t, shop);
     await t.tap(find.text('Đánh giá'));
     await t.pumpAndSettle();
+    expect(find.text('Hạn sử dụng mới xa'), findsNothing);
     await t.tap(find.byKey(const Key('review-star-4')));
-    await t.tap(find.text('Hạn sử dụng mới xa'));
+    await t.tap(find.text('Đóng gói cẩn thận'));
     await t.pumpAndSettle();
     await t.tap(find.text('Gửi đánh giá'));
     await t.pumpAndSettle();
     expect(server.reviews, 1);
     expect(server.mutation?['rating'], 4);
-    expect(server.mutation?['freshDateVerified'], isTrue);
-    expect(server.mutation?['comment'], contains('Hạn sử dụng mới xa'));
+    expect(server.mutation?['freshDateVerified'], isNull);
+    expect(server.mutation?['comment'], contains('Đóng gói cẩn thận'));
     await t.pumpWidget(const SizedBox());
   });
   testWidgets('timeline displays only supplied timestamps', (t) async {

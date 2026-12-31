@@ -173,20 +173,14 @@ void main() {
             (w) => w is Scrollable && w.axisDirection == AxisDirection.down)
         .first;
 
-    // 6. Best Sellers & 7. New Arrivals & 8. Featured Products
+    // 6. Best Sellers followed directly by category shelves (no New Arrivals / Featured / Combos)
     await tester.scrollUntilVisible(find.text('Sản phẩm bán chạy'), 250,
         scrollable: homeScroll);
     expect(find.text('Sản phẩm bán chạy'), findsOneWidget);
-
-    await tester.scrollUntilVisible(find.text('Hàng mới về'), 250,
-        scrollable: homeScroll);
-    expect(find.text('Hàng mới về'), findsOneWidget);
+    expect(find.text('Hàng mới về'), findsNothing);
+    expect(find.text('Combo đi sinh & Gói tiết kiệm'), findsNothing);
+    expect(find.text('Sản phẩm nổi bật'), findsNothing);
     expect(find.text('0.0 (0)'), findsNothing);
-
-    await tester.scrollUntilVisible(find.text('Sản phẩm nổi bật'), 250,
-        scrollable: homeScroll);
-    expect(find.text('Sản phẩm nổi bật'), findsOneWidget);
-    expect(find.text('Konni lựa chọn'), findsOneWidget);
 
     // 9. Featured Brands
     await tester.scrollUntilVisible(find.text('Thương hiệu Nhật Bản'), 250,

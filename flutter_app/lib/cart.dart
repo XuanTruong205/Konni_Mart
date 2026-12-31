@@ -8,7 +8,6 @@ import 'api.dart';
 import 'catalog.dart';
 import 'cart_reference_ui.dart';
 import 'checkout.dart';
-import 'growth_widgets.dart';
 import 'motion_ui.dart';
 import 'orders.dart';
 import 'purchase_ui.dart';
@@ -602,32 +601,6 @@ class _CartPageState extends State<CartPage> {
                             vnd(displayPayable),
                             strong: true,
                           ),
-                          Builder(builder: (_) {
-                            final cartAnchors = shop.cart.keys
-                                .map(shop.product)
-                                .whereType<Product>()
-                                .toList();
-                            final plan = resolveSmartCrossSell(
-                              shop,
-                              cartAnchors,
-                              excludeIds: shop.cart.keys.toSet(),
-                              limit: 6,
-                              displayScope: 'cart',
-                            );
-                            if (plan.offers.isEmpty) {
-                              return const SizedBox.shrink();
-                            }
-                            return Padding(
-                              padding: const EdgeInsets.only(top: 18),
-                              child: SmartCrossSellSection(
-                                shop: shop,
-                                offers: plan.offers,
-                                title: plan.title ?? 'Mua kèm deal sốc',
-                                subtitle: plan.subtitle ??
-                                    'Thường mua cùng các sản phẩm trong giỏ của bạn',
-                              ),
-                            );
-                          }),
                           if (recommendations.isNotEmpty) ...[
                             const SizedBox(height: 18),
                             Row(

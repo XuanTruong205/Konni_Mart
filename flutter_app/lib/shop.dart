@@ -164,18 +164,24 @@ class Shop extends ChangeNotifier {
     return res;
   }
 
-  Future<void> markZaloOaFollowed() async {
-    if (!isMemberSignedIn) return;
+  Future<Json> markZaloOaFollowed() async {
+    if (!isMemberSignedIn) return const {};
     try {
-      await api.markZaloOaFollowed();
+      final res = await api.markZaloOaFollowed();
       if (memberCustomer != null) {
         memberCustomer = {
           ...memberCustomer!,
           'zaloFollowedOa': true,
         };
-        notifyListeners();
       }
-    } catch (_) {}
+      if (res['loyalty'] is Map) {
+        memberLoyalty = object(res['loyalty']);
+      }
+      notifyListeners();
+      return res;
+    } catch (_) {
+      return const {};
+    }
   }
 
   void clearExpiredMemberSession() {

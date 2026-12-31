@@ -119,10 +119,11 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // 1. Low stock, sold count & HSD
+    // 1. Low stock & sold count shown; product HSD intentionally hidden
     expect(find.text('Chỉ còn 5 sản phẩm'), findsOneWidget);
     expect(find.text('· Đã bán 14'), findsOneWidget);
-    expect(find.text('HSD 07/02/2028'), findsWidgets);
+    expect(find.text('HSD 07/02/2028'), findsNothing);
+    expect(find.text('Hạn sử dụng'), findsNothing);
 
     // 2. Earn points estimate (68,000 / 10,000 = 6 pts; qty=2 => 136,000 => 13 pts)
     expect(find.text('Tích +6 điểm thành viên khi hoàn tất đơn'),
@@ -146,7 +147,7 @@ void main() {
     );
     expect(find.text('Bé từ 9 tháng+'), findsOneWidget);
     expect(find.text('Gạo Nhật, cá hồi, rau củ'), findsOneWidget);
-    expect(find.text('07/02/2028'), findsOneWidget);
+    expect(find.text('07/02/2028'), findsNothing);
 
     // 5. Out-of-stock notification opt-in
     final oos = shop.product('p-oos')!;

@@ -875,6 +875,7 @@ class _CheckoutPageState extends State<CheckoutPage> {
         (method == 'vietqr_sepay' ||
             method == 'vietqr' ||
             method == 'bank_transfer' ||
+            method == 'credit_card' ||
             method == 'momo' ||
             method == 'zalopay') &&
         payStatus != 'paid';
@@ -1939,6 +1940,9 @@ class _CheckoutPageState extends State<CheckoutPage> {
     final hasConfig = payCfg.isNotEmpty;
     final codReason = _codDisabledReason();
     final showVietQr = !hasConfig || payCfg['vietqrEnabled'] != false;
+    final showCreditCard = !hasConfig ||
+        !payCfg.containsKey('creditCardEnabled') ||
+        payCfg['creditCardEnabled'] == true;
     final showMomo = !hasConfig ||
         !payCfg.containsKey('momoEnabled') ||
         payCfg['momoEnabled'] == true;
@@ -1955,12 +1959,31 @@ class _CheckoutPageState extends State<CheckoutPage> {
         codReason == null,
         codReason,
       ),
-      if (showVietQr || (!showMomo && !showZaloPay && codReason != null))
+      if (showVietQr ||
+          (!showCreditCard && !showMomo && !showZaloPay && codReason != null))
         (
           'vietqr_sepay',
           'Chuyển khoản VietQR 1 chạm',
           'Tự điền số tiền & mã đơn, xác nhận nhanh',
           Icons.qr_code_2_rounded,
+          true,
+          null,
+        ),
+      if (showCreditCard)
+        (
+          'credit_card',
+          'Thẻ tín dụng / Ghi nợ (Visa, Mastercard, JCB)',
+          'Thanh toán thẻ quốc tế qua cổng bảo mật hoặc quẹt thẻ POS',
+          Icons.credit_card_rounded,
+          true,
+          null,
+        ),
+      if (showZaloPay)
+        (
+          'zalopay',
+          'Ví điện tử ZaloPay',
+          'Thanh toán nhanh qua ZaloPay hoặc thẻ nội địa',
+          Icons.account_balance_wallet_rounded,
           true,
           null,
         ),
@@ -1970,15 +1993,6 @@ class _CheckoutPageState extends State<CheckoutPage> {
           'Ví điện tử MoMo',
           'Thanh toán nhanh qua ứng dụng MoMo',
           Icons.account_balance_wallet_outlined,
-          true,
-          null,
-        ),
-      if (showZaloPay)
-        (
-          'zalopay',
-          'Ví ZaloPay / Thẻ ngân hàng',
-          'Thanh toán qua ZaloPay hoặc thẻ nội địa',
-          Icons.credit_card_outlined,
           true,
           null,
         ),
@@ -2008,6 +2022,8 @@ class _CheckoutPageState extends State<CheckoutPage> {
   String _paymentExpandedHint(String id) => switch (id) {
         'vietqr_sepay' =>
           'Mã QR tự điền số tiền & nội dung sẽ hiển thị ngay sau khi đặt hàng.',
+        'credit_card' =>
+          'Hướng dẫn thanh toán Thẻ tín dụng (Visa, Mastercard, JCB) sẽ hiển thị ngay sau khi đặt hàng.',
         'momo' =>
           'Hướng dẫn thanh toán Ví MoMo sẽ hiển thị ngay sau khi đặt hàng.',
         'zalopay' =>

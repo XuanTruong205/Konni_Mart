@@ -123,7 +123,7 @@ String _videoTagFor(Product p) {
 String _videoTitleFor(Product p) {
   final lower = '${p.name} ${p.brand}'.toLowerCase();
   if (lower.contains('sữa') || lower.contains('meiji') || lower.contains('morinaga')) {
-    return 'Soi hạn sử dụng & mẹo pha ${p.brand.isNotEmpty ? p.brand : p.name}';
+    return 'Mẹo pha & review ${p.brand.isNotEmpty ? p.brand : p.name}';
   }
   if (lower.contains('bỉm') || lower.contains('merries') || lower.contains('moony')) {
     return 'Cận cảnh chất bông mềm ${p.brand.isNotEmpty ? p.brand : p.name}';
@@ -139,7 +139,7 @@ String _videoCaptionFor(Product p) {
   if (lower.contains('bỉm') || lower.contains('merries') || lower.contains('moony')) {
     return 'Lõi thấm thoáng khí kiểu Nhật, chống tràn đêm 12 giờ. Đủ size NB – XL giao nhanh trong ngày.';
   }
-  return 'Quay trực tiếp tại cửa hàng Konni Mart — kiểm tra mã vạch JAN Nhật & hạn sử dụng mới trước khi giao.';
+  return 'Quay trực tiếp tại cửa hàng Konni Mart — kiểm tra mã vạch JAN Nhật chính hãng trước khi giao.';
 }
 
 /// Horizontal 9:16 Shoppertainment strip for HomePage.

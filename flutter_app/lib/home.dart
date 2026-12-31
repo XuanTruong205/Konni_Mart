@@ -14,7 +14,6 @@ import 'motion_ui.dart';
 import 'orders.dart';
 import 'purchase_ui.dart';
 import 'shop.dart';
-import 'short_video_widgets.dart';
 
 class HomePage extends StatefulWidget {
   const HomePage({super.key, required this.shop, required this.onBrowse});
@@ -336,19 +335,6 @@ class _HomePageState extends State<HomePage> {
     return diversified.take(8).toList();
   }
 
-  List<Product> _newArrivals(List<Product> stocked, List<Product> best) {
-    final tagged = stocked.where((p) =>
-        p.tags.any((t) => t.toLowerCase() == 'moi' || t.toLowerCase() == 'new'));
-    final notInBest = stocked.reversed.where((p) => !best.any((b) => b.id == p.id));
-    final ordered = <Product>[];
-    final seen = <String>{};
-    for (final p in [...tagged, ...notInBest, ...stocked.reversed]) {
-      if (seen.add(p.id)) ordered.add(p);
-      if (ordered.length >= 8) break;
-    }
-    return ordered;
-  }
-
   @override
   Widget build(BuildContext context) {
     final catalog = shop.catalog;
@@ -480,9 +466,6 @@ class _HomePageState extends State<HomePage> {
     final bestSellers = stocked.length >= 3
         ? resolveGroup('best_sellers', _bestSellers(stocked, discounts))
         : resolveGroup('best_sellers', const []);
-    final newArrivals = stocked.length >= 3
-        ? resolveGroup('new_arrivals', _newArrivals(stocked, bestSellers))
-        : resolveGroup('new_arrivals', const []);
 
     final recommendedGroup = object(productGroups['recommended']);
     final recommendedList = recommendedGroup['visible'] == true
@@ -510,15 +493,27 @@ class _HomePageState extends State<HomePage> {
 
     final hasExplicitVouchers =
         sectionsList?.any((s) => str(s['id']) == 'vouchers') ?? false;
-    final hasExplicitVideos =
-        sectionsList?.any((s) => str(s['id']) == 'short_videos') ?? false;
-    final comboProducts = shop.products
-        .where((p) =>
-            p.name.toLowerCase().contains('combo') ||
-            p.categoryId.toLowerCase().contains('combo') ||
-            p.tags.any((t) => t.toLowerCase().contains('combo')))
-        .take(sectionLimit('combos', 6))
-        .toList();
+    final hasExplicitZaloOa =
+        sectionsList?.any((s) => str(s['id']) == 'zalo_oa') ?? false;
+    final hasExplicitStoreInfo =
+        sectionsList?.any((s) => str(s['id']) == 'store_info') ?? false;
+    final hasExplicitCategoryShelves =
+        sectionsList?.any((s) => str(s['id']) == 'category_shelves') ?? false;
+
+    final categoryShelves = <({String id, String name, List<Product> products})>[];
+    final maxPerCategory = sectionLimit('category_shelves', 8);
+    for (final cat in catalog.categories) {
+      final cid = str(cat['id']).trim();
+      final cname = str(cat['name']).trim();
+      if (cid.isEmpty || cname.isEmpty) continue;
+      final items = stocked
+          .where((p) => p.categoryId == cid)
+          .take(maxPerCategory)
+          .toList();
+      if (items.isNotEmpty) {
+        categoryShelves.add((id: cid, name: cname, products: items));
+      }
+    }
 
     final orderAgainProducts = <Product>[];
     final seenRebuyIds = <String>{};
@@ -555,19 +550,57 @@ class _HomePageState extends State<HomePage> {
               'banners',
               'flash_sale',
               'vouchers',
+              'zalo_oa',
               'best_sellers',
-              'short_videos',
-              'combos',
-              'new_arrivals',
-              'featured',
+              'category_shelves',
               'brands',
+              'store_info',
             ];
 
       final out = <Widget>[];
       var placedOrderAgain = false;
       var placedCraving = false;
+      var placedZaloOa = false;
+      var placedCategoryShelves = false;
+
+      void emitCategoryShelves() {
+        if (placedCategoryShelves) return;
+        placedCategoryShelves = true;
+        if (categoryShelves.isEmpty && bestSellers.isEmpty && stocked.isNotEmpty) {
+          out.add(SectionHeading(
+            'Sản phẩm tại cửa hàng',
+            icon: Icons.storefront_outlined,
+            action: () => widget.onBrowse(),
+          ));
+          out.add(ProductGrid(products: stocked, shop: shop));
+          return;
+        }
+        for (final shelf in categoryShelves) {
+          out.add(HorizontalProductShelf(
+            title: shelf.name,
+            icon: Icons.grid_view_rounded,
+            products: shelf.products,
+            shop: shop,
+            onSeeAll: () => widget.onBrowse(categoryId: shelf.id),
+          ));
+          out.add(const SizedBox(height: 6));
+        }
+      }
       for (final id in orderIds) {
         switch (id) {
+          case 'zalo_oa':
+            placedZaloOa = true;
+            out.add(Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: ZaloOaFollowBanner(shop: shop, cms: cms),
+            ));
+            break;
+          case 'store_info':
+            out.add(Padding(
+              padding: const EdgeInsets.only(top: 14, bottom: 6),
+              child: HomeAboutShopCard(shop: shop, cms: cms),
+            ));
+            break;
           case 'banners':
             if (showHero) {
               out.add(HomeBannerCarousel(
@@ -652,63 +685,28 @@ class _HomePageState extends State<HomePage> {
                 shop: shop,
                 onSeeAll: () => widget.onBrowse(),
               ));
-              if (!hasExplicitVideos) {
-                out.add(Padding(
-                  padding: const EdgeInsets.only(top: 10),
-                  child: ShortVideoShelf(shop: shop),
-                ));
-              }
             }
+            if (!hasExplicitCategoryShelves) {
+              emitCategoryShelves();
+            }
+            break;
+          case 'category_shelves':
+            emitCategoryShelves();
             break;
           case 'short_videos':
-            out.add(Padding(
-              padding: const EdgeInsets.only(top: 10),
-              child: ShortVideoShelf(shop: shop),
-            ));
-            break;
           case 'combos':
-            if (comboProducts.isNotEmpty) {
-              out.add(HorizontalProductShelf(
-                title: sectionTitle('combos', 'Combo đi sinh & Gói tiết kiệm'),
-                icon: Icons.card_giftcard_rounded,
-                products: comboProducts,
-                shop: shop,
-                badgeText: 'Combo',
-                onSeeAll: () => widget.onBrowse(),
-              ));
-            }
-            break;
           case 'new_arrivals':
-            final cfg = object(productGroups['new_arrivals']);
-            if (cfg['visible'] != false && newArrivals.isNotEmpty) {
-              out.add(HorizontalProductShelf(
-                title: str(cfg['title']).trim().isNotEmpty
-                    ? str(cfg['title']).trim()
-                    : sectionTitle('new_arrivals', 'Hàng mới về'),
-                icon: Icons.auto_awesome_rounded,
-                products: newArrivals,
-                shop: shop,
-                badgeText: 'Mới',
-                onSeeAll: () => widget.onBrowse(),
-              ));
-            }
-            break;
           case 'featured':
-            if (blockVisible('featured') && featured.isNotEmpty) {
-              out.add(SectionHeading(
-                featuredIds is List && featuredIds.isEmpty
-                    ? 'Sản phẩm tại cửa hàng'
-                    : sectionTitle('featured', 'Sản phẩm nổi bật'),
-                icon: Icons.recommend_outlined,
-                badge: featuredIds is List && featuredIds.isEmpty
-                    ? null
-                    : 'Konni lựa chọn',
-                action: () => widget.onBrowse(),
-              ));
-              out.add(ProductGrid(products: featured, shop: shop));
-            }
+            // Removed / replaced by direct category shelves per round 2 client spec.
             break;
           case 'brands':
+            if (!hasExplicitZaloOa && !placedZaloOa) {
+              placedZaloOa = true;
+              out.add(Padding(
+                padding: const EdgeInsets.only(top: 8, bottom: 12),
+                child: ZaloOaFollowBanner(shop: shop, cms: cms),
+              ));
+            }
             if (shop.products.isNotEmpty) {
               out.add(FeaturedBrandsSection(
                 products: shop.products,
@@ -719,6 +717,18 @@ class _HomePageState extends State<HomePage> {
             }
             break;
         }
+      }
+      if (!hasExplicitZaloOa && !placedZaloOa) {
+        out.add(Padding(
+          padding: const EdgeInsets.only(top: 12, bottom: 4),
+          child: ZaloOaFollowBanner(shop: shop, cms: cms),
+        ));
+      }
+      if (!hasExplicitStoreInfo && blockVisible('benefits')) {
+        out.add(Padding(
+          padding: const EdgeInsets.only(top: 14, bottom: 6),
+          child: HomeAboutShopCard(shop: shop, cms: cms),
+        ));
       }
       return out;
     }

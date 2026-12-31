@@ -708,7 +708,6 @@ class _ProductPageState extends State<ProductPage> {
                       onToggleExpand: () =>
                           setState(() => expanded = !expanded),
                       storageText: _storage(item.storageMode),
-                      expiryText: _formatExpiry(item.nearestExpiryAt),
                     ),
                     _profileFacts(item),
                     ProductDeliveryCard(shop: shop),
@@ -719,26 +718,6 @@ class _ProductPageState extends State<ProductPage> {
                         reviews = _reviews();
                       }),
                     ),
-                    Builder(builder: (_) {
-                      final plan = resolveSmartCrossSell(
-                        shop,
-                        [item],
-                        excludeIds: {for (final r in related) r.id},
-                        limit: 6,
-                        displayScope: 'product_detail',
-                      );
-                      if (plan.offers.isEmpty) return const SizedBox.shrink();
-                      return Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
-                        child: SmartCrossSellSection(
-                          shop: shop,
-                          offers: plan.offers,
-                          title: plan.title ?? 'Thường mua cùng nhau',
-                          subtitle: plan.subtitle ??
-                              'Gợi ý ghép đơn tiện lợi cho mẹ & bé',
-                        ),
-                      );
-                    }),
                     if (related.isNotEmpty)
                       Padding(
                         padding: const EdgeInsets.fromLTRB(16, 18, 16, 0),
@@ -1003,8 +982,7 @@ class _ProductPageState extends State<ProductPage> {
     final color = unavailable || outOfStock
         ? brand
         : (lowStock ? const Color(0xffb45309) : const Color(0xff16794f));
-    final expiryText = _formatExpiry(item.nearestExpiryAt);
-    final expirySoon = _isExpiryWithinDays(item.nearestExpiryAt, 60);
+    final soldLabel = formatCompactSoldCount(item.soldCount);
     final alertEnabled = shop.outOfStockFavoriteIds.contains(item.id);
 
     return Column(
@@ -1040,39 +1018,14 @@ class _ProductPageState extends State<ProductPage> {
                 ),
               ],
             ),
-            if (item.soldCount > 0)
+            if (soldLabel.isNotEmpty)
               Text(
-                '· Đã bán ${item.soldCount}',
+                '· Đã bán $soldLabel',
                 style: const TextStyle(
                   fontSize: 12.5,
                   fontWeight: FontWeight.w500,
                   color: inkMuted,
-                ),
-              ),
-            if (expiryText.isNotEmpty)
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 8, vertical: 2.5),
-                decoration: BoxDecoration(
-                  color: expirySoon
-                      ? const Color(0xfffff7ea)
-                      : const Color(0xffeef9f3),
-                  borderRadius: BorderRadius.circular(999),
-                  border: Border.all(
-                    color: expirySoon
-                        ? const Color(0xfffde68a)
-                        : const Color(0xffb8e6cd),
-                  ),
-                ),
-                child: Text(
-                  'HSD $expiryText',
-                  style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w700,
-                    color: expirySoon
-                        ? const Color(0xffb45309)
-                        : const Color(0xff16794f),
-                  ),
+                  fontFeatures: [FontFeature.tabularFigures()],
                 ),
               ),
           ],
@@ -1349,20 +1302,3 @@ String _ageGroupLabel(String value) => switch (value.trim().toLowerCase()) {
       'family' => 'Cả gia đình',
       _ => value.trim(),
     };
-
-String _formatExpiry(String raw) {
-  final text = raw.trim();
-  if (text.isEmpty) return '';
-  final dt = DateTime.tryParse(text);
-  if (dt == null) return '';
-  final local = dt.toUtc().add(const Duration(hours: 7));
-  final dd = local.day.toString().padLeft(2, '0');
-  final mm = local.month.toString().padLeft(2, '0');
-  return '$dd/$mm/${local.year}';
-}
-
-bool _isExpiryWithinDays(String raw, int days) {
-  final dt = DateTime.tryParse(raw.trim());
-  if (dt == null) return false;
-  return dt.difference(DateTime.now().toUtc()).inDays <= days;
-}

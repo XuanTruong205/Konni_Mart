@@ -51,7 +51,7 @@ void main() {
     await tester.pumpWidget(KonniMart(shop: shop));
     await tester.pumpAndSettle();
     expect(find.text('KONNI MART'), findsOneWidget);
-    expect(find.text('Konni lựa chọn'), findsOneWidget);
+    expect(find.text('Sữa tươi'), findsWidgets);
     await tester.tap(find.byKey(const ValueKey('konni-nav-2')));
     await tester.pumpAndSettle();
     expect(find.text('Giỏ hàng đang trống.'), findsOneWidget);

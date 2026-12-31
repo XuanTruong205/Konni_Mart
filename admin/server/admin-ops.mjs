@@ -1,3 +1,4 @@
+import {assertZoneConfig} from './zone-validation.mjs';
 import {mountCatalogProfiles,assertCatalogScope} from './catalog-admin.mjs';
 import { randomBytes, randomUUID, scrypt } from 'node:crypto';
 import { promisify } from 'node:util';
@@ -1814,13 +1815,14 @@ export function mountAdminOps(router, pool, requireBranch, handler, audit) {
       const rawKeywords = Array.isArray(b.wardKeywords)
         ? b.wardKeywords
         : String(b.wardKeywords || '').split(',');
+      if(rawKeywords.length>20||rawKeywords.some(k=>typeof k!=='string'))throw new DomainError('INVALID_ZONE_KEYWORDS','Tối đa 20 từ khóa văn bản cụ thể.',400);
       const wardKeywords = rawKeywords
         .map((k) => String(k || '').trim())
         .filter(Boolean)
         .slice(0, 20);
-      const baseFeeVnd = Math.round(Number(b.baseFeeVnd ?? 20000));
-      const freeShipThresholdVnd = Math.round(Number(b.freeShipThresholdVnd ?? 300000));
-      const minOrderVnd = Math.round(Number(b.minOrderVnd ?? 0));
+      const baseFeeVnd = b.baseFeeVnd;
+      const freeShipThresholdVnd = b.freeShipThresholdVnd;
+      const minOrderVnd = b.minOrderVnd;
       const sortOrder = Math.min(9999, Math.max(0, Math.round(Number(b.sortOrder ?? 10))));
       const active = b.active !== false;
 
@@ -1840,7 +1842,10 @@ export function mountAdminOps(router, pool, requireBranch, handler, audit) {
         throw new DomainError('INVALID_MIN_ORDER', 'Giá trị đơn tối thiểu không được âm.', 400);
       }
 
+      if(mode==='edit'&&!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(b.id??'')))throw new DomainError('ZONE_ID_REQUIRED','Chọn vùng giao hợp lệ cần sửa.',400);
       const saved = await withTransaction(pool, async (db) => {
+        await db.query('SELECT id FROM public.branches WHERE id=$1 FOR UPDATE',[req.branchId]);
+        await assertZoneConfig(db,req.branchId,{name,district_name:districtName,ward_keywords:wardKeywords,active},mode==='edit'?String(b.id||''):null);
         if (mode === 'create') {
           const code =
             String(b.code || '').trim().toUpperCase() ||
@@ -1902,11 +1907,13 @@ export function mountAdminOps(router, pool, requireBranch, handler, audit) {
       if (!zoneId) throw new DomainError('ZONE_ID_REQUIRED', 'Thiếu mã vùng giao.', 400);
 
       const result = await withTransaction(pool, async (db) => {
+        await db.query('SELECT id FROM public.branches WHERE id=$1 FOR UPDATE',[req.branchId]);
         const { rows: [before] } = await db.query(
-          'SELECT id, active FROM public.delivery_zones WHERE id = $1 AND branch_id = $2 FOR UPDATE',
+          'SELECT * FROM public.delivery_zones WHERE id = $1 AND branch_id = $2 FOR UPDATE',
           [zoneId, req.branchId]
         );
         if (!before) throw new DomainError('ZONE_NOT_FOUND', 'Không tìm thấy vùng giao.', 404);
+        if(active)await assertZoneConfig(db,req.branchId,{...before,active:true},zoneId);
         await db.query(
           'UPDATE public.delivery_zones SET active = $3, updated_at = now() WHERE id = $1 AND branch_id = $2',
           [zoneId, req.branchId, active]
